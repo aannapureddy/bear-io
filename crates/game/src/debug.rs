@@ -38,6 +38,12 @@ pub fn draw_hud(world: &World) {
             if world.is_dead() { "DEAD" } else { "alive" }
         ),
         format!(
+            "enemies {}   bubbles {}   beans {}",
+            world.enemies().len(),
+            world.projectiles().len(),
+            world.beans()
+        ),
+        format!(
             "coyote {}/{}   buffer {}/{}",
             p.since_grounded(),
             t.coyote_frames,

@@ -1,7 +1,9 @@
 //! Greybox drawing: colored rectangles for tiles, markers and the player.
 //! Replaced by sprites in M4 (issue #35 onward).
 
-use bear_core::{ItemKind, SpawnKind, Tier, Tile, World, TILE, VIEW_H, VIEW_W};
+use bear_core::{
+    EnemyKind, EnemyState, ItemKind, SpawnKind, Tier, Tile, World, TILE, VIEW_H, VIEW_W,
+};
 use macroquad::prelude::*;
 
 use crate::screens::hero_color;
@@ -57,6 +59,7 @@ pub fn draw_world(world: &World) {
         let color = match s.kind {
             // Drawn from live world state (crates, items), not as static markers.
             SpawnKind::Player
+            | SpawnKind::Crab
             | SpawnKind::CrateDurpin
             | SpawnKind::CrateMilk
             | SpawnKind::CrateBinky
@@ -65,13 +68,52 @@ pub fn draw_world(world: &World) {
             | SpawnKind::Binky => continue,
             SpawnKind::Checkpoint => GREEN,
             SpawnKind::Bean => GOLD,
-            SpawnKind::Crab | SpawnKind::Octopus | SpawnKind::Spider => RED,
+            SpawnKind::Octopus | SpawnKind::Spider => RED,
             SpawnKind::Junkie | SpawnKind::TechBro | SpawnKind::Barista | SpawnKind::Fishmonger => {
                 ORANGE
             }
         };
         let (x, y) = (s.col as f32 * t, s.row as f32 * t);
         draw_rectangle(x + 4.0, y + 4.0, 8.0, 8.0, color);
+    }
+
+    // Enemies (live state).
+    for e in world.enemies() {
+        let (x, y) = (e.pos.x.round(), e.pos.y.round());
+        let (w, h) = (e.size().x, e.size().y);
+        match e.kind {
+            EnemyKind::Crab => {
+                let winding = matches!(e.state, EnemyState::Windup(n) if (n / 3) % 2 == 0);
+                let body = if winding {
+                    Color::new(1.0, 0.85, 0.3, 1.0)
+                } else {
+                    Color::new(0.90, 0.25, 0.20, 1.0)
+                };
+                draw_rectangle(x, y, w, h, body);
+                if !e.is_defeated() {
+                    // Claws on the sides, eyes on top, mouth puffs during the windup.
+                    draw_rectangle(x - 2.0, y + 2.0, 3.0, 4.0, body);
+                    draw_rectangle(x + w - 1.0, y + 2.0, 3.0, 4.0, body);
+                    draw_rectangle(x + 3.0, y + 2.0, 2.0, 2.0, WHITE);
+                    draw_rectangle(x + w - 5.0, y + 2.0, 2.0, 2.0, WHITE);
+                    if winding {
+                        draw_rectangle(
+                            x + 4.0,
+                            y + 7.0,
+                            w - 8.0,
+                            3.0,
+                            Color::new(0.5, 0.1, 0.1, 1.0),
+                        );
+                    }
+                }
+            }
+        }
+    }
+    for p in world.projectiles() {
+        let b = p.aabb();
+        let (x, y) = (b.x.round(), b.y.round());
+        draw_rectangle(x, y, b.w, b.h, Color::new(0.60, 0.85, 1.0, 0.85));
+        draw_rectangle(x + 2.0, y + 2.0, 3.0, 3.0, WHITE);
     }
 
     // Pickups.

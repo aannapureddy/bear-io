@@ -5,6 +5,7 @@
 
 pub mod camera;
 pub mod collide;
+pub mod enemies;
 pub mod events;
 pub mod fit;
 pub mod flow;
@@ -14,11 +15,13 @@ pub mod items;
 pub mod level;
 pub mod math;
 pub mod player;
+pub mod projectiles;
 pub mod rules;
 pub mod stepper;
 pub mod world;
 
 pub use camera::Camera;
+pub use enemies::{Enemy, EnemyKind, EnemyState};
 pub use events::{Event, Events};
 pub use flow::{Flow, FlowEvent, Screen, UiInput};
 pub use hero::Hero;
@@ -27,6 +30,7 @@ pub use items::{CrateState, Item, ItemKind};
 pub use level::{LevelError, Spawn, SpawnKind, Tile, Tilemap};
 pub use math::Vec2;
 pub use player::{Hurt, Player, Tier, Tuning};
+pub use projectiles::{Effect, ProjKind, Projectile};
 pub use rules::{Attack, Contact, EnemyClass, Stance, Target, TargetEffect};
 pub use stepper::FixedStepper;
 pub use world::World;

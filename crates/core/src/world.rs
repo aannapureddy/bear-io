@@ -3,12 +3,15 @@
 use crate::{
     camera::Camera,
     collide::touches_pit,
+    enemies::Enemy,
     events::{Event, Events},
     hero::Hero,
     input::Input,
     items::{CrateState, Item, ItemKind},
     level::{SpawnKind, Tilemap},
     player::{Hurt, Player, Tier, Tuning},
+    projectiles::{Effect, Projectile},
+    rules::{self, Attack, Contact, TargetEffect},
     TILE,
 };
 
@@ -32,6 +35,8 @@ pub struct World {
     dead_timer: Option<u16>,
     crates: Vec<CrateState>,
     items: Vec<Item>,
+    enemies: Vec<Enemy>,
+    projectiles: Vec<Projectile>,
     beans: u32,
 }
 
@@ -42,6 +47,7 @@ impl World {
         let player = Player::at_tile(col, row);
         let mut crates = Vec::new();
         let mut items = Vec::new();
+        let mut enemies = Vec::new();
         for s in map.spawns() {
             match s.kind {
                 SpawnKind::CrateDurpin | SpawnKind::CrateMilk | SpawnKind::CrateBinky => {
@@ -58,6 +64,7 @@ impl World {
                     });
                 }
                 SpawnKind::Durpin => items.push(Item::placed(ItemKind::Durpin, s.col, s.row)),
+                SpawnKind::Crab => enemies.push(Enemy::crab(s.col, s.row)),
                 SpawnKind::Milk => items.push(Item::placed(ItemKind::Milk, s.col, s.row)),
                 SpawnKind::Binky => items.push(Item::placed(ItemKind::Binky, s.col, s.row)),
                 _ => {}
@@ -74,6 +81,8 @@ impl World {
             dead_timer: None,
             crates,
             items,
+            enemies,
+            projectiles: Vec::new(),
             beans: 0,
             map,
         }
@@ -125,9 +134,23 @@ impl World {
         &self.items
     }
 
+    pub fn enemies(&self) -> &[Enemy] {
+        &self.enemies
+    }
+
+    pub fn projectiles(&self) -> &[Projectile] {
+        &self.projectiles
+    }
+
     /// Beans collected (score).
     pub fn beans(&self) -> u32 {
         self.beans
+    }
+
+    /// Tests nudge the player directly (positions, binky) without a long run-up.
+    #[cfg(test)]
+    pub(crate) fn player_mut_for_test(&mut self) -> &mut Player {
+        &mut self.player
     }
 
     /// True between dying and respawning.
@@ -227,7 +250,77 @@ impl World {
         self.dead_timer = Some(self.tuning.death_frames);
     }
 
+    /// Step enemies and their projectiles, then resolve every contact with
+    /// the player through [`rules`].
+    fn step_enemies(&mut self, prev_bottom: f32, input: &Input, events: &mut Events) {
+        let body = self.player.aabb();
+        for e in &mut self.enemies {
+            if let Some(p) = e.step(&self.map, body) {
+                self.projectiles.push(p);
+                events.push(Event::Burp);
+            }
+        }
+        for p in &mut self.projectiles {
+            // Follow-up projectiles (none yet) would be collected here.
+            let _ = p.step(&self.map);
+        }
+        let map = &self.map;
+        self.enemies.retain(|e| !e.is_gone(map));
+        self.projectiles.retain(|p| !p.is_expired());
+
+        // Enemy contact.
+        let starred = self.player.is_starred();
+        for i in 0..self.enemies.len() {
+            let body = self.player.aabb();
+            let enemy = &self.enemies[i];
+            if !enemy.aabb().overlaps(&body) {
+                continue;
+            }
+            let target = enemy.target();
+            let stomping = rules::is_stomp(prev_bottom, self.player.vel.y, &enemy.aabb());
+            match rules::classify_contact(starred, stomping, target) {
+                Contact::Ignore => {}
+                Contact::Attack(attack) => {
+                    if attack == Attack::Stomp {
+                        events.push(Event::Stomp);
+                        if rules::stomp_bounces(target) {
+                            self.player.stomp_bounce(input.jump, &self.tuning);
+                        }
+                    }
+                    if rules::resolve_attack(attack, target) == TargetEffect::Defeat {
+                        self.enemies[i].defeat();
+                        events.push(Event::Defeat);
+                    }
+                }
+                Contact::HurtPlayer => {
+                    events.extend(self.hurt_player());
+                    if self.is_dead() {
+                        return;
+                    }
+                }
+            }
+        }
+
+        // Projectile contact.
+        let body = self.player.aabb();
+        let mut i = 0;
+        while i < self.projectiles.len() {
+            if self.projectiles[i].aabb().overlaps(&body) {
+                let p = self.projectiles.remove(i);
+                if p.effect() == Effect::Hurt {
+                    events.extend(self.hurt_player());
+                    if self.is_dead() {
+                        return;
+                    }
+                }
+            } else {
+                i += 1;
+            }
+        }
+    }
+
     fn respawn(&mut self, events: &mut Events) {
+        self.projectiles.clear();
         let (col, row) = self.checkpoint;
         self.player = Player::at_tile(col, row);
         self.camera = Camera::centered_on(self.player.center(), self.map.pixel_size());
@@ -249,6 +342,7 @@ impl World {
                 self.dead_timer = Some(left - 1);
             }
         } else {
+            let prev_bottom = self.player.aabb().bottom();
             let player = self
                 .player
                 .step(&self.map, input, &self.prev_input, &self.tuning);
@@ -267,12 +361,13 @@ impl World {
             let map = &self.map;
             self.items.retain(|i| !i.is_lost(map));
             self.collect_items(&mut events);
+            self.step_enemies(prev_bottom, input, &mut events);
             self.camera
                 .follow(self.player.center(), self.map.pixel_size());
             // Pits kill instantly (even when Powered or invulnerable); so does
             // falling out of the bottom of the level.
             let fell = self.player.pos.y > self.map.pixel_size().y + 32.0;
-            if fell || touches_pit(&self.map, self.player.aabb()) {
+            if !self.is_dead() && (fell || touches_pit(&self.map, self.player.aabb())) {
                 self.die(&mut events);
             }
         }
@@ -740,6 +835,169 @@ mod tests {
         }
         assert_eq!(w.items().len(), 1);
         assert_eq!(w.items()[0].kind, ItemKind::Binky);
+    }
+
+    // ---- crab
+
+    const FLOOR9: &str = "#########################";
+
+    /// Crab at col 10 on a long floor; the player starts at col `px`.
+    fn crab_world(px: usize) -> World {
+        let mut top: Vec<char> = ".".repeat(25).chars().collect();
+        top[px] = 'S';
+        top[10] = 'C';
+        let top: String = top.into_iter().collect();
+        settled(world_from(&[&top, FLOOR9]))
+    }
+
+    fn count(ev: &Events, e: Event) -> usize {
+        ev.iter().filter(|x| **x == e).count()
+    }
+
+    #[test]
+    fn a_crab_spawns_from_the_level() {
+        let w = crab_world(2);
+        assert_eq!(w.enemies().len(), 1);
+        assert_eq!(w.enemies()[0].kind, crate::EnemyKind::Crab);
+    }
+
+    #[test]
+    fn walking_into_a_crab_hurts_but_does_not_kill_it() {
+        let mut w = crab_world(7);
+        w.set_player_tier(Tier::Big);
+        let mut hurt = false;
+        for _ in 0..200 {
+            if w.step(&RIGHT).contains(&Event::Hurt) {
+                hurt = true;
+                break;
+            }
+        }
+        assert!(hurt);
+        assert_eq!(w.player().tier, Tier::Small);
+        assert!(!w.enemies()[0].is_defeated());
+    }
+
+    #[test]
+    fn a_small_player_dies_to_a_crab_exactly_once() {
+        let mut w = crab_world(7);
+        step_until(&mut w, &RIGHT, Event::Died, 200);
+        // Frozen until the respawn: no second death, no second hurt.
+        for _ in 0..w.tuning().death_frames - 1 {
+            let ev = w.step(&RIGHT);
+            assert!(!ev.contains(&Event::Died) && !ev.contains(&Event::Hurt));
+        }
+        assert!(w.is_dead());
+    }
+
+    /// Put the player directly above the crab, falling.
+    fn drop_on_crab(w: &mut World, jump_held: bool) -> Events {
+        let c = w.enemies()[0].center();
+        w.player_mut_for_test().pos = crate::Vec2::new(c.x - 7.0, c.y - 100.0);
+        let mut all = Events::new();
+        for i in 0..80 {
+            // Let coyote time lapse before holding Space, so the hold isn't
+            // spent on a mid-air jump.
+            let input = Input {
+                jump: jump_held && i >= 10,
+                ..Input::default()
+            };
+            all.extend(w.step(&input));
+            if all.contains(&Event::Stomp) {
+                break;
+            }
+        }
+        all
+    }
+
+    #[test]
+    fn stomping_a_crab_defeats_it_and_bounces_the_player() {
+        let mut w = crab_world(2);
+        let ev = drop_on_crab(&mut w, false);
+        assert_eq!(count(&ev, Event::Stomp), 1);
+        assert_eq!(count(&ev, Event::Defeat), 1);
+        assert!(!ev.contains(&Event::Hurt), "a stomp never hurts");
+        assert!(w.enemies()[0].is_defeated());
+        assert!(w.player().vel.y < 0.0, "bounced upward");
+        assert_eq!(w.player().vel.y, -w.tuning().stomp_bounce);
+    }
+
+    #[test]
+    fn holding_jump_makes_a_higher_stomp_bounce() {
+        let mut w = crab_world(2);
+        drop_on_crab(&mut w, true);
+        assert_eq!(w.player().vel.y, -w.tuning().stomp_bounce_held);
+    }
+
+    #[test]
+    fn a_stomped_crab_disappears_and_cannot_be_hit_again() {
+        let mut w = crab_world(2);
+        drop_on_crab(&mut w, false);
+        for _ in 0..60 {
+            w.step(&Input::default());
+        }
+        assert!(w.enemies().is_empty(), "squash finished");
+        assert_eq!(w.player().tier, Tier::Small);
+        assert!(!w.is_dead());
+    }
+
+    #[test]
+    fn a_starred_player_defeats_a_crab_by_touch_and_is_never_hurt() {
+        let mut w = crab_world(7);
+        w.player_mut_for_test().start_binky(600);
+        let mut defeated = 0;
+        for _ in 0..200 {
+            let ev = w.step(&RIGHT);
+            assert!(!ev.contains(&Event::Hurt));
+            assert!(!ev.contains(&Event::Stomp), "walked into it, not a stomp");
+            defeated += count(&ev, Event::Defeat);
+        }
+        assert_eq!(defeated, 1);
+        assert!(!w.is_dead());
+    }
+
+    #[test]
+    fn a_crab_burps_when_you_are_near_and_the_bubble_hurts() {
+        let mut w = crab_world(6); // 4 tiles away
+        w.set_player_tier(Tier::Big);
+        let mut burped = false;
+        let mut hurt = false;
+        // Stand still: the bubble drifts to the player and pops them.
+        for _ in 0..400 {
+            let ev = w.step(&Input::default());
+            burped |= ev.contains(&Event::Burp);
+            if ev.contains(&Event::Hurt) {
+                hurt = true;
+                break;
+            }
+        }
+        assert!(burped, "telegraphed burp happened");
+        assert!(hurt, "bubble reached the player");
+        assert!(w.projectiles().is_empty(), "bubble consumed on contact");
+    }
+
+    #[test]
+    fn a_bubble_does_not_hurt_a_starred_player_but_still_pops() {
+        let mut w = crab_world(6);
+        w.player_mut_for_test().start_binky(600);
+        for _ in 0..300 {
+            let ev = w.step(&Input::default());
+            assert!(!ev.contains(&Event::Hurt));
+        }
+    }
+
+    #[test]
+    fn respawning_clears_bubbles_in_flight() {
+        let mut w = crab_world(6);
+        for _ in 0..200 {
+            w.step(&Input::default());
+            if !w.projectiles().is_empty() {
+                break;
+            }
+        }
+        assert!(!w.projectiles().is_empty());
+        w.hurt_player(); // Small -> dies
+        step_until(&mut w, &Input::default(), Event::Respawn, 100);
+        assert!(w.projectiles().is_empty());
     }
 
     #[test]
