@@ -7,6 +7,8 @@ pub mod camera;
 pub mod collide;
 pub mod events;
 pub mod fit;
+pub mod flow;
+pub mod hero;
 pub mod input;
 pub mod level;
 pub mod math;
@@ -16,6 +18,8 @@ pub mod world;
 
 pub use camera::Camera;
 pub use events::{Event, Events};
+pub use flow::{Flow, FlowEvent, Screen, UiInput};
+pub use hero::Hero;
 pub use input::Input;
 pub use level::{LevelError, Spawn, SpawnKind, Tile, Tilemap};
 pub use math::Vec2;

@@ -3,6 +3,7 @@
 use crate::{
     camera::Camera,
     events::{Event, Events},
+    hero::Hero,
     input::Input,
     level::Tilemap,
     player::{Player, Tuning},
@@ -12,6 +13,7 @@ use crate::{
 /// two runs, and no clocks, RNG-from-OS, or I/O anywhere inside.
 #[derive(Debug, Clone, PartialEq)]
 pub struct World {
+    hero: Hero,
     tick: u64,
     prev_input: Input,
     map: Tilemap,
@@ -21,11 +23,12 @@ pub struct World {
 }
 
 impl World {
-    /// A world for `map`, with the player at the map's spawn.
-    pub fn new(map: Tilemap) -> Self {
+    /// A world for `map`, with `hero` at the map's spawn.
+    pub fn new(map: Tilemap, hero: Hero) -> Self {
         let (col, row) = map.player_spawn();
         let player = Player::at_tile(col, row);
         Self {
+            hero,
             tick: 0,
             prev_input: Input::default(),
             camera: Camera::centered_on(player.center(), map.pixel_size()),
@@ -33,6 +36,10 @@ impl World {
             tuning: Tuning::default(),
             map,
         }
+    }
+
+    pub fn hero(&self) -> Hero {
+        self.hero
     }
 
     /// Number of steps taken so far.
@@ -88,7 +95,7 @@ mod tests {
 
     fn world() -> World {
         let level = "........\n........\nS.......\n########\n";
-        World::new(Tilemap::parse(level).unwrap())
+        World::new(Tilemap::parse(level).unwrap(), Hero::Bear)
     }
 
     /// Tiny LCG so tests need no RNG dependency.

@@ -1,10 +1,13 @@
 mod debug;
 mod render;
+mod screens;
 mod view;
 
-use bear_core::{FixedStepper, Input, Tilemap, World};
+use bear_core::{FixedStepper, Flow, FlowEvent, Hero, Input, Screen, Tilemap, UiInput, World};
 use macroquad::prelude::*;
 use view::PixelView;
+
+const LEVEL: &str = include_str!("../../../assets/levels/greybox.txt");
 
 fn window_conf() -> Conf {
     Conf {
@@ -22,7 +25,7 @@ fn window_conf() -> Conf {
     }
 }
 
-/// Sample held keys (WASD or arrows, Space, X).
+/// Sample held gameplay keys (WASD or arrows, Space, X).
 fn read_input() -> Input {
     Input {
         left: is_key_down(KeyCode::A) || is_key_down(KeyCode::Left),
@@ -32,45 +35,111 @@ fn read_input() -> Input {
     }
 }
 
+/// Menu key presses this frame. Confirm is Enter or a click (not Space, which
+/// is jump: confirming with it would hop the hero at spawn).
+fn read_ui() -> UiInput {
+    UiInput {
+        confirm: is_key_pressed(KeyCode::Enter) || is_mouse_button_pressed(MouseButton::Left),
+        left: is_key_pressed(KeyCode::A) || is_key_pressed(KeyCode::Left),
+        right: is_key_pressed(KeyCode::D) || is_key_pressed(KeyCode::Right),
+        cancel: is_key_pressed(KeyCode::Escape),
+        quit: is_key_pressed(KeyCode::Backspace),
+    }
+}
+
+/// One run of the level: the world plus its frame pacing.
+struct Game {
+    world: World,
+    stepper: FixedStepper,
+    /// Keys seen since the last simulation step. On a 120 Hz display only every
+    /// other frame runs a step, and without this a very short tap could fall
+    /// entirely on a frame with no step and be lost.
+    latch: Input,
+}
+
+impl Game {
+    fn new(hero: Hero) -> Self {
+        let level = Tilemap::parse(LEVEL).expect("assets/levels/greybox.txt is valid");
+        Self {
+            world: World::new(level, hero),
+            stepper: FixedStepper::new(),
+            latch: read_input(),
+        }
+    }
+
+    /// Forget keys from before a pause so they cannot fire on resume.
+    fn resumed(&mut self) {
+        self.latch = read_input();
+    }
+
+    fn update(&mut self) {
+        let now = read_input();
+        self.latch = self.latch.merge(now);
+        // Fixed 60 Hz simulation, independent of the display refresh rate.
+        let steps = self.stepper.advance(get_frame_time() as f64);
+        for i in 0..steps {
+            let input = if i == 0 { self.latch } else { now };
+            let _events = self.world.step(&input); // consumed by audio/render in later issues
+        }
+        if steps > 0 {
+            self.latch = now;
+        }
+    }
+}
+
 #[macroquad::main(window_conf)]
 async fn main() {
     let view = PixelView::new();
-    let level = Tilemap::parse(include_str!("../../../assets/levels/greybox.txt"))
-        .expect("assets/levels/greybox.txt is valid");
-    let mut world = World::new(level);
-    let mut stepper = FixedStepper::new();
-    // Keys seen since the last simulation step. On a 120 Hz display only every
-    // other frame runs a step, and without this a very short tap could fall
-    // entirely on a frame with no step and be lost.
-    let mut latch = Input::default();
+    let mut flow = Flow::new();
+    let mut game: Option<Game> = None;
     let mut show_debug = false;
 
     loop {
         if is_key_pressed(KeyCode::F1) || is_key_pressed(KeyCode::GraveAccent) {
             show_debug = !show_debug;
         }
-        let now = read_input();
-        latch = latch.merge(now);
 
-        // Fixed 60 Hz simulation, independent of the display refresh rate.
-        let steps = stepper.advance(get_frame_time() as f64);
-        for i in 0..steps {
-            let input = if i == 0 { latch } else { now };
-            let _events = world.step(&input); // consumed by audio/render in later issues
+        let before = flow.screen;
+        match flow.handle(read_ui()) {
+            // A key press or click: the browser now allows audio to start.
+            // The audio system (issue #40) hooks in here.
+            Some(FlowEvent::StartPressed) => {}
+            Some(FlowEvent::BeginLevel(hero)) => game = Some(Game::new(hero)),
+            Some(FlowEvent::ReturnedToTitle) => game = None,
+            None => {}
         }
-        if steps > 0 {
-            latch = now;
+        if before == Screen::Paused && flow.screen == Screen::Playing {
+            if let Some(g) = game.as_mut() {
+                g.resumed();
+            }
         }
 
-        let cam = world.camera();
-        view.begin_world(cam.x, cam.y);
-        render::draw_world(&world);
-        if show_debug {
-            debug::draw_hitboxes(&world);
+        if flow.is_simulating() {
+            if let Some(g) = game.as_mut() {
+                g.update();
+            }
         }
-        view.end();
-        if show_debug {
-            debug::draw_hud(&world);
+
+        match (flow.screen, game.as_ref()) {
+            (Screen::Title, _) => screens::draw_title(),
+            (Screen::CharSelect, _) => screens::draw_char_select(flow.hero),
+            (Screen::Playing | Screen::Paused, Some(g)) => {
+                let cam = g.world.camera();
+                view.begin_world(cam.x, cam.y);
+                render::draw_world(&g.world);
+                if show_debug {
+                    debug::draw_hitboxes(&g.world);
+                }
+                view.end();
+                if show_debug {
+                    debug::draw_hud(&g.world);
+                }
+                if flow.screen == Screen::Paused {
+                    screens::draw_pause_overlay();
+                }
+            }
+            // Unreachable by construction (BeginLevel always creates a game).
+            (Screen::Playing | Screen::Paused, None) => screens::draw_title(),
         }
         next_frame().await;
     }

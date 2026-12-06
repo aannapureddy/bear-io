@@ -4,13 +4,14 @@
 use bear_core::{SpawnKind, Tile, World, TILE, VIEW_H, VIEW_W};
 use macroquad::prelude::*;
 
+use crate::screens::hero_color;
+
 const SKY: Color = Color::new(0.10, 0.14, 0.24, 1.0);
 const SOLID: Color = Color::new(0.36, 0.33, 0.40, 1.0);
 const SOLID_EDGE: Color = Color::new(0.48, 0.45, 0.54, 1.0);
 const AWNING: Color = Color::new(0.85, 0.35, 0.30, 1.0);
 const PIT: Color = Color::new(0.10, 0.30, 0.65, 1.0);
 const CRATE: Color = Color::new(0.90, 0.72, 0.20, 1.0);
-const PLAYER: Color = Color::new(0.55, 0.37, 0.24, 1.0);
 
 /// Draw the level and player. The caller has already set the world camera.
 pub fn draw_world(world: &World) {
@@ -64,7 +65,7 @@ pub fn draw_world(world: &World) {
     // Player: pixel-snapped hitbox plus a 2px "eye" on the facing side.
     let p = world.player();
     let (px, py) = (p.pos.x.round(), p.pos.y.round());
-    draw_rectangle(px, py, p.size.x, p.size.y, PLAYER);
+    draw_rectangle(px, py, p.size.x, p.size.y, hero_color(world.hero()));
     let eye_x = if p.facing >= 0 {
         px + p.size.x - 5.0
     } else {
