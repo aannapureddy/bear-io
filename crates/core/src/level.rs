@@ -11,7 +11,8 @@
 //! | `=`  | one-way platform (awning): solid only when landing from above |
 //! | `~`  | pit / water: touching it is deadly (the Puget Sound gap) |
 //! | `?`  | crate with a Durpin (solid; opens when bumped from below) |
-//! | `D`  | Durpin hovering in the level |
+//! | `!`  | crate with a Milk Bottle (solid) |
+//! | `D` `V` | Durpin / Milk Bottle hovering in the level |
 //! | `S`  | player spawn (exactly one) |
 //! | `F`  | checkpoint flag |
 //! | `*`  | coffee bean |
@@ -52,6 +53,10 @@ pub enum SpawnKind {
     CrateDurpin,
     /// A Durpin hovering in the level.
     Durpin,
+    /// A `!` crate that releases a Milk Bottle.
+    CrateMilk,
+    /// A Milk Bottle hovering in the level.
+    Milk,
 }
 
 /// A spawn marker at a tile coordinate (column, row), row 0 at the top.
@@ -155,12 +160,13 @@ impl Tilemap {
                     '#' => Tile::Solid,
                     '=' => Tile::OneWay,
                     '~' => Tile::Pit,
-                    '?' => {
-                        spawns.push(Spawn {
-                            kind: SpawnKind::CrateDurpin,
-                            col,
-                            row,
-                        });
+                    '?' | '!' => {
+                        let kind = if ch == '?' {
+                            SpawnKind::CrateDurpin
+                        } else {
+                            SpawnKind::CrateMilk
+                        };
+                        spawns.push(Spawn { kind, col, row });
                         Tile::Crate
                     }
                     other => {
@@ -176,6 +182,7 @@ impl Tilemap {
                             'B' => SpawnKind::Barista,
                             'M' => SpawnKind::Fishmonger,
                             'D' => SpawnKind::Durpin,
+                            'V' => SpawnKind::Milk,
                             ch => {
                                 return Err(LevelError::UnknownChar {
                                     line,

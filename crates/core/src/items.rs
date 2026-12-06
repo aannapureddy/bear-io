@@ -16,6 +16,8 @@ use crate::{
 pub enum ItemKind {
     /// Mushroom: Small -> Big.
     Durpin,
+    /// Milk Bottle: Small -> Big, Big -> Powered.
+    Milk,
 }
 
 /// Pickup hitbox edge, pixels.
@@ -32,6 +34,7 @@ impl ItemKind {
     fn slides(self) -> bool {
         match self {
             ItemKind::Durpin => true,
+            ItemKind::Milk => false,
         }
     }
 }
@@ -141,6 +144,25 @@ mod tests {
         }
         assert_eq!(it.pos, start);
         assert_eq!(it.aabb().w, ITEM_SIZE);
+    }
+
+    #[test]
+    fn milk_stays_where_it_lands_instead_of_walking() {
+        let m = map(&["S.....", "......", "######"]);
+        let mut it = Item::from_crate(ItemKind::Milk, 2, 1);
+        for _ in 0..120 {
+            it.step(&m);
+        }
+        let landed = it.pos;
+        assert_eq!(landed.y + ITEM_SIZE, 32.0, "resting on the floor");
+        for _ in 0..120 {
+            it.step(&m);
+        }
+        assert_eq!(it.pos, landed);
+        assert!(
+            (landed.x - (2.0 * 16.0 + 2.0)).abs() < 0.01,
+            "did not drift sideways"
+        );
     }
 
     #[test]

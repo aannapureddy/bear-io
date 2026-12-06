@@ -56,7 +56,11 @@ pub fn draw_world(world: &World) {
     for s in map.spawns() {
         let color = match s.kind {
             // Drawn from live world state (crates, items), not as static markers.
-            SpawnKind::Player | SpawnKind::CrateDurpin | SpawnKind::Durpin => continue,
+            SpawnKind::Player
+            | SpawnKind::CrateDurpin
+            | SpawnKind::CrateMilk
+            | SpawnKind::Durpin
+            | SpawnKind::Milk => continue,
             SpawnKind::Checkpoint => GREEN,
             SpawnKind::Bean => GOLD,
             SpawnKind::Crab | SpawnKind::Octopus | SpawnKind::Spider => RED,
@@ -83,6 +87,11 @@ pub fn draw_world(world: &World) {
                 draw_rectangle(x, y, 12.0, 7.0, Color::new(0.85, 0.25, 0.30, 1.0));
                 draw_rectangle(x + 2.0, y + 2.0, 2.0, 2.0, WHITE);
                 draw_rectangle(x + 7.0, y + 3.0, 2.0, 2.0, WHITE);
+            }
+            ItemKind::Milk => {
+                // Bottle: blue cap, white body.
+                draw_rectangle(x + 4.0, y, 4.0, 3.0, Color::new(0.25, 0.45, 0.90, 1.0));
+                draw_rectangle(x + 2.0, y + 3.0, 8.0, 9.0, Color::new(0.97, 0.97, 1.0, 1.0));
             }
         }
     }

@@ -44,13 +44,21 @@ impl World {
         let mut items = Vec::new();
         for s in map.spawns() {
             match s.kind {
-                SpawnKind::CrateDurpin => crates.push(CrateState {
-                    col: s.col,
-                    row: s.row,
-                    content: ItemKind::Durpin,
-                    opened: false,
-                }),
+                SpawnKind::CrateDurpin | SpawnKind::CrateMilk => {
+                    let content = if s.kind == SpawnKind::CrateDurpin {
+                        ItemKind::Durpin
+                    } else {
+                        ItemKind::Milk
+                    };
+                    crates.push(CrateState {
+                        col: s.col,
+                        row: s.row,
+                        content,
+                        opened: false,
+                    });
+                }
                 SpawnKind::Durpin => items.push(Item::placed(ItemKind::Durpin, s.col, s.row)),
+                SpawnKind::Milk => items.push(Item::placed(ItemKind::Milk, s.col, s.row)),
                 _ => {}
             }
         }
@@ -198,13 +206,15 @@ impl World {
 
     fn apply_item(&mut self, kind: ItemKind, events: &mut Events) {
         match kind {
-            ItemKind::Durpin => {
-                if self.player.tier == Tier::Small {
-                    self.player.set_tier(Tier::Big);
-                } else {
-                    self.beans += BONUS_BEANS;
-                }
+            // Durpin only ever makes a Small player Big; Milk climbs one tier.
+            ItemKind::Durpin if self.player.tier == Tier::Small => {
+                self.player.set_tier(Tier::Big);
             }
+            ItemKind::Milk if self.player.tier != Tier::Powered => {
+                self.player.set_tier(self.player.tier.up());
+            }
+            // Already at the top of what this item can give: bonus beans.
+            ItemKind::Durpin | ItemKind::Milk => self.beans += BONUS_BEANS,
         }
         events.push(Event::PowerUp);
     }
@@ -601,6 +611,56 @@ mod tests {
         let ev = step_until_events(&mut w, &RIGHT, 600);
         assert!(ev.contains(&Event::PowerUp));
         assert_eq!(w.player().tier, Tier::Big);
+    }
+
+    // ---- Milk Bottle
+
+    fn milk_world(tier: Tier) -> World {
+        let mut w = settled(world_from(&["S..V....", "########"]));
+        w.set_player_tier(tier);
+        w
+    }
+
+    #[test]
+    fn milk_climbs_one_tier_per_bottle() {
+        for (from, to) in [(Tier::Small, Tier::Big), (Tier::Big, Tier::Powered)] {
+            let mut w = milk_world(from);
+            let ev = step_until_events(&mut w, &RIGHT, 100);
+            assert!(ev.contains(&Event::PowerUp));
+            assert_eq!(w.player().tier, to, "from {from:?}");
+            assert_eq!(w.beans(), 0);
+        }
+    }
+
+    #[test]
+    fn milk_while_powered_gives_bonus_beans() {
+        let mut w = milk_world(Tier::Powered);
+        step_until_events(&mut w, &RIGHT, 100);
+        assert_eq!(w.player().tier, Tier::Powered);
+        assert_eq!(w.beans(), BONUS_BEANS);
+        assert!(w.items().is_empty());
+    }
+
+    #[test]
+    fn powered_flag_is_exposed_for_abilities() {
+        let mut w = milk_world(Tier::Big);
+        assert!(!w.player().is_powered());
+        step_until_events(&mut w, &RIGHT, 100);
+        assert!(w.player().is_powered());
+        w.hurt_player();
+        assert!(!w.player().is_powered(), "a hit costs the power");
+    }
+
+    #[test]
+    fn a_milk_crate_releases_a_milk_bottle() {
+        let mut w = settled(world_from(&[
+            "........", "..!.....", "........", "..S.....", "########",
+        ]));
+        for _ in 0..60 {
+            w.step(&JUMP);
+        }
+        assert_eq!(w.items().len(), 1);
+        assert_eq!(w.items()[0].kind, ItemKind::Milk);
     }
 
     #[test]

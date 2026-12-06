@@ -193,6 +193,11 @@ impl Player {
         }
     }
 
+    /// Milk-powered (ability upgrades apply).
+    pub fn is_powered(&self) -> bool {
+        self.tier == Tier::Powered
+    }
+
     /// Frames of post-hit invulnerability remaining.
     pub fn invuln_frames(&self) -> u16 {
         self.invuln
