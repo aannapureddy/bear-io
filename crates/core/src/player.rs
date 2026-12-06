@@ -134,6 +134,8 @@ pub enum Hurt {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PlayerEvents {
     pub jumped: bool,
+    /// Head hit a solid tile this step (crates open on this).
+    pub bumped_head: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -331,6 +333,7 @@ impl Player {
         if moved.hits.up {
             self.vel.y = 0.0;
             self.rising = false;
+            events.bumped_head = true;
         }
         if moved.hits.down {
             self.vel.y = 0.0;

@@ -1,7 +1,7 @@
 //! Greybox drawing: colored rectangles for tiles, markers and the player.
 //! Replaced by sprites in M4 (issue #35 onward).
 
-use bear_core::{SpawnKind, Tier, Tile, World, TILE, VIEW_H, VIEW_W};
+use bear_core::{ItemKind, SpawnKind, Tier, Tile, World, TILE, VIEW_H, VIEW_W};
 use macroquad::prelude::*;
 
 use crate::screens::hero_color;
@@ -12,6 +12,7 @@ const SOLID_EDGE: Color = Color::new(0.48, 0.45, 0.54, 1.0);
 const AWNING: Color = Color::new(0.85, 0.35, 0.30, 1.0);
 const PIT: Color = Color::new(0.10, 0.30, 0.65, 1.0);
 const CRATE: Color = Color::new(0.90, 0.72, 0.20, 1.0);
+const CRATE_USED: Color = Color::new(0.38, 0.30, 0.18, 1.0);
 
 /// Draw the level and player. The caller has already set the world camera.
 pub fn draw_world(world: &World) {
@@ -40,8 +41,12 @@ pub fn draw_world(world: &World) {
                 Tile::OneWay => draw_rectangle(x, y, t, 4.0, AWNING),
                 Tile::Pit => draw_rectangle(x, y, t, t, PIT),
                 Tile::Crate => {
-                    draw_rectangle(x, y, t, t, CRATE);
-                    draw_rectangle(x + 6.0, y + 4.0, 4.0, 8.0, SOLID);
+                    if world.crate_opened(col, row) {
+                        draw_rectangle(x, y, t, t, CRATE_USED);
+                    } else {
+                        draw_rectangle(x, y, t, t, CRATE);
+                        draw_rectangle(x + 6.0, y + 4.0, 4.0, 8.0, SOLID);
+                    }
                 }
             }
         }
@@ -50,7 +55,8 @@ pub fn draw_world(world: &World) {
     // Spawn markers (enemies, beans, flag) as small colored squares for now.
     for s in map.spawns() {
         let color = match s.kind {
-            SpawnKind::Player => continue,
+            // Drawn from live world state (crates, items), not as static markers.
+            SpawnKind::Player | SpawnKind::CrateDurpin | SpawnKind::Durpin => continue,
             SpawnKind::Checkpoint => GREEN,
             SpawnKind::Bean => GOLD,
             SpawnKind::Crab | SpawnKind::Octopus | SpawnKind::Spider => RED,
@@ -60,6 +66,25 @@ pub fn draw_world(world: &World) {
         };
         let (x, y) = (s.col as f32 * t, s.row as f32 * t);
         draw_rectangle(x + 4.0, y + 4.0, 8.0, 8.0, color);
+    }
+
+    // Pickups.
+    for item in world.items() {
+        let (x, y) = (item.pos.x.round(), item.pos.y.round());
+        match item.kind {
+            ItemKind::Durpin => {
+                draw_rectangle(
+                    x + 2.0,
+                    y + 6.0,
+                    8.0,
+                    6.0,
+                    Color::new(0.95, 0.90, 0.80, 1.0),
+                );
+                draw_rectangle(x, y, 12.0, 7.0, Color::new(0.85, 0.25, 0.30, 1.0));
+                draw_rectangle(x + 2.0, y + 2.0, 2.0, 2.0, WHITE);
+                draw_rectangle(x + 7.0, y + 3.0, 2.0, 2.0, WHITE);
+            }
+        }
     }
 
     // Player: pixel-snapped hitbox plus a 2px "eye" on the facing side.

@@ -6,9 +6,14 @@ use crate::{
     events::{Event, Events},
     hero::Hero,
     input::Input,
-    level::Tilemap,
+    items::{CrateState, Item, ItemKind},
+    level::{SpawnKind, Tilemap},
     player::{Hurt, Player, Tier, Tuning},
+    TILE,
 };
+
+/// Beans awarded for a power-up that had no effect (already at max).
+pub const BONUS_BEANS: u32 = 10;
 
 /// All simulation state. Pure data: `Clone + PartialEq` so tests can compare
 /// two runs, and no clocks, RNG-from-OS, or I/O anywhere inside.
@@ -25,6 +30,9 @@ pub struct World {
     checkpoint: (i32, i32),
     /// Frames until respawn while dead.
     dead_timer: Option<u16>,
+    crates: Vec<CrateState>,
+    items: Vec<Item>,
+    beans: u32,
 }
 
 impl World {
@@ -32,6 +40,20 @@ impl World {
     pub fn new(map: Tilemap, hero: Hero) -> Self {
         let (col, row) = map.player_spawn();
         let player = Player::at_tile(col, row);
+        let mut crates = Vec::new();
+        let mut items = Vec::new();
+        for s in map.spawns() {
+            match s.kind {
+                SpawnKind::CrateDurpin => crates.push(CrateState {
+                    col: s.col,
+                    row: s.row,
+                    content: ItemKind::Durpin,
+                    opened: false,
+                }),
+                SpawnKind::Durpin => items.push(Item::placed(ItemKind::Durpin, s.col, s.row)),
+                _ => {}
+            }
+        }
         Self {
             hero,
             tick: 0,
@@ -41,6 +63,9 @@ impl World {
             tuning: Tuning::default(),
             checkpoint: (col, row),
             dead_timer: None,
+            crates,
+            items,
+            beans: 0,
             map,
         }
     }
@@ -73,6 +98,27 @@ impl World {
 
     pub fn camera(&self) -> &Camera {
         &self.camera
+    }
+
+    pub fn crates(&self) -> &[CrateState] {
+        &self.crates
+    }
+
+    /// Has the crate at this tile been opened?
+    pub fn crate_opened(&self, col: i32, row: i32) -> bool {
+        self.crates
+            .iter()
+            .any(|c| c.col == col && c.row == row && c.opened)
+    }
+
+    /// Pickups currently in the level (hovering or moving).
+    pub fn items(&self) -> &[Item] {
+        &self.items
+    }
+
+    /// Beans collected (score).
+    pub fn beans(&self) -> u32 {
+        self.beans
     }
 
     /// True between dying and respawning.
@@ -112,6 +158,57 @@ impl World {
         events
     }
 
+    /// Open the crate the player's head just hit, if any (the one nearest the
+    /// player's center when two are overlapped).
+    fn bump_crate(&mut self, events: &mut Events) {
+        let t = TILE as f32;
+        let p = self.player.aabb();
+        let row = ((p.y - 0.5) / t).floor() as i32;
+        let (c0, c1) = (
+            (p.x / t).floor() as i32,
+            ((p.right() - 0.001) / t).floor() as i32,
+        );
+        let center = p.x + p.w / 2.0;
+        let dist = |c: &CrateState| ((c.col as f32 + 0.5) * t - center).abs();
+        let best = self
+            .crates
+            .iter_mut()
+            .filter(|c| !c.opened && c.row == row && (c0..=c1).contains(&c.col))
+            .min_by(|a, b| dist(a).total_cmp(&dist(b)));
+        if let Some(c) = best {
+            c.opened = true;
+            self.items.push(Item::from_crate(c.content, c.col, c.row));
+            events.push(Event::CrateOpened);
+        }
+    }
+
+    /// Pick up every item the player is touching.
+    fn collect_items(&mut self, events: &mut Events) {
+        let body = self.player.aabb();
+        let mut i = 0;
+        while i < self.items.len() {
+            if self.items[i].aabb().overlaps(&body) {
+                let item = self.items.remove(i);
+                self.apply_item(item.kind, events);
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    fn apply_item(&mut self, kind: ItemKind, events: &mut Events) {
+        match kind {
+            ItemKind::Durpin => {
+                if self.player.tier == Tier::Small {
+                    self.player.set_tier(Tier::Big);
+                } else {
+                    self.beans += BONUS_BEANS;
+                }
+            }
+        }
+        events.push(Event::PowerUp);
+    }
+
     fn die(&mut self, events: &mut Events) {
         events.push(Event::Died);
         self.dead_timer = Some(self.tuning.death_frames);
@@ -145,6 +242,15 @@ impl World {
             if player.jumped {
                 events.push(Event::Jump);
             }
+            if player.bumped_head {
+                self.bump_crate(&mut events);
+            }
+            for item in &mut self.items {
+                item.step(&self.map);
+            }
+            let map = &self.map;
+            self.items.retain(|i| !i.is_lost(map));
+            self.collect_items(&mut events);
             self.camera
                 .follow(self.player.center(), self.map.pixel_size());
             // Pits kill instantly (even when Powered or invulnerable); so does
@@ -379,6 +485,122 @@ mod tests {
             w.step(&Input::default());
         }
         assert_eq!(w.hurt_player(), vec![Event::Hurt, Event::Died]);
+    }
+
+    // ---- crates and the Durpin
+
+    const JUMP: Input = Input {
+        left: false,
+        right: false,
+        jump: true,
+        x: false,
+    };
+
+    /// Player directly under a `?` crate; floor below.
+    fn crate_world() -> World {
+        world_from(&["........", "..?.....", "........", "..S.....", "########"])
+    }
+
+    #[test]
+    fn bumping_a_crate_opens_it_once_and_releases_a_durpin() {
+        let mut w = settled(crate_world());
+        assert!(!w.crate_opened(2, 1));
+        assert_eq!(w.crates().len(), 1);
+        let mut opened = 0;
+        for _ in 0..90 {
+            opened += w
+                .step(&JUMP)
+                .iter()
+                .filter(|e| **e == Event::CrateOpened)
+                .count();
+        }
+        assert_eq!(opened, 1, "second bump must not open it again");
+        assert!(w.crate_opened(2, 1));
+        assert_eq!(w.items().len(), 1);
+        assert_eq!(w.items()[0].kind, ItemKind::Durpin);
+    }
+
+    #[test]
+    fn jumping_near_but_not_under_a_crate_does_nothing() {
+        let mut w = world_from(&["........", "..?.....", "........", "S.......", "########"]);
+        w = settled(w);
+        for _ in 0..60 {
+            w.step(&JUMP);
+        }
+        assert!(!w.crate_opened(2, 1));
+        assert!(w.items().is_empty());
+    }
+
+    #[test]
+    fn a_crate_straddled_by_two_picks_the_nearest_one() {
+        // Two crates side by side; the player is centered under the right one.
+        let mut w = world_from(&["........", "..??....", "........", "...S....", "########"]);
+        w = settled(w);
+        for _ in 0..60 {
+            w.step(&JUMP);
+        }
+        assert!(w.crate_opened(3, 1));
+        assert!(!w.crate_opened(2, 1));
+    }
+
+    fn durpin_world(tier: Tier) -> World {
+        let mut w = settled(world_from(&["S..D....", "########"]));
+        w.set_player_tier(tier);
+        w
+    }
+
+    #[test]
+    fn touching_a_durpin_grows_a_small_player() {
+        let mut w = durpin_world(Tier::Small);
+        assert_eq!(w.items().len(), 1);
+        let ev = step_until_events(&mut w, &RIGHT, 100);
+        assert!(ev.contains(&Event::PowerUp));
+        assert_eq!(w.player().tier, Tier::Big);
+        assert!(w.items().is_empty(), "consumed");
+        assert_eq!(w.beans(), 0);
+    }
+
+    #[test]
+    fn a_durpin_at_max_tier_gives_bonus_beans_instead() {
+        for tier in [Tier::Big, Tier::Powered] {
+            let mut w = durpin_world(tier);
+            let ev = step_until_events(&mut w, &RIGHT, 100);
+            assert!(ev.contains(&Event::PowerUp));
+            assert_eq!(w.player().tier, tier, "no change");
+            assert_eq!(w.beans(), BONUS_BEANS);
+            assert!(w.items().is_empty());
+        }
+    }
+
+    /// Steps until some step raises a `PowerUp`; returns that step's events.
+    fn step_until_events(w: &mut World, input: &Input, max: usize) -> Events {
+        for _ in 0..max {
+            let ev = w.step(input);
+            if ev.contains(&Event::PowerUp) {
+                return ev;
+            }
+        }
+        panic!("no pickup within {max} steps");
+    }
+
+    #[test]
+    fn items_released_by_a_crate_are_eventually_collectable() {
+        // Open the crate, then chase the sliding Durpin to the right.
+        let mut w = settled(world_from(&[
+            "..........................",
+            "..?.......................",
+            "..........................",
+            "..S.......................",
+            "##########################",
+        ]));
+        w.set_player_tier(Tier::Small);
+        for _ in 0..30 {
+            w.step(&JUMP);
+        }
+        assert_eq!(w.items().len(), 1);
+        let ev = step_until_events(&mut w, &RIGHT, 600);
+        assert!(ev.contains(&Event::PowerUp));
+        assert_eq!(w.player().tier, Tier::Big);
     }
 
     #[test]

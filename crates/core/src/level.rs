@@ -10,7 +10,8 @@
 //! | `#`  | solid |
 //! | `=`  | one-way platform (awning): solid only when landing from above |
 //! | `~`  | pit / water: touching it is deadly (the Puget Sound gap) |
-//! | `?`  | item crate (solid) |
+//! | `?`  | crate with a Durpin (solid; opens when bumped from below) |
+//! | `D`  | Durpin hovering in the level |
 //! | `S`  | player spawn (exactly one) |
 //! | `F`  | checkpoint flag |
 //! | `*`  | coffee bean |
@@ -47,6 +48,10 @@ pub enum SpawnKind {
     TechBro,
     Barista,
     Fishmonger,
+    /// A `?` crate (the tile itself is [`Tile::Crate`]) that releases a Durpin.
+    CrateDurpin,
+    /// A Durpin hovering in the level.
+    Durpin,
 }
 
 /// A spawn marker at a tile coordinate (column, row), row 0 at the top.
@@ -150,7 +155,14 @@ impl Tilemap {
                     '#' => Tile::Solid,
                     '=' => Tile::OneWay,
                     '~' => Tile::Pit,
-                    '?' => Tile::Crate,
+                    '?' => {
+                        spawns.push(Spawn {
+                            kind: SpawnKind::CrateDurpin,
+                            col,
+                            row,
+                        });
+                        Tile::Crate
+                    }
                     other => {
                         let kind = match other {
                             'S' => SpawnKind::Player,
@@ -163,6 +175,7 @@ impl Tilemap {
                             'T' => SpawnKind::TechBro,
                             'B' => SpawnKind::Barista,
                             'M' => SpawnKind::Fishmonger,
+                            'D' => SpawnKind::Durpin,
                             ch => {
                                 return Err(LevelError::UnknownChar {
                                     line,
@@ -267,6 +280,7 @@ mod tests {
                 (SpawnKind::Player, 0, 1),
                 (SpawnKind::Crab, 2, 1),
                 (SpawnKind::Bean, 3, 1),
+                (SpawnKind::CrateDurpin, 3, 2),
             ]
         );
     }

@@ -13,6 +13,8 @@ pub enum Event {
     Bonk,
     PowerUp,
     Hurt,
+    /// A crate was bumped open and released its item.
+    CrateOpened,
     /// The player died (pit, fall, or a hit while Small).
     Died,
     /// The player is back at the last checkpoint.
