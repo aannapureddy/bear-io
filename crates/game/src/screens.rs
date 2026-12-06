@@ -16,6 +16,12 @@ pub fn hero_color(h: Hero) -> Color {
     }
 }
 
+/// Base unit for text sizes: window height, but never more than a 16:9 view of
+/// the width, so tall or narrow windows shrink the text instead of clipping it.
+fn unit() -> f32 {
+    screen_height().min(screen_width() * 9.0 / 16.0)
+}
+
 /// Draw `text` horizontally centered at baseline `y`.
 fn centered(text: &str, y: f32, size: f32, color: Color) {
     let m = measure_text(text, None, size as u16, 1.0);
@@ -24,25 +30,26 @@ fn centered(text: &str, y: f32, size: f32, color: Color) {
 
 pub fn draw_title() {
     clear_background(BACKDROP);
-    let (w, h) = (screen_width(), screen_height());
-    centered("BEAR-IO", h * 0.42, h * 0.16, WHITE);
+    let h = screen_height();
+    let u = unit();
+    centered("BEAR-IO", h * 0.42, u * 0.16, WHITE);
     centered(
         "Seattle. Pike Place. Burping sea creatures.",
         h * 0.52,
-        h * 0.04,
+        u * 0.04,
         DIM,
     );
     // Blink the prompt.
     if (get_time() * 1.6) as i64 % 2 == 0 {
-        centered("Press Enter or click to start", h * 0.72, h * 0.05, WHITE);
+        centered("Press Enter or click to start", h * 0.72, u * 0.05, WHITE);
     }
-    let _ = w;
 }
 
 pub fn draw_char_select(selected: Hero) {
     clear_background(BACKDROP);
     let (w, h) = (screen_width(), screen_height());
-    centered("Choose your hero", h * 0.16, h * 0.07, WHITE);
+    let u = unit();
+    centered("Choose your hero", h * 0.16, u * 0.07, WHITE);
 
     let card_w = w * 0.18;
     let card_h = card_w * 1.25;
@@ -67,26 +74,26 @@ pub fn draw_char_select(selected: Hero) {
             body,
         );
         let name_color = if chosen { WHITE } else { DIM };
-        let m = measure_text(hero.name(), None, (h * 0.05) as u16, 1.0);
+        let m = measure_text(hero.name(), None, (u * 0.05) as u16, 1.0);
         draw_text(
             hero.name(),
             x + (card_w - m.width) / 2.0,
-            y0 + card_h + h * 0.07,
-            h * 0.05,
+            y0 + card_h + u * 0.07,
+            u * 0.05,
             name_color,
         );
     }
-    centered(selected.blurb(), h * 0.84, h * 0.04, WHITE);
+    centered(selected.blurb(), h * 0.84, u * 0.04, WHITE);
     centered(
         &format!("X ability: {}", selected.ability()),
         h * 0.89,
-        h * 0.04,
+        u * 0.04,
         DIM,
     );
     centered(
         "A / D or arrows to choose   Enter to play   Esc back",
         h * 0.96,
-        h * 0.032,
+        u * 0.032,
         DIM,
     );
 }
@@ -95,11 +102,12 @@ pub fn draw_char_select(selected: Hero) {
 pub fn draw_pause_overlay() {
     let (w, h) = (screen_width(), screen_height());
     draw_rectangle(0.0, 0.0, w, h, Color::new(0.0, 0.0, 0.0, 0.55));
-    centered("PAUSED", h * 0.45, h * 0.12, WHITE);
+    let u = unit();
+    centered("PAUSED", h * 0.45, u * 0.12, WHITE);
     centered(
         "Esc or Enter: resume     Backspace: quit to title",
         h * 0.55,
-        h * 0.04,
+        u * 0.04,
         DIM,
     );
 }
