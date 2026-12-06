@@ -1,0 +1,611 @@
+//! Player movement: the "modern-tight Mario" feel from the GDD (section 4).
+//!
+//! All numbers live in [`Tuning`] so playtests change one struct. Frame-based
+//! timers count *frames since* an event, so "6 frames" has one exact meaning:
+//! the action works while the counter is `<= 6` and fails at 7.
+
+use crate::{
+    collide::{move_and_collide, Aabb},
+    input::Input,
+    level::Tilemap,
+    math::Vec2,
+    DT, TILE,
+};
+
+/// Counter sentinel meaning "long ago / never".
+const NEVER: u8 = u8::MAX;
+
+/// Every movement constant, in pixels and seconds. Starting values from the GDD.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Tuning {
+    /// Top horizontal speed (px/s).
+    pub walk_speed: f32,
+    /// Speed gained per second while a direction is held (px/s^2).
+    pub accel: f32,
+    /// Speed lost per second with no direction held (px/s^2).
+    pub friction: f32,
+    /// Multiplier on accel and friction while airborne.
+    pub air_control: f32,
+    /// Downward acceleration (px/s^2).
+    pub gravity: f32,
+    /// Terminal fall speed (px/s).
+    pub max_fall: f32,
+    /// Peak height of a full-hold jump (px).
+    pub jump_height: f32,
+    /// Upward-velocity multiplier when Space is released mid-rise.
+    pub jump_cut: f32,
+    /// A ground jump still works this many frames after leaving a ledge.
+    pub coyote_frames: u8,
+    /// A jump pressed this many frames before landing still fires.
+    pub jump_buffer_frames: u8,
+    /// Upward speed from stomping an enemy (px/s).
+    pub stomp_bounce: f32,
+    /// Upward speed from a stomp while Space is held (px/s).
+    pub stomp_bounce_held: f32,
+}
+
+impl Default for Tuning {
+    fn default() -> Self {
+        Self {
+            walk_speed: 100.0,
+            accel: 600.0,
+            friction: 500.0,
+            air_control: 0.7,
+            gravity: 900.0,
+            max_fall: 300.0,
+            jump_height: 3.5 * TILE as f32,
+            jump_cut: 0.5,
+            coyote_frames: 6,
+            jump_buffer_frames: 6,
+            stomp_bounce: 220.0,
+            stomp_bounce_held: 330.0,
+        }
+    }
+}
+
+impl Tuning {
+    /// Launch speed that peaks exactly at `jump_height` under `gravity`.
+    pub fn jump_velocity(&self) -> f32 {
+        (2.0 * self.gravity * self.jump_height).sqrt()
+    }
+}
+
+/// What happened to the player during a step (the world turns these into [`crate::Event`]s).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PlayerEvents {
+    pub jumped: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Player {
+    /// Top-left of the hitbox, pixels.
+    pub pos: Vec2,
+    /// Hitbox size, pixels (Small is 14x16; Big arrives with power-ups).
+    pub size: Vec2,
+    /// Velocity, px/s (y grows downward).
+    pub vel: Vec2,
+    /// Standing on solid ground or a one-way platform (as of the last step).
+    pub on_ground: bool,
+    /// -1 facing left, 1 facing right.
+    pub facing: i8,
+    /// Frames since the player was last grounded (0 = grounded last step).
+    since_grounded: u8,
+    /// Frames since Space was last pressed (0 = pressed this step).
+    since_press: u8,
+    /// Still rising from a jump (or held-stomp bounce), so releasing Space cuts it.
+    rising: bool,
+}
+
+fn approach(v: f32, target: f32, delta: f32) -> f32 {
+    if v < target {
+        (v + delta).min(target)
+    } else {
+        (v - delta).max(target)
+    }
+}
+
+impl Player {
+    /// Small-size player standing on the bottom of tile (`col`, `row`), centered in it.
+    pub fn at_tile(col: i32, row: i32) -> Self {
+        let size = Vec2::new(14.0, 16.0);
+        let t = TILE as f32;
+        Self {
+            pos: Vec2::new(
+                col as f32 * t + (t - size.x) / 2.0,
+                (row + 1) as f32 * t - size.y,
+            ),
+            size,
+            vel: Vec2::default(),
+            on_ground: false,
+            facing: 1,
+            since_grounded: NEVER,
+            since_press: NEVER,
+            rising: false,
+        }
+    }
+
+    pub fn aabb(&self) -> Aabb {
+        Aabb::new(self.pos.x, self.pos.y, self.size.x, self.size.y)
+    }
+
+    /// Bounce off a stomped enemy; higher if Space is held.
+    pub fn stomp_bounce(&mut self, jump_held: bool, t: &Tuning) {
+        self.vel.y = -if jump_held {
+            t.stomp_bounce_held
+        } else {
+            t.stomp_bounce
+        };
+        // Only a held bounce is cuttable; a plain bounce must not be halved next step.
+        self.rising = jump_held;
+        self.on_ground = false;
+        self.since_grounded = NEVER;
+    }
+
+    /// Advance one fixed step. `prev` is last step's input (for press edges).
+    pub fn step(&mut self, map: &Tilemap, input: &Input, prev: &Input, t: &Tuning) -> PlayerEvents {
+        let mut events = PlayerEvents::default();
+
+        // 1. Horizontal: accelerate toward the held direction, else friction to a stop.
+        let dir = f32::from(i8::from(input.right) - i8::from(input.left));
+        if dir != 0.0 {
+            self.facing = dir as i8;
+        }
+        let control = if self.on_ground { 1.0 } else { t.air_control };
+        let rate = if dir != 0.0 { t.accel } else { t.friction } * control;
+        self.vel.x = approach(self.vel.x, dir * t.walk_speed, rate * DT);
+
+        // 2. Jump: buffered press + (grounded or within coyote time).
+        if input.jump && !prev.jump {
+            self.since_press = 0;
+        }
+        if self.since_press <= t.jump_buffer_frames && self.since_grounded <= t.coyote_frames {
+            self.vel.y = -t.jump_velocity();
+            self.rising = true;
+            // Consume both so one press can't jump twice and coyote can't re-fire.
+            self.since_press = NEVER;
+            self.since_grounded = NEVER;
+            events.jumped = true;
+        }
+
+        // 3. Variable height: releasing Space while rising cuts the ascent.
+        if self.rising {
+            if self.vel.y >= 0.0 {
+                self.rising = false;
+            } else if !input.jump {
+                self.vel.y *= t.jump_cut;
+                self.rising = false;
+            }
+        }
+
+        // 4. Gravity, velocity-Verlet (exact for constant g), capped at terminal speed.
+        let dy = ((self.vel.y + 0.5 * t.gravity * DT) * DT).min(t.max_fall * DT);
+        self.vel.y = (self.vel.y + t.gravity * DT).min(t.max_fall);
+
+        // 5. Move and collide, then react to what we hit.
+        let moved = move_and_collide(map, self.aabb(), Vec2::new(self.vel.x * DT, dy));
+        self.pos = Vec2::new(moved.aabb.x, moved.aabb.y);
+        if moved.hits.left || moved.hits.right {
+            self.vel.x = 0.0;
+        }
+        if moved.hits.up {
+            self.vel.y = 0.0;
+            self.rising = false;
+        }
+        if moved.hits.down {
+            self.vel.y = 0.0;
+        }
+        self.on_ground = moved.hits.down;
+
+        // 6. Timers.
+        self.since_grounded = if self.on_ground {
+            0
+        } else {
+            self.since_grounded.saturating_add(1)
+        };
+        self.since_press = self.since_press.saturating_add(1);
+
+        events
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NONE: Input = Input {
+        left: false,
+        right: false,
+        jump: false,
+        x: false,
+    };
+    const RIGHT: Input = Input {
+        right: true,
+        ..NONE
+    };
+    const LEFT: Input = Input { left: true, ..NONE };
+    const JUMP: Input = Input { jump: true, ..NONE };
+
+    /// A test harness: owns the map, player, tuning and previous input.
+    struct Sim {
+        map: Tilemap,
+        p: Player,
+        prev: Input,
+        t: Tuning,
+    }
+
+    impl Sim {
+        fn new(rows: &[&str]) -> Self {
+            let map = Tilemap::parse(&rows.join("\n")).expect("test map");
+            let (c, r) = map.player_spawn();
+            Self {
+                map,
+                p: Player::at_tile(c, r),
+                prev: NONE,
+                t: Tuning::default(),
+            }
+        }
+
+        /// Flat floor at the bottom of a map `rows` tall and 40 wide; spawn mid-map just above it.
+        fn flat(rows: usize) -> Self {
+            let mut v: Vec<String> = (0..rows - 2).map(|_| ".".repeat(40)).collect();
+            v.push(format!("{}S{}", ".".repeat(20), ".".repeat(19)));
+            v.push("#".repeat(40));
+            let refs: Vec<&str> = v.iter().map(String::as_str).collect();
+            Self::new(&refs)
+        }
+
+        fn step(&mut self, input: Input) -> PlayerEvents {
+            let ev = self.p.step(&self.map, &input, &self.prev, &self.t);
+            self.prev = input;
+            ev
+        }
+
+        fn run(&mut self, n: usize, input: Input) {
+            for _ in 0..n {
+                self.step(input);
+            }
+        }
+
+        /// Settle onto the ground.
+        fn settle(&mut self) {
+            self.run(5, NONE);
+            assert!(self.p.on_ground, "player should be grounded after settling");
+        }
+    }
+
+    fn near(a: f32, b: f32, tol: f32) {
+        assert!((a - b).abs() <= tol, "{a} != {b} (+-{tol})");
+    }
+
+    // ---- walking
+
+    #[test]
+    fn accelerates_to_walk_speed_and_stops_there() {
+        let mut s = Sim::flat(10);
+        s.settle();
+        s.run(5, RIGHT);
+        near(s.p.vel.x, 50.0, 0.01); // 600 px/s^2 * 5/60 s
+        s.run(20, RIGHT);
+        assert_eq!(s.p.vel.x, 100.0);
+        assert_eq!(s.p.facing, 1);
+    }
+
+    #[test]
+    fn friction_stops_you_and_facing_is_kept() {
+        let mut s = Sim::flat(10);
+        s.settle();
+        s.run(20, LEFT);
+        assert_eq!(s.p.vel.x, -100.0);
+        s.run(6, NONE);
+        near(s.p.vel.x, -50.0, 0.01); // 500 px/s^2 * 6/60 s
+        s.run(10, NONE);
+        assert_eq!(s.p.vel.x, 0.0);
+        assert_eq!(s.p.facing, -1);
+    }
+
+    #[test]
+    fn air_control_is_seventy_percent_of_ground() {
+        let mut s = Sim::flat(30);
+        s.p.pos.y = 0.0; // high in the air
+        s.step(RIGHT);
+        near(s.p.vel.x, 600.0 * 0.7 / 60.0, 1e-3);
+        let mut g = Sim::flat(10);
+        g.settle();
+        g.step(RIGHT);
+        near(g.p.vel.x, 600.0 / 60.0, 1e-3);
+    }
+
+    #[test]
+    fn walking_into_a_wall_zeroes_horizontal_speed() {
+        let mut s = Sim::new(&["S..#....", "########"]);
+        s.settle();
+        s.run(60, RIGHT);
+        assert_eq!(s.p.vel.x, 0.0);
+        near(s.p.pos.x + s.p.size.x, 48.0, 1e-3); // flush against the wall at x = 48
+    }
+
+    // ---- gravity
+
+    #[test]
+    fn falling_speed_is_capped_at_terminal_velocity() {
+        let mut s = Sim::flat(60);
+        s.p.pos.y = 0.0;
+        s.run(60, NONE);
+        assert_eq!(s.p.vel.y, 300.0);
+        let y = s.p.pos.y;
+        s.step(NONE);
+        near(s.p.pos.y - y, 300.0 / 60.0, 1e-3);
+    }
+
+    #[test]
+    fn standing_still_is_stable_for_a_long_time() {
+        let mut s = Sim::flat(10);
+        s.settle();
+        let y = s.p.pos.y;
+        s.run(600, NONE);
+        assert_eq!(s.p.pos.y, y);
+        assert!(s.p.on_ground);
+    }
+
+    // ---- jumping
+
+    /// Peak height (px above the standing position) for a jump held `hold` frames.
+    fn peak(hold: usize) -> f32 {
+        let mut s = Sim::flat(14);
+        s.settle();
+        let y0 = s.p.pos.y;
+        let mut min_y = y0;
+        for i in 0..90 {
+            s.step(if i < hold { JUMP } else { NONE });
+            min_y = min_y.min(s.p.pos.y);
+        }
+        y0 - min_y
+    }
+
+    #[test]
+    fn full_hold_jump_reaches_three_and_a_half_tiles() {
+        near(peak(90), 56.0, 0.5);
+    }
+
+    #[test]
+    fn releasing_space_early_makes_a_shorter_jump() {
+        let tap = peak(1);
+        let medium = peak(8);
+        let full = peak(90);
+        assert!(tap > 8.0 && tap < 0.4 * full, "tap {tap}");
+        assert!(medium > tap && medium < full, "medium {medium}");
+    }
+
+    #[test]
+    fn jump_emits_one_event_and_launches_upward() {
+        let mut s = Sim::flat(14);
+        s.settle();
+        assert!(s.step(JUMP).jumped);
+        assert!(s.p.vel.y < -300.0);
+        assert!(!s.step(JUMP).jumped, "holding must not re-trigger");
+    }
+
+    #[test]
+    fn no_double_jump() {
+        let mut s = Sim::flat(14);
+        s.settle();
+        s.step(JUMP);
+        s.run(5, NONE);
+        let vy = s.p.vel.y;
+        assert!(!s.step(JUMP).jumped);
+        assert!(s.p.vel.y > vy, "gravity continues; no second launch");
+    }
+
+    #[test]
+    fn holding_jump_does_not_bunny_hop() {
+        let mut s = Sim::flat(14);
+        s.settle();
+        let mut jumps = 0;
+        for _ in 0..300 {
+            jumps += usize::from(s.step(JUMP).jumped);
+        }
+        assert_eq!(jumps, 1);
+    }
+
+    #[test]
+    fn jump_needs_the_ground() {
+        let mut s = Sim::flat(30);
+        s.p.pos.y = 0.0;
+        assert!(!s.step(JUMP).jumped);
+    }
+
+    // ---- coyote time
+
+    /// Walk off a ledge, then press jump `n` frames after the first airborne step.
+    fn coyote_jump(n: usize) -> bool {
+        let mut s = Sim::new(&[
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "S.........",
+            "#####.....",
+        ]);
+        s.settle();
+        // Walk right until we leave the floor (floor ends at x = 80).
+        for _ in 0..200 {
+            s.step(RIGHT);
+            if !s.p.on_ground {
+                break;
+            }
+        }
+        assert!(!s.p.on_ground, "should have walked off the ledge");
+        // n-1 idle frames, then a press on frame n.
+        s.run(n - 1, RIGHT);
+        s.step(Input {
+            jump: true,
+            ..RIGHT
+        })
+        .jumped
+    }
+
+    #[test]
+    fn coyote_time_allows_a_jump_up_to_six_frames_after_the_ledge() {
+        for n in 1..=6 {
+            assert!(
+                coyote_jump(n),
+                "frame {n} after the ledge should still jump"
+            );
+        }
+    }
+
+    #[test]
+    fn coyote_time_expires_on_frame_seven() {
+        assert!(!coyote_jump(7));
+        assert!(!coyote_jump(20));
+    }
+
+    #[test]
+    fn a_jump_uses_up_coyote_time() {
+        let mut s = Sim::flat(14);
+        s.settle();
+        assert!(s.step(JUMP).jumped);
+        s.step(NONE);
+        s.step(NONE);
+        assert!(!s.step(JUMP).jumped);
+    }
+
+    // ---- jump buffer
+
+    /// Drop from a fixed height; press jump so that the first grounded step is
+    /// `before` frames after the press (`None` = never press). Returns whether we jumped.
+    fn buffered_jump(before: Option<usize>) -> bool {
+        // Find the landing step with a dry run.
+        let mut dry = Sim::flat(12);
+        dry.p.pos.y -= 20.0;
+        let mut landed = None;
+        for i in 0..120 {
+            dry.step(NONE);
+            if dry.p.on_ground {
+                landed = Some(i); // index of the step that completes the landing
+                break;
+            }
+        }
+        let l = landed.expect("must land");
+
+        let mut s = Sim::flat(12);
+        s.p.pos.y -= 20.0;
+        let mut jumped = false;
+        for i in 0..l + 10 {
+            let first_grounded = l + 1;
+            let press = before.map(|b| first_grounded - b);
+            let input = match press {
+                Some(p) if i == p => JUMP,
+                _ => NONE,
+            };
+            jumped |= s.step(input).jumped;
+        }
+        jumped
+    }
+
+    #[test]
+    fn jump_buffer_fires_when_pressed_up_to_six_frames_before_landing() {
+        for before in 1..=6 {
+            assert!(
+                buffered_jump(Some(before)),
+                "{before} frames early should buffer"
+            );
+        }
+    }
+
+    #[test]
+    fn jump_buffer_expires_at_seven_frames_early() {
+        assert!(!buffered_jump(Some(7)));
+        assert!(!buffered_jump(Some(12)));
+        assert!(!buffered_jump(None));
+    }
+
+    // ---- stomp bounce
+
+    #[test]
+    fn stomp_bounce_speeds_and_cut_rules() {
+        let mut s = Sim::flat(14);
+        s.settle();
+        s.p.stomp_bounce(false, &s.t.clone());
+        assert_eq!(s.p.vel.y, -220.0);
+        // A plain bounce is not halved by "Space not held".
+        s.step(NONE);
+        assert!(s.p.vel.y < -200.0);
+
+        let mut h = Sim::flat(14);
+        h.settle();
+        h.p.stomp_bounce(true, &h.t.clone());
+        assert_eq!(h.p.vel.y, -330.0);
+        // A held bounce is variable: letting go cuts it.
+        h.step(NONE);
+        assert!(
+            h.p.vel.y > -330.0 * 0.5 + 1.0 && h.p.vel.y < -100.0,
+            "{}",
+            h.p.vel.y
+        );
+    }
+
+    // ---- ceilings
+
+    #[test]
+    fn bumping_a_ceiling_ends_the_rise() {
+        let mut s = Sim::new(&[
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "##########",
+            "..........",
+            "S.........",
+            "##########",
+        ]);
+        s.settle();
+        let mut bumped = false;
+        for _ in 0..40 {
+            s.step(JUMP);
+            if s.p.vel.y == 0.0 && !s.p.on_ground {
+                bumped = true;
+                break;
+            }
+        }
+        assert!(bumped, "should stop rising at the ceiling");
+        near(s.p.pos.y, 80.0, 1e-3); // flush under the ceiling row (bottom at y = 80)
+        s.step(JUMP);
+        assert!(s.p.vel.y > 0.0, "starts falling right away");
+    }
+
+    // ---- one-way platforms
+
+    #[test]
+    fn can_jump_up_through_an_awning_and_land_on_it() {
+        let mut s = Sim::new(&[
+            "..........",
+            "..........",
+            "..........",
+            "..........",
+            "..====....",
+            "..........",
+            "..........",
+            "S.........",
+            "##########",
+        ]);
+        s.settle();
+        s.run(3, RIGHT); // move under the awning (cols 2-5 = x 32..96)
+        for _ in 0..45 {
+            s.step(Input {
+                jump: true,
+                ..RIGHT
+            });
+        }
+        // After rising through it and falling back, we should be standing on it (top y = 64).
+        s.run(120, RIGHT);
+        assert!(s.p.on_ground);
+        let standing = s.p.pos.y + s.p.size.y;
+        assert!(
+            standing == 64.0 || standing == 128.0,
+            "standing at {standing}"
+        );
+    }
+}

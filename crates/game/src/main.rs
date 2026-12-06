@@ -1,6 +1,6 @@
 mod view;
 
-use bear_core::{FixedStepper, Input, World, TILE, VIEW_H, VIEW_W};
+use bear_core::{FixedStepper, Input, Tilemap, World, TILE, VIEW_H, VIEW_W};
 use macroquad::prelude::*;
 use view::PixelView;
 
@@ -59,7 +59,9 @@ fn read_input() -> Input {
 #[macroquad::main(window_conf)]
 async fn main() {
     let view = PixelView::new();
-    let mut world = World::new();
+    let level = Tilemap::parse(include_str!("../../../assets/levels/greybox.txt"))
+        .expect("assets/levels/greybox.txt is valid");
+    let mut world = World::new(level);
     let mut stepper = FixedStepper::new();
     loop {
         // Fixed 60 Hz simulation, independent of the display refresh rate.

@@ -7,6 +7,7 @@
 /// list agreed in the GDD (section 10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event {
+    Jump,
     Stomp,
     Burp,
     Bonk,

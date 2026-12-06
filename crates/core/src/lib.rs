@@ -9,6 +9,7 @@ pub mod fit;
 pub mod input;
 pub mod level;
 pub mod math;
+pub mod player;
 pub mod stepper;
 pub mod world;
 
@@ -16,6 +17,7 @@ pub use events::{Event, Events};
 pub use input::Input;
 pub use level::{LevelError, Spawn, SpawnKind, Tile, Tilemap};
 pub use math::Vec2;
+pub use player::{Player, Tuning};
 pub use stepper::FixedStepper;
 pub use world::World;
 
@@ -27,6 +29,8 @@ pub const VIEW_H: u32 = 180;
 pub const TILE: u32 = 16;
 /// Fixed simulation rate in Hz.
 pub const SIM_HZ: u32 = 60;
+/// Seconds advanced by every [`World::step`] (fixed, never variable).
+pub const DT: f32 = 1.0 / SIM_HZ as f32;
 
 #[cfg(test)]
 mod tests {
