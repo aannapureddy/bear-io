@@ -9,6 +9,8 @@
 pub enum Event {
     Jump,
     Stomp,
+    /// An enemy was defeated (stomp, binky touch or ability).
+    Defeat,
     Burp,
     Bonk,
     PowerUp,
