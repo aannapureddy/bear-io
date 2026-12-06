@@ -1,6 +1,6 @@
 mod view;
 
-use bear_core::{TILE, VIEW_H, VIEW_W};
+use bear_core::{FixedStepper, Input, World, TILE, VIEW_H, VIEW_W};
 use macroquad::prelude::*;
 use view::PixelView;
 
@@ -22,7 +22,7 @@ fn window_conf() -> Conf {
 
 /// Temporary pixel-grid test pattern (replaced by the greybox in #8).
 /// Corner squares are asymmetric on purpose so flips and mirroring are obvious.
-fn draw_test_pattern() {
+fn draw_test_pattern(world: &World) {
     clear_background(Color::from_rgba(26, 26, 46, 255));
     let grid = Color::from_rgba(70, 70, 110, 255);
     for x in (0..=VIEW_W).step_by(TILE as usize) {
@@ -41,16 +41,35 @@ fn draw_test_pattern() {
     draw_rectangle(2.0, 2.0, 12.0, 12.0, RED);
     draw_rectangle(VIEW_W as f32 - 14.0, 2.0, 12.0, 12.0, GREEN);
     draw_rectangle(2.0, VIEW_H as f32 - 14.0, 12.0, 12.0, BLUE);
+    draw_text(&format!("tick {}", world.tick()), 24.0, 40.0, 16.0, WHITE);
     // Placeholder bear, 16x24 px.
     draw_rectangle(152.0, 78.0, 16.0, 24.0, Color::from_rgba(139, 94, 60, 255));
+}
+
+/// Sample held keys once per rendered frame (WASD or arrows, Space, X).
+fn read_input() -> Input {
+    Input {
+        left: is_key_down(KeyCode::A) || is_key_down(KeyCode::Left),
+        right: is_key_down(KeyCode::D) || is_key_down(KeyCode::Right),
+        jump: is_key_down(KeyCode::Space),
+        x: is_key_down(KeyCode::X),
+    }
 }
 
 #[macroquad::main(window_conf)]
 async fn main() {
     let view = PixelView::new();
+    let mut world = World::new();
+    let mut stepper = FixedStepper::new();
     loop {
+        // Fixed 60 Hz simulation, independent of the display refresh rate.
+        let input = read_input();
+        for _ in 0..stepper.advance(get_frame_time() as f64) {
+            let _events = world.step(&input); // consumed by audio/render in later issues
+        }
+
         view.begin();
-        draw_test_pattern();
+        draw_test_pattern(&world);
         view.end();
         next_frame().await;
     }

@@ -3,7 +3,16 @@
 //! This crate must never depend on macroquad (or any renderer/audio crate) so
 //! gameplay rules stay unit-testable headless. See `GDD.md` section 10.
 
+pub mod events;
 pub mod fit;
+pub mod input;
+pub mod stepper;
+pub mod world;
+
+pub use events::{Event, Events};
+pub use input::Input;
+pub use stepper::FixedStepper;
+pub use world::World;
 
 /// Internal render width in pixels (see GDD section 10).
 pub const VIEW_W: u32 = 320;
