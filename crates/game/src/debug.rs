@@ -31,13 +31,19 @@ pub fn draw_hud(world: &World) {
             p.is_rising()
         ),
         format!(
+            "tier {:?}   invuln {}   {}",
+            p.tier,
+            p.invuln_frames(),
+            if world.is_dead() { "DEAD" } else { "alive" }
+        ),
+        format!(
             "coyote {}/{}   buffer {}/{}",
             p.since_grounded(),
             t.coyote_frames,
             p.since_press(),
             t.jump_buffer_frames
         ),
-        "F1 or ` hides this".to_owned(),
+        "F1 hide   F2 hurt   F3 cycle tier".to_owned(),
     ];
     let (size, pad) = (18.0, 8.0);
     let line_h = size * 1.2;

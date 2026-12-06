@@ -13,6 +13,10 @@ pub enum Event {
     Bonk,
     PowerUp,
     Hurt,
+    /// The player died (pit, fall, or a hit while Small).
+    Died,
+    /// The player is back at the last checkpoint.
+    Respawn,
 }
 
 /// Events from one step, in the order they occurred.

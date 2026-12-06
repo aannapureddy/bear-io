@@ -5,7 +5,7 @@
 //! the action works while the counter is `<= 6` and fails at 7.
 
 use crate::{
-    collide::{move_and_collide, Aabb},
+    collide::{move_and_collide, overlaps_solid, Aabb},
     input::Input,
     level::Tilemap,
     math::Vec2,
@@ -42,6 +42,10 @@ pub struct Tuning {
     pub stomp_bounce: f32,
     /// Upward speed from a stomp while Space is held (px/s).
     pub stomp_bounce_held: f32,
+    /// Frames of invulnerability after taking a hit and surviving.
+    pub hurt_invuln_frames: u16,
+    /// Frames between dying and respawning.
+    pub death_frames: u16,
 }
 
 impl Default for Tuning {
@@ -59,6 +63,8 @@ impl Default for Tuning {
             jump_buffer_frames: 6,
             stomp_bounce: 220.0,
             stomp_bounce_held: 330.0,
+            hurt_invuln_frames: 90,
+            death_frames: 45,
         }
     }
 }
@@ -68,6 +74,60 @@ impl Tuning {
     pub fn jump_velocity(&self) -> f32 {
         (2.0 * self.gravity * self.jump_height).sqrt()
     }
+}
+
+/// Health tier (GDD section 6): Durpin grows, Milk powers up, hits step it down.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Tier {
+    Small,
+    Big,
+    Powered,
+}
+
+impl Tier {
+    /// Hitbox size for this tier, pixels.
+    pub fn size(self) -> Vec2 {
+        match self {
+            Tier::Small => Vec2::new(14.0, 16.0),
+            Tier::Big | Tier::Powered => Vec2::new(14.0, 24.0),
+        }
+    }
+
+    /// One tier up (a Powered player stays Powered).
+    pub fn up(self) -> Tier {
+        match self {
+            Tier::Small => Tier::Big,
+            Tier::Big | Tier::Powered => Tier::Powered,
+        }
+    }
+
+    /// One tier down (a Small player stays Small).
+    pub fn down(self) -> Tier {
+        match self {
+            Tier::Small | Tier::Big => Tier::Small,
+            Tier::Powered => Tier::Big,
+        }
+    }
+
+    /// Small -> Big -> Powered -> Small (debug cycling).
+    pub fn cycle(self) -> Tier {
+        match self {
+            Tier::Small => Tier::Big,
+            Tier::Big => Tier::Powered,
+            Tier::Powered => Tier::Small,
+        }
+    }
+}
+
+/// Result of [`Player::hurt`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hurt {
+    /// Still invulnerable from an earlier hit; nothing happened.
+    Ignored,
+    /// Lost a tier and survived.
+    Shrunk,
+    /// Hit while Small: the caller must kill the player.
+    Died,
 }
 
 /// What happened to the player during a step (the world turns these into [`crate::Event`]s).
@@ -80,8 +140,13 @@ pub struct PlayerEvents {
 pub struct Player {
     /// Top-left of the hitbox, pixels.
     pub pos: Vec2,
-    /// Hitbox size, pixels (Small is 14x16; Big arrives with power-ups).
+    /// Current hitbox size, pixels. Follows `tier`, except that growing waits
+    /// until there is headroom (see [`Player::set_tier`]).
     pub size: Vec2,
+    /// Health tier.
+    pub tier: Tier,
+    /// Frames of post-hit invulnerability left.
+    invuln: u16,
     /// Velocity, px/s (y grows downward).
     pub vel: Vec2,
     /// Standing on solid ground or a one-way platform (as of the last step).
@@ -115,12 +180,62 @@ impl Player {
                 (row + 1) as f32 * t - size.y,
             ),
             size,
+            tier: Tier::Small,
+            invuln: 0,
             vel: Vec2::default(),
             on_ground: false,
             facing: 1,
             since_grounded: NEVER,
             since_press: NEVER,
             rising: false,
+        }
+    }
+
+    /// Frames of post-hit invulnerability remaining.
+    pub fn invuln_frames(&self) -> u16 {
+        self.invuln
+    }
+
+    /// Change tier. Shrinking is immediate (feet stay put); growing happens as
+    /// soon as the taller hitbox fits, so a Durpin under a low ceiling never
+    /// pushes the player into it.
+    pub fn set_tier(&mut self, tier: Tier) {
+        self.tier = tier;
+        let want = tier.size();
+        if want.y < self.size.y {
+            self.pos.y += self.size.y - want.y;
+            self.size = want;
+        }
+    }
+
+    fn grow_if_room(&mut self, map: &Tilemap) {
+        let want = self.tier.size();
+        if want.y > self.size.y {
+            let grown = Aabb::new(
+                self.pos.x,
+                self.pos.y - (want.y - self.size.y),
+                want.x,
+                want.y,
+            );
+            if !overlaps_solid(map, grown) {
+                self.pos.y = grown.y;
+                self.size = want;
+            }
+        }
+    }
+
+    /// Take a hit: lose a tier and gain invulnerability, or die if Small.
+    pub fn hurt(&mut self, t: &Tuning) -> Hurt {
+        if self.invuln > 0 {
+            return Hurt::Ignored;
+        }
+        match self.tier {
+            Tier::Small => Hurt::Died,
+            Tier::Big | Tier::Powered => {
+                self.set_tier(self.tier.down());
+                self.invuln = t.hurt_invuln_frames;
+                Hurt::Shrunk
+            }
         }
     }
 
@@ -167,6 +282,9 @@ impl Player {
     /// Advance one fixed step. `prev` is last step's input (for press edges).
     pub fn step(&mut self, map: &Tilemap, input: &Input, prev: &Input, t: &Tuning) -> PlayerEvents {
         let mut events = PlayerEvents::default();
+
+        // 0. Grow into the taller hitbox once there is room.
+        self.grow_if_room(map);
 
         // 1. Horizontal: accelerate toward the held direction, else friction to a stop.
         let dir = f32::from(i8::from(input.right) - i8::from(input.left));
@@ -226,6 +344,7 @@ impl Player {
             self.since_grounded.saturating_add(1)
         };
         self.since_press = self.since_press.saturating_add(1);
+        self.invuln = self.invuln.saturating_sub(1);
 
         events
     }
@@ -609,6 +728,94 @@ mod tests {
         near(s.p.pos.y, 80.0, 1e-3); // flush under the ceiling row (bottom at y = 80)
         s.step(JUMP);
         assert!(s.p.vel.y > 0.0, "starts falling right away");
+    }
+
+    // ---- tiers, damage, growth
+
+    #[test]
+    fn hurt_steps_down_one_tier_at_a_time_and_small_dies() {
+        let mut s = Sim::flat(10);
+        s.settle();
+        let t = s.t;
+        s.p.set_tier(Tier::Powered);
+        assert_eq!(s.p.hurt(&t), Hurt::Shrunk);
+        assert_eq!(s.p.tier, Tier::Big);
+        s.run(t.hurt_invuln_frames as usize, NONE);
+        assert_eq!(s.p.hurt(&t), Hurt::Shrunk);
+        assert_eq!(s.p.tier, Tier::Small);
+        s.run(t.hurt_invuln_frames as usize, NONE);
+        assert_eq!(s.p.hurt(&t), Hurt::Died);
+    }
+
+    #[test]
+    fn invulnerability_blocks_hits_for_exactly_the_window() {
+        let mut s = Sim::flat(10);
+        s.settle();
+        let t = s.t;
+        s.p.set_tier(Tier::Powered);
+        assert_eq!(s.p.hurt(&t), Hurt::Shrunk);
+        s.run(t.hurt_invuln_frames as usize - 1, NONE);
+        assert_eq!(s.p.hurt(&t), Hurt::Ignored, "last invulnerable frame");
+        assert!(s.p.invuln_frames() > 0);
+        s.step(NONE);
+        assert_eq!(s.p.invuln_frames(), 0);
+        assert_eq!(s.p.hurt(&t), Hurt::Shrunk, "window over");
+    }
+
+    #[test]
+    fn a_small_player_has_no_invulnerability_to_lose() {
+        let mut s = Sim::flat(10);
+        s.settle();
+        let t = s.t;
+        assert_eq!(s.p.hurt(&t), Hurt::Died);
+        assert_eq!(s.p.hurt(&t), Hurt::Died);
+    }
+
+    #[test]
+    fn hitbox_sizes_follow_tier_and_feet_stay_put() {
+        let mut s = Sim::flat(10);
+        s.settle();
+        let feet = s.p.pos.y + s.p.size.y;
+        assert_eq!(s.p.size, Vec2::new(14.0, 16.0));
+        s.p.set_tier(Tier::Big);
+        s.step(NONE);
+        assert_eq!(s.p.size, Vec2::new(14.0, 24.0));
+        assert_eq!(s.p.pos.y + s.p.size.y, feet);
+        s.p.set_tier(Tier::Powered);
+        s.step(NONE);
+        assert_eq!(s.p.size, Vec2::new(14.0, 24.0), "Powered is as tall as Big");
+        s.p.set_tier(Tier::Big);
+        assert_eq!(s.p.size.y, 24.0);
+        s.p.set_tier(Tier::Small);
+        assert_eq!(s.p.size, Vec2::new(14.0, 16.0), "shrinking is immediate");
+        assert_eq!(s.p.pos.y + s.p.size.y, feet);
+        s.step(NONE);
+        assert!(s.p.on_ground);
+    }
+
+    #[test]
+    fn growing_waits_for_headroom_instead_of_clipping_the_ceiling() {
+        // A 1-tile-high corridor under cols 0-3 (x 0..64), open sky beyond.
+        let mut s = Sim::new(&["####....", "S.......", "########"]);
+        s.settle();
+        s.p.set_tier(Tier::Big);
+        s.run(5, NONE);
+        assert_eq!(s.p.size.y, 16.0, "no room yet");
+        assert!(!overlaps_solid(&s.map, s.p.aabb()));
+        s.run(80, RIGHT); // walk out from under the ceiling
+        assert_eq!(s.p.size.y, 24.0, "grew as soon as there was room");
+        assert!(!overlaps_solid(&s.map, s.p.aabb()));
+        assert!(s.p.on_ground);
+    }
+
+    #[test]
+    fn tier_helpers() {
+        assert_eq!(Tier::Small.up(), Tier::Big);
+        assert_eq!(Tier::Powered.up(), Tier::Powered);
+        assert_eq!(Tier::Small.down(), Tier::Small);
+        assert_eq!(Tier::Powered.down(), Tier::Big);
+        assert_eq!(Tier::Powered.cycle().cycle(), Tier::Big);
+        assert!(Tier::Small < Tier::Big && Tier::Big < Tier::Powered);
     }
 
     // ---- one-way platforms

@@ -2,11 +2,12 @@
 
 use crate::{
     camera::Camera,
+    collide::touches_pit,
     events::{Event, Events},
     hero::Hero,
     input::Input,
     level::Tilemap,
-    player::{Player, Tuning},
+    player::{Hurt, Player, Tier, Tuning},
 };
 
 /// All simulation state. Pure data: `Clone + PartialEq` so tests can compare
@@ -20,6 +21,10 @@ pub struct World {
     player: Player,
     tuning: Tuning,
     camera: Camera,
+    /// Tile (column, row) the player respawns at.
+    checkpoint: (i32, i32),
+    /// Frames until respawn while dead.
+    dead_timer: Option<u16>,
 }
 
 impl World {
@@ -34,6 +39,8 @@ impl World {
             camera: Camera::centered_on(player.center(), map.pixel_size()),
             player,
             tuning: Tuning::default(),
+            checkpoint: (col, row),
+            dead_timer: None,
             map,
         }
     }
@@ -68,20 +75,85 @@ impl World {
         &self.camera
     }
 
+    /// True between dying and respawning.
+    pub fn is_dead(&self) -> bool {
+        self.dead_timer.is_some()
+    }
+
+    /// Where the player will respawn (tile column, row).
+    pub fn checkpoint(&self) -> (i32, i32) {
+        self.checkpoint
+    }
+
+    /// Move the respawn point (checkpoint flags call this).
+    pub fn set_checkpoint(&mut self, col: i32, row: i32) {
+        self.checkpoint = (col, row);
+    }
+
+    /// Change the player's tier (pickups and debug keys).
+    pub fn set_player_tier(&mut self, tier: Tier) {
+        self.player.set_tier(tier);
+    }
+
+    /// Hit the player: lose a tier, or die if Small. Ignored while invulnerable or dead.
+    pub fn hurt_player(&mut self) -> Events {
+        let mut events = Events::new();
+        if self.is_dead() {
+            return events;
+        }
+        match self.player.hurt(&self.tuning) {
+            Hurt::Ignored => {}
+            Hurt::Shrunk => events.push(Event::Hurt),
+            Hurt::Died => {
+                events.push(Event::Hurt);
+                self.die(&mut events);
+            }
+        }
+        events
+    }
+
+    fn die(&mut self, events: &mut Events) {
+        events.push(Event::Died);
+        self.dead_timer = Some(self.tuning.death_frames);
+    }
+
+    fn respawn(&mut self, events: &mut Events) {
+        let (col, row) = self.checkpoint;
+        self.player = Player::at_tile(col, row);
+        self.camera = Camera::centered_on(self.player.center(), self.map.pixel_size());
+        self.dead_timer = None;
+        events.push(Event::Respawn);
+    }
+
     /// Advance the world by exactly one fixed step of [`crate::DT`] seconds.
     ///
     /// Deterministic: the same starting `World` and `Input` always produce the
     /// same result and the same events.
     pub fn step(&mut self, input: &Input) -> Events {
         let mut events = Events::new();
-        let player = self
-            .player
-            .step(&self.map, input, &self.prev_input, &self.tuning);
-        if player.jumped {
-            events.push(Event::Jump);
+        if let Some(left) = self.dead_timer {
+            // Frozen while dead: input is ignored until the respawn.
+            if left <= 1 {
+                self.respawn(&mut events);
+            } else {
+                self.dead_timer = Some(left - 1);
+            }
+        } else {
+            let player = self
+                .player
+                .step(&self.map, input, &self.prev_input, &self.tuning);
+            if player.jumped {
+                events.push(Event::Jump);
+            }
+            self.camera
+                .follow(self.player.center(), self.map.pixel_size());
+            // Pits kill instantly (even when Powered or invulnerable); so does
+            // falling out of the bottom of the level.
+            let fell = self.player.pos.y > self.map.pixel_size().y + 32.0;
+            if fell || touches_pit(&self.map, self.player.aabb()) {
+                self.die(&mut events);
+            }
         }
-        self.camera
-            .follow(self.player.center(), self.map.pixel_size());
         // Enemies, items and abilities hook in here in later issues.
         self.prev_input = *input;
         self.tick += 1;
@@ -190,6 +262,123 @@ mod tests {
             });
         }
         assert!(w.player().pos.x > x0 + 20.0);
+    }
+
+    // ---- damage, death, respawn
+
+    const RIGHT: Input = Input {
+        left: false,
+        right: true,
+        jump: false,
+        x: false,
+    };
+
+    fn world_from(rows: &[&str]) -> World {
+        World::new(Tilemap::parse(&rows.join("\n")).unwrap(), Hero::Bear)
+    }
+
+    /// Floor for cols 0-1, then a pit (cols 2-4), then floor again.
+    fn pit_world() -> World {
+        world_from(&["S.......", "##~~~###", "##~~~###"])
+    }
+
+    fn settled(mut w: World) -> World {
+        for _ in 0..10 {
+            w.step(&Input::default());
+        }
+        w
+    }
+
+    /// Step with `input` until `event` appears; returns the step index.
+    fn step_until(w: &mut World, input: &Input, event: Event, max: usize) -> usize {
+        for i in 0..max {
+            if w.step(input).contains(&event) {
+                return i;
+            }
+        }
+        panic!("{event:?} never happened within {max} steps");
+    }
+
+    #[test]
+    fn walking_into_a_pit_kills_instantly() {
+        let mut w = settled(pit_world());
+        step_until(&mut w, &RIGHT, Event::Died, 200);
+        assert!(w.is_dead());
+    }
+
+    #[test]
+    fn pits_kill_even_when_powered_and_invulnerable() {
+        let mut w = settled(pit_world());
+        w.set_player_tier(Tier::Powered);
+        w.hurt_player(); // Powered -> Big, now invulnerable
+        assert!(w.player().invuln_frames() > 0);
+        step_until(&mut w, &RIGHT, Event::Died, 200);
+    }
+
+    #[test]
+    fn falling_out_of_the_level_kills() {
+        let mut w = world_from(&["S...", "...."]);
+        step_until(&mut w, &Input::default(), Event::Died, 300);
+    }
+
+    #[test]
+    fn respawn_comes_exactly_death_frames_later_as_small_at_spawn() {
+        let mut w = settled(pit_world());
+        w.set_player_tier(Tier::Big);
+        step_until(&mut w, &RIGHT, Event::Died, 200);
+        let respawned = step_until(&mut w, &RIGHT, Event::Respawn, 200);
+        assert_eq!(respawned + 1, w.tuning().death_frames as usize);
+        assert!(!w.is_dead());
+        assert_eq!(w.player().tier, Tier::Small, "always back as Small");
+        assert_eq!(w.player().pos, Player::at_tile(0, 0).pos);
+        assert_eq!(w.player().invuln_frames(), 0);
+    }
+
+    #[test]
+    fn respawns_at_the_checkpoint() {
+        let mut w = settled(world_from(&["S.......", "########"]));
+        w.set_checkpoint(5, 0);
+        assert_eq!(w.checkpoint(), (5, 0));
+        w.hurt_player(); // Small: dies
+        step_until(&mut w, &Input::default(), Event::Respawn, 200);
+        assert_eq!(w.player().pos, Player::at_tile(5, 0).pos);
+    }
+
+    #[test]
+    fn input_is_ignored_while_dead() {
+        let mut w = settled(world_from(&["S.......", "########"]));
+        let ev = w.hurt_player();
+        assert_eq!(ev, vec![Event::Hurt, Event::Died]);
+        let x = w.player().pos.x;
+        let jump = Input {
+            right: true,
+            jump: true,
+            ..Input::default()
+        };
+        for _ in 0..20 {
+            assert!(w.step(&jump).is_empty());
+        }
+        assert_eq!(w.player().pos.x, x);
+        assert!(w.is_dead());
+        assert!(w.hurt_player().is_empty(), "cannot die twice");
+    }
+
+    #[test]
+    fn world_hurt_sequence_powered_to_big_to_small_to_dead() {
+        let mut w = settled(world_from(&["S.......", "########"]));
+        w.set_player_tier(Tier::Powered);
+        assert_eq!(w.hurt_player(), vec![Event::Hurt]);
+        assert_eq!(w.player().tier, Tier::Big);
+        assert!(w.hurt_player().is_empty(), "invulnerable right after a hit");
+        for _ in 0..w.tuning().hurt_invuln_frames {
+            w.step(&Input::default());
+        }
+        assert_eq!(w.hurt_player(), vec![Event::Hurt]);
+        assert_eq!(w.player().tier, Tier::Small);
+        for _ in 0..w.tuning().hurt_invuln_frames {
+            w.step(&Input::default());
+        }
+        assert_eq!(w.hurt_player(), vec![Event::Hurt, Event::Died]);
     }
 
     #[test]

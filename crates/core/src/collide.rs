@@ -132,6 +132,14 @@ pub fn grounded(map: &Tilemap, b: Aabb) -> bool {
     move_and_collide(map, b, Vec2::new(0.0, 0.01)).hits.down
 }
 
+/// True if the box overlaps any fully solid tile (terrain or crate).
+pub fn overlaps_solid(map: &Tilemap, b: Aabb) -> bool {
+    let cols = span(b.x, b.right());
+    let rows = span(b.y, b.bottom());
+    rows.into_iter()
+        .any(|r| cols.clone().any(|c| map.is_solid(c, r)))
+}
+
 /// True if the box overlaps any pit tile.
 pub fn touches_pit(map: &Tilemap, b: Aabb) -> bool {
     let cols = span(b.x, b.right());

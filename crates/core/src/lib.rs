@@ -23,7 +23,7 @@ pub use hero::Hero;
 pub use input::Input;
 pub use level::{LevelError, Spawn, SpawnKind, Tile, Tilemap};
 pub use math::Vec2;
-pub use player::{Player, Tuning};
+pub use player::{Hurt, Player, Tier, Tuning};
 pub use stepper::FixedStepper;
 pub use world::World;
 

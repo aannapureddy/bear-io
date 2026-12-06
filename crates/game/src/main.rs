@@ -72,6 +72,16 @@ impl Game {
         self.latch = read_input();
     }
 
+    /// Developer shortcuts while the overlay is on: F2 takes a hit, F3 cycles the tier.
+    fn debug_keys(&mut self) {
+        if is_key_pressed(KeyCode::F2) {
+            let _events = self.world.hurt_player();
+        }
+        if is_key_pressed(KeyCode::F3) {
+            self.world.set_player_tier(self.world.player().tier.cycle());
+        }
+    }
+
     fn update(&mut self) {
         let now = read_input();
         self.latch = self.latch.merge(now);
@@ -116,6 +126,9 @@ async fn main() {
 
         if flow.is_simulating() {
             if let Some(g) = game.as_mut() {
+                if show_debug {
+                    g.debug_keys();
+                }
                 g.update();
             }
         }

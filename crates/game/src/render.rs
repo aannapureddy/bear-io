@@ -1,7 +1,7 @@
 //! Greybox drawing: colored rectangles for tiles, markers and the player.
 //! Replaced by sprites in M4 (issue #35 onward).
 
-use bear_core::{SpawnKind, Tile, World, TILE, VIEW_H, VIEW_W};
+use bear_core::{SpawnKind, Tier, Tile, World, TILE, VIEW_H, VIEW_W};
 use macroquad::prelude::*;
 
 use crate::screens::hero_color;
@@ -63,13 +63,24 @@ pub fn draw_world(world: &World) {
     }
 
     // Player: pixel-snapped hitbox plus a 2px "eye" on the facing side.
+    // Hidden while dead; blinks while invulnerable after a hit.
     let p = world.player();
+    let blink_off = p.invuln_frames() > 0 && (world.tick() / 4) % 2 == 0;
+    if world.is_dead() || blink_off {
+        return;
+    }
     let (px, py) = (p.pos.x.round(), p.pos.y.round());
     draw_rectangle(px, py, p.size.x, p.size.y, hero_color(world.hero()));
+    let powered = p.tier == Tier::Powered;
+    if powered {
+        // Milk-powered: a gold band across the top.
+        draw_rectangle(px, py, p.size.x, 3.0, GOLD);
+    }
     let eye_x = if p.facing >= 0 {
         px + p.size.x - 5.0
     } else {
         px + 3.0
     };
-    draw_rectangle(eye_x, py + 3.0, 2.0, 2.0, WHITE);
+    let eye_y = py + 3.0 + if powered { 2.0 } else { 0.0 };
+    draw_rectangle(eye_x, eye_y, 2.0, 2.0, WHITE);
 }
