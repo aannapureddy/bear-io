@@ -1,0 +1,12 @@
+[package]
+name = "bear-io"
+version = "0.1.0"
+description = "bear-io game frontend (macroquad): rendering, input, audio, screens"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bear-core = { path = "../core" }
+# Pinned to match the vendored web/mq_js_bundle.js (taken from the v0.4.14 tag).
+macroquad = "=0.4.14"

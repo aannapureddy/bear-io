@@ -3,7 +3,7 @@
 A 2D Mario-style sidescroller set in **Pike Place Market, Seattle**, written in Rust and compiled to WebAssembly.
 Pick **Murpin** (pink axolotl alien with a probe), **Spawn** (Sasquatch baby with a binky) or **Bear** (hipster brown bear with a coffee), stomp burping sea creatures, bonk Seattle pedestrians, and take down the Giant Burping Octopus.
 
-**Status:** planning complete, building Milestone 1 (playable greybox). See [ROADMAP.md](ROADMAP.md).
+**Status:** building Milestone 1 (playable greybox); workspace scaffold done. See [ROADMAP.md](ROADMAP.md).
 
 ## Play
 
@@ -27,8 +27,6 @@ make run     # native window, fastest loop
 make web     # wasm build served at http://localhost:8080
 make check   # fmt + clippy + test + wasm build
 ```
-
-The `make` targets arrive with [issue #1](https://github.com/aannapureddy/bear-io/issues/1).
 
 ## Docs
 

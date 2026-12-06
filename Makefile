@@ -1,0 +1,36 @@
+# bear-io developer commands. One-time setup: rustup target add wasm32-unknown-unknown
+WASM_TARGET := wasm32-unknown-unknown
+PORT ?= 8080
+
+.PHONY: run dist web test fmt lint check clean
+
+run: ## Native window (fastest dev loop)
+	cargo run -p bear-io
+
+dist: ## Build the wasm release and assemble dist/
+	cargo build --release --target $(WASM_TARGET) -p bear-io
+	rm -rf dist && mkdir -p dist
+	cp target/$(WASM_TARGET)/release/bear-io.wasm dist/
+	cp web/index.html web/mq_js_bundle.js dist/
+	@if [ -d assets ]; then cp -R assets dist/assets; fi
+
+web: dist ## Build wasm and serve at http://localhost:$(PORT)
+	@echo "Serving http://localhost:$(PORT)  (Ctrl-C to stop)"
+	python3 -m http.server $(PORT) -d dist
+
+test: ## Run unit tests
+	cargo test --workspace
+
+fmt:
+	cargo fmt --all
+
+lint: ## fmt check + clippy (native and wasm)
+	cargo fmt --all -- --check
+	cargo clippy --workspace --all-targets -- -D warnings
+	cargo clippy -p bear-io --target $(WASM_TARGET) -- -D warnings
+
+check: lint test dist ## Everything CI runs
+
+clean:
+	cargo clean
+	rm -rf dist
