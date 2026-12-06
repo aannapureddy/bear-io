@@ -15,6 +15,8 @@ pub enum Event {
     Hurt,
     /// A crate was bumped open and released its item.
     CrateOpened,
+    /// Baby Binky invincibility ran out.
+    BinkyEnded,
     /// The player died (pit, fall, or a hit while Small).
     Died,
     /// The player is back at the last checkpoint.

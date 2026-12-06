@@ -46,6 +46,8 @@ pub struct Tuning {
     pub hurt_invuln_frames: u16,
     /// Frames between dying and respawning.
     pub death_frames: u16,
+    /// Length of Baby Binky invincibility, frames (~10 s).
+    pub binky_frames: u16,
 }
 
 impl Default for Tuning {
@@ -65,6 +67,7 @@ impl Default for Tuning {
             stomp_bounce_held: 330.0,
             hurt_invuln_frames: 90,
             death_frames: 45,
+            binky_frames: 600,
         }
     }
 }
@@ -136,6 +139,8 @@ pub struct PlayerEvents {
     pub jumped: bool,
     /// Head hit a solid tile this step (crates open on this).
     pub bumped_head: bool,
+    /// Baby Binky invincibility ran out this step.
+    pub binky_ended: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -149,6 +154,8 @@ pub struct Player {
     pub tier: Tier,
     /// Frames of post-hit invulnerability left.
     invuln: u16,
+    /// Frames of Baby Binky invincibility left.
+    binky: u16,
     /// Velocity, px/s (y grows downward).
     pub vel: Vec2,
     /// Standing on solid ground or a one-way platform (as of the last step).
@@ -184,6 +191,7 @@ impl Player {
             size,
             tier: Tier::Small,
             invuln: 0,
+            binky: 0,
             vel: Vec2::default(),
             on_ground: false,
             facing: 1,
@@ -191,6 +199,21 @@ impl Player {
             since_press: NEVER,
             rising: false,
         }
+    }
+
+    /// Frames of Baby Binky invincibility remaining.
+    pub fn binky_frames(&self) -> u16 {
+        self.binky
+    }
+
+    /// Invincible from a Baby Binky (touching enemies hurts *them*).
+    pub fn is_starred(&self) -> bool {
+        self.binky > 0
+    }
+
+    /// Start (or refresh) Binky invincibility. It never stacks past `frames`.
+    pub fn start_binky(&mut self, frames: u16) {
+        self.binky = frames;
     }
 
     /// Milk-powered (ability upgrades apply).
@@ -233,7 +256,7 @@ impl Player {
 
     /// Take a hit: lose a tier and gain invulnerability, or die if Small.
     pub fn hurt(&mut self, t: &Tuning) -> Hurt {
-        if self.invuln > 0 {
+        if self.invuln > 0 || self.binky > 0 {
             return Hurt::Ignored;
         }
         match self.tier {
@@ -353,6 +376,10 @@ impl Player {
         };
         self.since_press = self.since_press.saturating_add(1);
         self.invuln = self.invuln.saturating_sub(1);
+        if self.binky > 0 {
+            self.binky -= 1;
+            events.binky_ended = self.binky == 0;
+        }
 
         events
     }

@@ -18,6 +18,8 @@ pub enum ItemKind {
     Durpin,
     /// Milk Bottle: Small -> Big, Big -> Powered.
     Milk,
+    /// Baby Binky: ~10 seconds of invincibility.
+    Binky,
 }
 
 /// Pickup hitbox edge, pixels.
@@ -28,12 +30,14 @@ const MAX_FALL: f32 = 300.0;
 const SLIDE_SPEED: f32 = 40.0;
 /// Upward pop when a crate releases its item (px/s).
 const POP_SPEED: f32 = 120.0;
+/// How hard a Binky hops each time it lands (px/s).
+const HOP_SPEED: f32 = 150.0;
 
 impl ItemKind {
     /// Does this item walk along the ground after leaving a crate?
     fn slides(self) -> bool {
         match self {
-            ItemKind::Durpin => true,
+            ItemKind::Durpin | ItemKind::Binky => true,
             ItemKind::Milk => false,
         }
     }
@@ -114,6 +118,10 @@ impl Item {
         if moved.hits.down || moved.hits.up {
             self.vel.y = 0.0;
         }
+        // The Binky never settles: it hops along.
+        if moved.hits.down && self.kind == ItemKind::Binky {
+            self.vel.y = -HOP_SPEED;
+        }
     }
 }
 
@@ -163,6 +171,30 @@ mod tests {
             (landed.x - (2.0 * 16.0 + 2.0)).abs() < 0.01,
             "did not drift sideways"
         );
+    }
+
+    #[test]
+    fn binky_hops_along_instead_of_sliding_flat() {
+        let m = map(&[
+            "S.....................",
+            "......................",
+            "######################",
+        ]);
+        let mut it = Item::from_crate(ItemKind::Binky, 1, 1);
+        let rest_y = 2.0 * 16.0 - ITEM_SIZE;
+        let mut hops = 0;
+        let mut airborne = false;
+        let x0 = it.pos.x;
+        for _ in 0..90 {
+            it.step(&m);
+            let up = it.pos.y < rest_y - 1.0;
+            if up && !airborne {
+                hops += 1;
+            }
+            airborne = up;
+        }
+        assert!(hops >= 2, "should keep hopping, saw {hops}");
+        assert!(it.pos.x > x0 + 30.0, "and keep moving right");
     }
 
     #[test]

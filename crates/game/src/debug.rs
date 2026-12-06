@@ -31,9 +31,10 @@ pub fn draw_hud(world: &World) {
             p.is_rising()
         ),
         format!(
-            "tier {:?}   invuln {}   {}",
+            "tier {:?}  invuln {}  binky {}  {}",
             p.tier,
             p.invuln_frames(),
+            p.binky_frames(),
             if world.is_dead() { "DEAD" } else { "alive" }
         ),
         format!(

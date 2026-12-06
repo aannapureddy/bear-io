@@ -59,8 +59,10 @@ pub fn draw_world(world: &World) {
             SpawnKind::Player
             | SpawnKind::CrateDurpin
             | SpawnKind::CrateMilk
+            | SpawnKind::CrateBinky
             | SpawnKind::Durpin
-            | SpawnKind::Milk => continue,
+            | SpawnKind::Milk
+            | SpawnKind::Binky => continue,
             SpawnKind::Checkpoint => GREEN,
             SpawnKind::Bean => GOLD,
             SpawnKind::Crab | SpawnKind::Octopus | SpawnKind::Spider => RED,
@@ -88,6 +90,24 @@ pub fn draw_world(world: &World) {
                 draw_rectangle(x + 2.0, y + 2.0, 2.0, 2.0, WHITE);
                 draw_rectangle(x + 7.0, y + 3.0, 2.0, 2.0, WHITE);
             }
+            ItemKind::Binky => {
+                // Pacifier: pink shield, yellow ring, tiny nub.
+                draw_rectangle(
+                    x + 1.0,
+                    y + 2.0,
+                    10.0,
+                    6.0,
+                    Color::new(0.98, 0.65, 0.80, 1.0),
+                );
+                draw_rectangle(
+                    x + 4.0,
+                    y + 8.0,
+                    4.0,
+                    4.0,
+                    Color::new(0.98, 0.85, 0.30, 1.0),
+                );
+                draw_rectangle(x + 5.0, y, 2.0, 3.0, Color::new(0.98, 0.85, 0.30, 1.0));
+            }
             ItemKind::Milk => {
                 // Bottle: blue cap, white body.
                 draw_rectangle(x + 4.0, y, 4.0, 3.0, Color::new(0.25, 0.45, 0.90, 1.0));
@@ -104,7 +124,17 @@ pub fn draw_world(world: &World) {
         return;
     }
     let (px, py) = (p.pos.x.round(), p.pos.y.round());
-    draw_rectangle(px, py, p.size.x, p.size.y, hero_color(world.hero()));
+    let body = if p.is_starred() && (world.tick() / 3) % 2 == 0 {
+        // Binky flash: rainbow-ish cycle between white and gold.
+        if (world.tick() / 6) % 2 == 0 {
+            WHITE
+        } else {
+            GOLD
+        }
+    } else {
+        hero_color(world.hero())
+    };
+    draw_rectangle(px, py, p.size.x, p.size.y, body);
     let powered = p.tier == Tier::Powered;
     if powered {
         // Milk-powered: a gold band across the top.

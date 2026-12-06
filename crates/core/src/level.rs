@@ -11,8 +11,8 @@
 //! | `=`  | one-way platform (awning): solid only when landing from above |
 //! | `~`  | pit / water: touching it is deadly (the Puget Sound gap) |
 //! | `?`  | crate with a Durpin (solid; opens when bumped from below) |
-//! | `!`  | crate with a Milk Bottle (solid) |
-//! | `D` `V` | Durpin / Milk Bottle hovering in the level |
+//! | `!` `&` | crate with a Milk Bottle / Baby Binky (solid) |
+//! | `D` `V` `P` | Durpin / Milk Bottle / Binky (pacifier) hovering in the level |
 //! | `S`  | player spawn (exactly one) |
 //! | `F`  | checkpoint flag |
 //! | `*`  | coffee bean |
@@ -57,6 +57,10 @@ pub enum SpawnKind {
     CrateMilk,
     /// A Milk Bottle hovering in the level.
     Milk,
+    /// A `&` crate that releases a Baby Binky.
+    CrateBinky,
+    /// A Baby Binky hovering in the level.
+    Binky,
 }
 
 /// A spawn marker at a tile coordinate (column, row), row 0 at the top.
@@ -160,11 +164,11 @@ impl Tilemap {
                     '#' => Tile::Solid,
                     '=' => Tile::OneWay,
                     '~' => Tile::Pit,
-                    '?' | '!' => {
-                        let kind = if ch == '?' {
-                            SpawnKind::CrateDurpin
-                        } else {
-                            SpawnKind::CrateMilk
+                    '?' | '!' | '&' => {
+                        let kind = match ch {
+                            '?' => SpawnKind::CrateDurpin,
+                            '!' => SpawnKind::CrateMilk,
+                            _ => SpawnKind::CrateBinky,
                         };
                         spawns.push(Spawn { kind, col, row });
                         Tile::Crate
@@ -183,6 +187,7 @@ impl Tilemap {
                             'M' => SpawnKind::Fishmonger,
                             'D' => SpawnKind::Durpin,
                             'V' => SpawnKind::Milk,
+                            'P' => SpawnKind::Binky,
                             ch => {
                                 return Err(LevelError::UnknownChar {
                                     line,

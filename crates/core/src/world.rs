@@ -44,11 +44,11 @@ impl World {
         let mut items = Vec::new();
         for s in map.spawns() {
             match s.kind {
-                SpawnKind::CrateDurpin | SpawnKind::CrateMilk => {
-                    let content = if s.kind == SpawnKind::CrateDurpin {
-                        ItemKind::Durpin
-                    } else {
-                        ItemKind::Milk
+                SpawnKind::CrateDurpin | SpawnKind::CrateMilk | SpawnKind::CrateBinky => {
+                    let content = match s.kind {
+                        SpawnKind::CrateDurpin => ItemKind::Durpin,
+                        SpawnKind::CrateMilk => ItemKind::Milk,
+                        _ => ItemKind::Binky,
                     };
                     crates.push(CrateState {
                         col: s.col,
@@ -59,6 +59,7 @@ impl World {
                 }
                 SpawnKind::Durpin => items.push(Item::placed(ItemKind::Durpin, s.col, s.row)),
                 SpawnKind::Milk => items.push(Item::placed(ItemKind::Milk, s.col, s.row)),
+                SpawnKind::Binky => items.push(Item::placed(ItemKind::Binky, s.col, s.row)),
                 _ => {}
             }
         }
@@ -213,6 +214,8 @@ impl World {
             ItemKind::Milk if self.player.tier != Tier::Powered => {
                 self.player.set_tier(self.player.tier.up());
             }
+            // Refreshes the timer; never stacks.
+            ItemKind::Binky => self.player.start_binky(self.tuning.binky_frames),
             // Already at the top of what this item can give: bonus beans.
             ItemKind::Durpin | ItemKind::Milk => self.beans += BONUS_BEANS,
         }
@@ -254,6 +257,9 @@ impl World {
             }
             if player.bumped_head {
                 self.bump_crate(&mut events);
+            }
+            if player.binky_ended {
+                events.push(Event::BinkyEnded);
             }
             for item in &mut self.items {
                 item.step(&self.map);
@@ -661,6 +667,79 @@ mod tests {
         }
         assert_eq!(w.items().len(), 1);
         assert_eq!(w.items()[0].kind, ItemKind::Milk);
+    }
+
+    // ---- Baby Binky
+
+    fn binky_world() -> World {
+        settled(world_from(&["S..P....", "########"]))
+    }
+
+    fn grab_binky(w: &mut World) {
+        step_until_events(w, &RIGHT, 100);
+    }
+
+    #[test]
+    fn binky_blocks_every_hit_for_exactly_ten_seconds() {
+        let mut w = binky_world();
+        grab_binky(&mut w);
+        let total = w.tuning().binky_frames as usize;
+        assert_eq!(w.player().binky_frames() as usize, total);
+        assert!(w.player().is_starred());
+        w.set_player_tier(Tier::Powered);
+        // Hits bounce off while it lasts...
+        assert!(w.hurt_player().is_empty());
+        assert_eq!(w.player().tier, Tier::Powered);
+        // ...and it expires exactly `total` steps after the pickup step.
+        let mut ended_at = None;
+        for i in 1..=total + 5 {
+            if w.step(&Input::default()).contains(&Event::BinkyEnded) {
+                assert!(ended_at.is_none(), "BinkyEnded must fire once");
+                ended_at = Some(i);
+            }
+        }
+        assert_eq!(ended_at, Some(total));
+        assert!(!w.player().is_starred());
+        assert_eq!(w.hurt_player(), vec![Event::Hurt], "vulnerable again");
+    }
+
+    #[test]
+    fn picking_up_another_binky_refreshes_instead_of_stacking() {
+        let mut w = settled(world_from(&["S..P..P.....", "############"]));
+        grab_binky(&mut w);
+        for _ in 0..200 {
+            w.step(&Input::default());
+        }
+        let before = w.player().binky_frames();
+        assert!(before < w.tuning().binky_frames);
+        grab_binky(&mut w);
+        assert_eq!(
+            w.player().binky_frames(),
+            w.tuning().binky_frames,
+            "reset to full, not 800"
+        );
+    }
+
+    #[test]
+    fn a_binky_does_not_save_you_from_a_pit() {
+        let mut w = settled(world_from(&["S.P.....", "##~~~###", "##~~~###"]));
+        grab_binky(&mut w);
+        step_until(&mut w, &RIGHT, Event::Died, 300);
+        assert!(w.is_dead());
+        step_until(&mut w, &RIGHT, Event::Respawn, 100);
+        assert!(!w.player().is_starred(), "respawn starts fresh");
+    }
+
+    #[test]
+    fn a_binky_crate_releases_a_hopping_binky() {
+        let mut w = settled(world_from(&[
+            "........", "..&.....", "........", "..S.....", "########",
+        ]));
+        for _ in 0..60 {
+            w.step(&JUMP);
+        }
+        assert_eq!(w.items().len(), 1);
+        assert_eq!(w.items()[0].kind, ItemKind::Binky);
     }
 
     #[test]
