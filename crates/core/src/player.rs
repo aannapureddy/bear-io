@@ -124,6 +124,21 @@ impl Player {
         }
     }
 
+    /// Frames since the player was last grounded (0 = grounded last step, 255 = long ago).
+    pub fn since_grounded(&self) -> u8 {
+        self.since_grounded
+    }
+
+    /// Frames since Space was last pressed (255 = long ago or consumed).
+    pub fn since_press(&self) -> u8 {
+        self.since_press
+    }
+
+    /// Still rising from a jump, so releasing Space would cut it.
+    pub fn is_rising(&self) -> bool {
+        self.rising
+    }
+
     /// Center of the hitbox (what the camera follows).
     pub fn center(&self) -> Vec2 {
         Vec2::new(
@@ -330,6 +345,18 @@ mod tests {
         s.run(60, RIGHT);
         assert_eq!(s.p.vel.x, 0.0);
         near(s.p.pos.x + s.p.size.x, 48.0, 1e-3); // flush against the wall at x = 48
+    }
+
+    #[test]
+    fn timer_getters_reflect_state() {
+        let mut s = Sim::flat(14);
+        assert_eq!(s.p.since_grounded(), NEVER);
+        s.settle();
+        assert_eq!(s.p.since_grounded(), 0);
+        s.step(JUMP);
+        assert!(s.p.is_rising());
+        assert_eq!(s.p.since_press(), NEVER, "consumed by the jump");
+        assert!(s.p.since_grounded() >= 1 && s.p.since_grounded() != 0);
     }
 
     // ---- gravity

@@ -1,3 +1,4 @@
+mod debug;
 mod render;
 mod view;
 
@@ -42,8 +43,12 @@ async fn main() {
     // other frame runs a step, and without this a very short tap could fall
     // entirely on a frame with no step and be lost.
     let mut latch = Input::default();
+    let mut show_debug = false;
 
     loop {
+        if is_key_pressed(KeyCode::F1) || is_key_pressed(KeyCode::GraveAccent) {
+            show_debug = !show_debug;
+        }
         let now = read_input();
         latch = latch.merge(now);
 
@@ -60,7 +65,13 @@ async fn main() {
         let cam = world.camera();
         view.begin_world(cam.x, cam.y);
         render::draw_world(&world);
+        if show_debug {
+            debug::draw_hitboxes(&world);
+        }
         view.end();
+        if show_debug {
+            debug::draw_hud(&world);
+        }
         next_frame().await;
     }
 }
