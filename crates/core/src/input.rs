@@ -13,3 +13,41 @@ pub struct Input {
     /// Character ability (X).
     pub x: bool,
 }
+
+impl Input {
+    /// Keys held in either input (used to latch short taps across render frames).
+    pub fn merge(self, other: Input) -> Input {
+        Input {
+            left: self.left || other.left,
+            right: self.right || other.right,
+            jump: self.jump || other.jump,
+            x: self.x || other.x,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn merge_is_a_per_key_or() {
+        let a = Input {
+            left: true,
+            ..Input::default()
+        };
+        let b = Input {
+            jump: true,
+            ..Input::default()
+        };
+        assert_eq!(
+            a.merge(b),
+            Input {
+                left: true,
+                jump: true,
+                ..Input::default()
+            }
+        );
+        assert_eq!(Input::default().merge(Input::default()), Input::default());
+    }
+}

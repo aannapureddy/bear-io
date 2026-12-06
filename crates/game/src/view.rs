@@ -15,13 +15,13 @@ impl PixelView {
         Self { target }
     }
 
-    /// Start drawing in internal view coordinates: (0,0) top-left, 320x180.
-    pub fn begin(&self) {
-        let mut cam =
-            Camera2D::from_display_rect(Rect::new(0.0, 0.0, VIEW_W as f32, VIEW_H as f32));
+    /// Start drawing the world: the 320x180 window's top-left sits at `(cam_x, cam_y)`
+    /// in level pixels. Coordinates are rounded so scrolling never shimmers.
+    pub fn begin_world(&self, cam_x: f32, cam_y: f32) {
+        let rect = Rect::new(cam_x.round(), cam_y.round(), VIEW_W as f32, VIEW_H as f32);
+        let mut cam = Camera2D::from_display_rect(rect);
         cam.render_target = Some(self.target.clone());
         set_camera(&cam);
-        clear_background(BLACK);
     }
 
     /// Finish the internal view and blit it to the window.

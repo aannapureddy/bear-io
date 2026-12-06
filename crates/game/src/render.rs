@@ -1,0 +1,74 @@
+//! Greybox drawing: colored rectangles for tiles, markers and the player.
+//! Replaced by sprites in M4 (issue #35 onward).
+
+use bear_core::{SpawnKind, Tile, World, TILE, VIEW_H, VIEW_W};
+use macroquad::prelude::*;
+
+const SKY: Color = Color::new(0.10, 0.14, 0.24, 1.0);
+const SOLID: Color = Color::new(0.36, 0.33, 0.40, 1.0);
+const SOLID_EDGE: Color = Color::new(0.48, 0.45, 0.54, 1.0);
+const AWNING: Color = Color::new(0.85, 0.35, 0.30, 1.0);
+const PIT: Color = Color::new(0.10, 0.30, 0.65, 1.0);
+const CRATE: Color = Color::new(0.90, 0.72, 0.20, 1.0);
+const PLAYER: Color = Color::new(0.55, 0.37, 0.24, 1.0);
+
+/// Draw the level and player. The caller has already set the world camera.
+pub fn draw_world(world: &World) {
+    clear_background(SKY);
+    let cam = world.camera();
+    let t = TILE as f32;
+    let map = world.map();
+
+    // Only the columns that can be on screen.
+    let c0 = ((cam.x / t).floor() as i32 - 1).max(0);
+    let c1 = (((cam.x + VIEW_W as f32) / t).ceil() as i32 + 1).min(map.width() as i32);
+    let rows = ((cam.y + VIEW_H as f32) / t).ceil() as i32 + 1;
+
+    for row in 0..rows.min(map.height() as i32) {
+        for col in c0..c1 {
+            let (x, y) = (col as f32 * t, row as f32 * t);
+            match map.tile_at(col, row) {
+                Tile::Empty => {}
+                Tile::Solid => {
+                    draw_rectangle(x, y, t, t, SOLID);
+                    // 1px top highlight when open above, so single tiles read as blocks.
+                    if !map.is_solid(col, row - 1) {
+                        draw_rectangle(x, y, t, 1.0, SOLID_EDGE);
+                    }
+                }
+                Tile::OneWay => draw_rectangle(x, y, t, 4.0, AWNING),
+                Tile::Pit => draw_rectangle(x, y, t, t, PIT),
+                Tile::Crate => {
+                    draw_rectangle(x, y, t, t, CRATE);
+                    draw_rectangle(x + 6.0, y + 4.0, 4.0, 8.0, SOLID);
+                }
+            }
+        }
+    }
+
+    // Spawn markers (enemies, beans, flag) as small colored squares for now.
+    for s in map.spawns() {
+        let color = match s.kind {
+            SpawnKind::Player => continue,
+            SpawnKind::Checkpoint => GREEN,
+            SpawnKind::Bean => GOLD,
+            SpawnKind::Crab | SpawnKind::Octopus | SpawnKind::Spider => RED,
+            SpawnKind::Junkie | SpawnKind::TechBro | SpawnKind::Barista | SpawnKind::Fishmonger => {
+                ORANGE
+            }
+        };
+        let (x, y) = (s.col as f32 * t, s.row as f32 * t);
+        draw_rectangle(x + 4.0, y + 4.0, 8.0, 8.0, color);
+    }
+
+    // Player: pixel-snapped hitbox plus a 2px "eye" on the facing side.
+    let p = world.player();
+    let (px, py) = (p.pos.x.round(), p.pos.y.round());
+    draw_rectangle(px, py, p.size.x, p.size.y, PLAYER);
+    let eye_x = if p.facing >= 0 {
+        px + p.size.x - 5.0
+    } else {
+        px + 3.0
+    };
+    draw_rectangle(eye_x, py + 3.0, 2.0, 2.0, WHITE);
+}

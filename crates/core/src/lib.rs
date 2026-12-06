@@ -3,6 +3,7 @@
 //! This crate must never depend on macroquad (or any renderer/audio crate) so
 //! gameplay rules stay unit-testable headless. See `GDD.md` section 10.
 
+pub mod camera;
 pub mod collide;
 pub mod events;
 pub mod fit;
@@ -13,6 +14,7 @@ pub mod player;
 pub mod stepper;
 pub mod world;
 
+pub use camera::Camera;
 pub use events::{Event, Events};
 pub use input::Input;
 pub use level::{LevelError, Spawn, SpawnKind, Tile, Tilemap};

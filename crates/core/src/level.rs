@@ -22,6 +22,8 @@
 
 use std::fmt;
 
+use crate::{math::Vec2, TILE};
+
 /// What a tile does to movement.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tile {
@@ -200,6 +202,14 @@ impl Tilemap {
     /// Height in tiles.
     pub fn height(&self) -> usize {
         self.height
+    }
+
+    /// Level size in pixels.
+    pub fn pixel_size(&self) -> Vec2 {
+        Vec2::new(
+            self.width as f32 * TILE as f32,
+            self.height as f32 * TILE as f32,
+        )
     }
 
     /// Player start tile (column, row).

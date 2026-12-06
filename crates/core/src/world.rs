@@ -1,6 +1,7 @@
 //! The deterministic game world.
 
 use crate::{
+    camera::Camera,
     events::{Event, Events},
     input::Input,
     level::Tilemap,
@@ -16,16 +17,19 @@ pub struct World {
     map: Tilemap,
     player: Player,
     tuning: Tuning,
+    camera: Camera,
 }
 
 impl World {
     /// A world for `map`, with the player at the map's spawn.
     pub fn new(map: Tilemap) -> Self {
         let (col, row) = map.player_spawn();
+        let player = Player::at_tile(col, row);
         Self {
             tick: 0,
             prev_input: Input::default(),
-            player: Player::at_tile(col, row),
+            camera: Camera::centered_on(player.center(), map.pixel_size()),
+            player,
             tuning: Tuning::default(),
             map,
         }
@@ -53,6 +57,10 @@ impl World {
         &self.tuning
     }
 
+    pub fn camera(&self) -> &Camera {
+        &self.camera
+    }
+
     /// Advance the world by exactly one fixed step of [`crate::DT`] seconds.
     ///
     /// Deterministic: the same starting `World` and `Input` always produce the
@@ -65,6 +73,8 @@ impl World {
         if player.jumped {
             events.push(Event::Jump);
         }
+        self.camera
+            .follow(self.player.center(), self.map.pixel_size());
         // Enemies, items and abilities hook in here in later issues.
         self.prev_input = *input;
         self.tick += 1;

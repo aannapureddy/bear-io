@@ -124,6 +124,14 @@ impl Player {
         }
     }
 
+    /// Center of the hitbox (what the camera follows).
+    pub fn center(&self) -> Vec2 {
+        Vec2::new(
+            self.pos.x + self.size.x / 2.0,
+            self.pos.y + self.size.y / 2.0,
+        )
+    }
+
     pub fn aabb(&self) -> Aabb {
         Aabb::new(self.pos.x, self.pos.y, self.size.x, self.size.y)
     }
