@@ -3,6 +3,8 @@
 //! This crate must never depend on macroquad (or any renderer/audio crate) so
 //! gameplay rules stay unit-testable headless. See `GDD.md` section 10.
 
+pub mod fit;
+
 /// Internal render width in pixels (see GDD section 10).
 pub const VIEW_W: u32 = 320;
 /// Internal render height in pixels.
