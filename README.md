@@ -7,7 +7,7 @@ Pick **Murpin** (pink axolotl alien with a probe), **Spawn** (Sasquatch baby wit
 
 ## Play
 
-Browser build (live after [M1 deploy issue](https://github.com/aannapureddy/bear-io/issues/3)): https://aannapureddy.github.io/bear-io/
+Browser build (auto-deployed from `main`): https://aannapureddy.github.io/bear-io/
 
 ## Controls
 
