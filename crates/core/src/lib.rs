@@ -3,14 +3,19 @@
 //! This crate must never depend on macroquad (or any renderer/audio crate) so
 //! gameplay rules stay unit-testable headless. See `GDD.md` section 10.
 
+pub mod collide;
 pub mod events;
 pub mod fit;
 pub mod input;
+pub mod level;
+pub mod math;
 pub mod stepper;
 pub mod world;
 
 pub use events::{Event, Events};
 pub use input::Input;
+pub use level::{LevelError, Spawn, SpawnKind, Tile, Tilemap};
+pub use math::Vec2;
 pub use stepper::FixedStepper;
 pub use world::World;
 

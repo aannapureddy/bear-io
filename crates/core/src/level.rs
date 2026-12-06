@@ -1,0 +1,362 @@
+//! ASCII level format and the tile grid.
+//!
+//! A level file is a rectangle of characters, one per 16px tile, top row first.
+//! Lines starting with `;` are comments; blank lines before/after the grid are
+//! ignored. Trailing spaces are ignored. Legend:
+//!
+//! | char | meaning |
+//! |------|---------|
+//! | `.`  | empty |
+//! | `#`  | solid |
+//! | `=`  | one-way platform (awning): solid only when landing from above |
+//! | `~`  | pit / water: touching it is deadly (the Puget Sound gap) |
+//! | `?`  | item crate (solid) |
+//! | `S`  | player spawn (exactly one) |
+//! | `F`  | checkpoint flag |
+//! | `*`  | coffee bean |
+//! | `C` `O` `W` | crab, octopus, spider (web) |
+//! | `J` `T` `B` `M` | junkie, tech-bro, barista, fishmonger (monger) |
+//!
+//! Outside the grid: left/right are solid walls, above is open sky, below is open
+//! (falling out of the bottom is handled by the simulation).
+
+use std::fmt;
+
+/// What a tile does to movement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tile {
+    Empty,
+    Solid,
+    OneWay,
+    Pit,
+    Crate,
+}
+
+/// Things placed in the level that are not terrain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpawnKind {
+    Player,
+    Checkpoint,
+    Bean,
+    Crab,
+    Octopus,
+    Spider,
+    Junkie,
+    TechBro,
+    Barista,
+    Fishmonger,
+}
+
+/// A spawn marker at a tile coordinate (column, row), row 0 at the top.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Spawn {
+    pub kind: SpawnKind,
+    pub col: i32,
+    pub row: i32,
+}
+
+/// Why a level failed to parse. Line and column are 1-based, as in an editor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LevelError {
+    Empty,
+    RaggedRow {
+        line: usize,
+        expected: usize,
+        found: usize,
+    },
+    UnknownChar {
+        line: usize,
+        col: usize,
+        ch: char,
+    },
+    MissingPlayerSpawn,
+    MultiplePlayerSpawns {
+        line: usize,
+        col: usize,
+    },
+}
+
+impl fmt::Display for LevelError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Empty => write!(f, "level has no tiles"),
+            Self::RaggedRow {
+                line,
+                expected,
+                found,
+            } => write!(
+                f,
+                "line {line}: row is {found} tiles wide, expected {expected}"
+            ),
+            Self::UnknownChar { line, col, ch } => {
+                write!(f, "line {line}, col {col}: unknown tile {ch:?}")
+            }
+            Self::MissingPlayerSpawn => write!(f, "level has no player spawn 'S'"),
+            Self::MultiplePlayerSpawns { line, col } => {
+                write!(f, "line {line}, col {col}: second player spawn 'S'")
+            }
+        }
+    }
+}
+
+impl std::error::Error for LevelError {}
+
+/// The terrain grid plus spawn markers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tilemap {
+    width: usize,
+    height: usize,
+    tiles: Vec<Tile>,
+    spawns: Vec<Spawn>,
+    player: (i32, i32),
+}
+
+impl Tilemap {
+    /// Parse the ASCII format described in the module docs.
+    pub fn parse(text: &str) -> Result<Self, LevelError> {
+        let mut rows: Vec<(usize, &str)> = text
+            .lines()
+            .enumerate()
+            .map(|(i, l)| (i + 1, l.trim_end()))
+            .filter(|(_, l)| !l.trim_start().starts_with(';'))
+            .collect();
+        while rows.last().is_some_and(|(_, l)| l.is_empty()) {
+            rows.pop();
+        }
+        let first = rows.iter().position(|(_, l)| !l.is_empty());
+        let rows = &rows[first.ok_or(LevelError::Empty)?..];
+
+        let width = rows[0].1.chars().count();
+        let height = rows.len();
+        let mut tiles = Vec::with_capacity(width * height);
+        let mut spawns = Vec::new();
+        let mut player = None;
+
+        for (r, &(line, text)) in rows.iter().enumerate() {
+            let found = text.chars().count();
+            if found != width {
+                return Err(LevelError::RaggedRow {
+                    line,
+                    expected: width,
+                    found,
+                });
+            }
+            for (c, ch) in text.chars().enumerate() {
+                let (col, row) = (c as i32, r as i32);
+                let tile = match ch {
+                    '.' => Tile::Empty,
+                    '#' => Tile::Solid,
+                    '=' => Tile::OneWay,
+                    '~' => Tile::Pit,
+                    '?' => Tile::Crate,
+                    other => {
+                        let kind = match other {
+                            'S' => SpawnKind::Player,
+                            'F' => SpawnKind::Checkpoint,
+                            '*' => SpawnKind::Bean,
+                            'C' => SpawnKind::Crab,
+                            'O' => SpawnKind::Octopus,
+                            'W' => SpawnKind::Spider,
+                            'J' => SpawnKind::Junkie,
+                            'T' => SpawnKind::TechBro,
+                            'B' => SpawnKind::Barista,
+                            'M' => SpawnKind::Fishmonger,
+                            ch => {
+                                return Err(LevelError::UnknownChar {
+                                    line,
+                                    col: c + 1,
+                                    ch,
+                                })
+                            }
+                        };
+                        if kind == SpawnKind::Player {
+                            if player.is_some() {
+                                return Err(LevelError::MultiplePlayerSpawns { line, col: c + 1 });
+                            }
+                            player = Some((col, row));
+                        }
+                        spawns.push(Spawn { kind, col, row });
+                        Tile::Empty
+                    }
+                };
+                tiles.push(tile);
+            }
+        }
+
+        Ok(Self {
+            width,
+            height,
+            tiles,
+            spawns,
+            player: player.ok_or(LevelError::MissingPlayerSpawn)?,
+        })
+    }
+
+    /// Width in tiles.
+    pub fn width(&self) -> usize {
+        self.width
+    }
+
+    /// Height in tiles.
+    pub fn height(&self) -> usize {
+        self.height
+    }
+
+    /// Player start tile (column, row).
+    pub fn player_spawn(&self) -> (i32, i32) {
+        self.player
+    }
+
+    /// Every spawn marker in reading order (includes the player's).
+    pub fn spawns(&self) -> &[Spawn] {
+        &self.spawns
+    }
+
+    /// Terrain at a tile coordinate, with the out-of-bounds rules from the
+    /// module docs (side walls solid, sky and bottom open).
+    pub fn tile_at(&self, col: i32, row: i32) -> Tile {
+        if col < 0 || col >= self.width as i32 {
+            Tile::Solid
+        } else if row < 0 || row >= self.height as i32 {
+            Tile::Empty
+        } else {
+            self.tiles[row as usize * self.width + col as usize]
+        }
+    }
+
+    /// Solid from every direction (solid terrain and crates).
+    pub fn is_solid(&self, col: i32, row: i32) -> bool {
+        matches!(self.tile_at(col, row), Tile::Solid | Tile::Crate)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(s: &str) -> Result<Tilemap, LevelError> {
+        Tilemap::parse(s)
+    }
+
+    #[test]
+    fn parses_terrain_and_spawns() {
+        let m = parse("..F.\nS.C*\n#=~?\n").unwrap();
+        assert_eq!((m.width(), m.height()), (4, 3));
+        assert_eq!(m.player_spawn(), (0, 1));
+        assert_eq!(m.tile_at(0, 2), Tile::Solid);
+        assert_eq!(m.tile_at(1, 2), Tile::OneWay);
+        assert_eq!(m.tile_at(2, 2), Tile::Pit);
+        assert_eq!(m.tile_at(3, 2), Tile::Crate);
+        // Spawn markers leave empty terrain behind.
+        assert_eq!(m.tile_at(2, 1), Tile::Empty);
+        let kinds: Vec<_> = m.spawns().iter().map(|s| (s.kind, s.col, s.row)).collect();
+        assert_eq!(
+            kinds,
+            [
+                (SpawnKind::Checkpoint, 2, 0),
+                (SpawnKind::Player, 0, 1),
+                (SpawnKind::Crab, 2, 1),
+                (SpawnKind::Bean, 3, 1),
+            ]
+        );
+    }
+
+    #[test]
+    fn every_enemy_char_maps_to_a_kind() {
+        let m = parse("SOWJTBM\n#######").unwrap();
+        let kinds: Vec<_> = m.spawns().iter().map(|s| s.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                SpawnKind::Player,
+                SpawnKind::Octopus,
+                SpawnKind::Spider,
+                SpawnKind::Junkie,
+                SpawnKind::TechBro,
+                SpawnKind::Barista,
+                SpawnKind::Fishmonger
+            ]
+        );
+    }
+
+    #[test]
+    fn comments_blank_edges_trailing_spaces_and_crlf_are_fine() {
+        let m = parse("; header\n\n\nS.  \r\n##\r\n\n; end\n\n").unwrap();
+        assert_eq!((m.width(), m.height()), (2, 2));
+    }
+
+    #[test]
+    fn empty_input_is_an_error() {
+        assert_eq!(parse(""), Err(LevelError::Empty));
+        assert_eq!(parse("; only a comment\n\n"), Err(LevelError::Empty));
+    }
+
+    #[test]
+    fn ragged_rows_report_the_line() {
+        let err = parse("S..\n##\n").unwrap_err();
+        assert_eq!(
+            err,
+            LevelError::RaggedRow {
+                line: 2,
+                expected: 3,
+                found: 2
+            }
+        );
+        assert_eq!(err.to_string(), "line 2: row is 2 tiles wide, expected 3");
+    }
+
+    #[test]
+    fn unknown_chars_report_line_and_column() {
+        let err = parse("; c\nS.\n.x\n").unwrap_err();
+        assert_eq!(
+            err,
+            LevelError::UnknownChar {
+                line: 3,
+                col: 2,
+                ch: 'x'
+            }
+        );
+        assert_eq!(err.to_string(), "line 3, col 2: unknown tile 'x'");
+    }
+
+    #[test]
+    fn interior_blank_lines_are_ragged_not_silently_skipped() {
+        assert!(matches!(
+            parse("S.\n\n##\n"),
+            Err(LevelError::RaggedRow { line: 2, .. })
+        ));
+    }
+
+    #[test]
+    fn exactly_one_player_spawn() {
+        assert_eq!(parse("..\n##\n"), Err(LevelError::MissingPlayerSpawn));
+        assert_eq!(
+            parse("S.\n.S\n"),
+            Err(LevelError::MultiplePlayerSpawns { line: 2, col: 2 })
+        );
+    }
+
+    #[test]
+    fn out_of_bounds_rules() {
+        let m = parse("S.\n##\n").unwrap();
+        assert_eq!(m.tile_at(-1, 0), Tile::Solid);
+        assert_eq!(m.tile_at(2, 0), Tile::Solid);
+        assert_eq!(m.tile_at(0, -5), Tile::Empty);
+        assert_eq!(m.tile_at(0, 2), Tile::Empty);
+    }
+
+    #[test]
+    fn crates_are_solid_awnings_and_pits_are_not() {
+        let m = parse("S?=~\n####\n").unwrap();
+        assert!(m.is_solid(1, 0));
+        assert!(!m.is_solid(2, 0));
+        assert!(!m.is_solid(3, 0));
+    }
+
+    #[test]
+    fn shipped_levels_parse() {
+        let greybox = include_str!("../../../assets/levels/greybox.txt");
+        let m = Tilemap::parse(greybox).expect("assets/levels/greybox.txt must stay valid");
+        assert_eq!((m.width(), m.height()), (80, 12));
+    }
+}
