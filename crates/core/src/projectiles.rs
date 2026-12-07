@@ -57,7 +57,7 @@ impl ProjKind {
             ProjKind::Latte => Vec2::new(8.0, 8.0),
             ProjKind::Puddle => Vec2::new(16.0, 4.0),
             ProjKind::Fish => Vec2::new(12.0, 6.0),
-            ProjKind::FishFlop => Vec2::new(16.0, 6.0),
+            ProjKind::FishFlop => Vec2::new(24.0, 6.0),
             ProjKind::WebGlob => Vec2::new(8.0, 8.0),
             ProjKind::WebPuddle => Vec2::new(24.0, 4.0),
         }

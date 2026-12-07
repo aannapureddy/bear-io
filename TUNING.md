@@ -65,6 +65,15 @@ first.
 `assets/levels/level1.txt`, then `make test` (structure checks) and `make playthrough`
 (beatability).
 
+## The Act 2 fish gap
+
+6 tiles of water (`level1.txt` cols 128-133): just wider than a running jump (about 5), so
+the fishmonger's fish is required. It lands halfway between him and you and floats 2 s;
+he stands two tiles back from the bank so a full-length jump from the edge lands on it.
+The fish platform is 24 px wide (`ProjKind::FishFlop` in `projectiles.rs`). If it plays too
+hard, widen the fish or shave a tile off the gap; `make playthrough` re-checks that plain
+hops cross (`the_fish_gap_is_crossable_with_plain_hops`) and that the fish is still needed.
+
 ## Is Level 1 about four minutes?
 
 The target arc is about 4 minutes for a competent first-time player. Measured with the

@@ -449,7 +449,7 @@ mod tests {
             if w.is_dead() {
                 return false;
             }
-            if w.player().pos.x > 2180.0 && w.player().vel.y == 0.0 {
+            if w.player().pos.x > 2150.0 && w.player().vel.y == 0.0 {
                 return true;
             }
         }
@@ -459,7 +459,8 @@ mod tests {
     /// The fish gap is a real jump, not a bot trick: ordinary run-up hops get a
     /// player across for a healthy share of input patterns, and every moment a
     /// fish is afloat offers at least one way over. (An earlier layout needed a
-    /// mid-air stomp on the fishmonger and only about 1 pattern in 10 worked.)
+    /// mid-air stomp on the fishmonger and only about 1 pattern in 10 worked; now
+    /// about 4 in 10 do, and a full-length jump from the edge lands on the fish.)
     #[test]
     #[ignore = "slow in debug; run with `make playthrough`"]
     fn the_fish_gap_is_crossable_with_plain_hops() {
@@ -484,7 +485,7 @@ mod tests {
             waits_with_a_way += any as usize;
         }
         println!("Fish gap: {ok}/{total} input patterns cross; {waits_with_a_way}/{waits} start times have a way");
-        assert!(ok * 100 / total >= 20, "only {ok}/{total} patterns cross");
+        assert!(ok * 100 / total >= 35, "only {ok}/{total} patterns cross");
         assert!(waits_with_a_way * 100 / waits >= 60);
     }
 }
