@@ -71,19 +71,33 @@ def tile_solid_mid(seed):
 
 
 def tile_awning(first_red):
+    """A one-way platform: bold, bright and outlined, so it reads against the muted
+    awnings painted on the backdrop (which are dusky and have no outline)."""
+    ink = rgb("#1b1426")
+    bright_red = rgb("#ec4a3f")
+    red_shade = rgb("#b32f2a")
+    white = rgb("#ffffff")
+    white_shade = rgb("#d9d2c4")
     c = Canvas(T, T)
     for x in range(T):
         red = ((x // 4) % 2 == 0) == first_red
-        main, lo = (RED, RED_LO) if red else (CREAM, CREAM_LO)
-        c.rect(x, 0, 1, 4, main)
-        c.px(x, 3, lo)
-        # Scalloped edge.
-        c.px(x, 4, main if x % 4 in (1, 2) else lo) if (x // 4) < 4 else None
-        c.px(x, 4, lo if x % 4 not in (1, 2) else main)
-    c.hline(0, 0, T, rgb("#ffffff") if first_red else CREAM)
-    for x in range(T):
+        main, lo = (bright_red, red_shade) if red else (white, white_shade)
+        c.rect(x, 1, 1, 4, main)      # the canopy
+        c.px(x, 4, lo)                # shaded lower edge
+        # Scalloped valance hanging below it.
         if x % 4 in (1, 2):
-            c.px(x, 5, RED if ((x // 4) % 2 == 0) == first_red else CREAM)
+            c.px(x, 5, main)
+            c.px(x, 6, lo)
+    # Ink outline along the top and around the scallops (no side edges: tiles join up).
+    c.hline(0, 0, T, ink)
+    for x in range(T):
+        c.px(x, 7 if x % 4 in (1, 2) else 5, ink)
+    # A light line along the top edge: the surface you stand on.
+    c.hline(1, 1, T - 2, rgb("#fff4d6"))
+    # A soft shadow under the platform, so it floats in front of the wall.
+    shadow = rgb("#120d1c", 110)
+    for x in range(T):
+        c.px(x, 8 if x % 4 in (1, 2) else 6, shadow)
     return c
 
 
@@ -258,9 +272,11 @@ def mid_layer():
                 c.rect(wx, wy, 6, 7, rgb("#f3c969") if lit else rgb("#1b1628"))
                 if lit:
                     c.hline(wx, wy + 3, 6, rgb("#c99a3a"))
+        # A faded awning, far away: dusky plum and slate, no bright red or white, so it
+        # never looks like the platforms you can stand on.
         for ax in range(x, x + bw, 4):
-            red = (ax // 4) % 2 == 0
-            c.rect(ax, h - 30, 4, 5, RED if red else CREAM)
+            dusk = (ax // 4) % 2 == 0
+            c.rect(ax, h - 30, 4, 4, rgb("#4a2a3d") if dusk else rgb("#3c3a56"))
         x += bw + rnd.randint(2, 6)
     # Neon signs: a fish and a coffee cup (no words, no brands).
     fx = 64
