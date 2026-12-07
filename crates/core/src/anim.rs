@@ -7,7 +7,9 @@
 //! back to the greybox rectangle when a clip is missing.
 
 use crate::abilities::cooldown_frames;
-use crate::{AbilityState, Hero, Player, Tier, SIM_HZ};
+use crate::{
+    AbilityState, BossState, EnemyKind, EnemyState, Hero, ItemKind, Player, ProjKind, Tier, SIM_HZ,
+};
 
 /// One sprite sheet: equally sized frames, one animation per row.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -193,6 +195,167 @@ pub const CAST_FRAMES: u16 = 14;
 /// Steps after a hit that the flinch pose shows.
 pub const FLINCH_FRAMES: u16 = 24;
 
+/// What an enemy is doing, for choosing a clip (mirrors [`EnemyState`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnemyPose {
+    Walk,
+    Windup,
+    Rest,
+    Shake,
+    Drop,
+    Climb,
+    Nod,
+    Wake,
+    Lunge,
+    Charge,
+    Skid,
+    Bonked,
+    Shuffle,
+    Squashed,
+}
+
+impl EnemyPose {
+    pub const ALL: [EnemyPose; 14] = [
+        EnemyPose::Walk,
+        EnemyPose::Windup,
+        EnemyPose::Rest,
+        EnemyPose::Shake,
+        EnemyPose::Drop,
+        EnemyPose::Climb,
+        EnemyPose::Nod,
+        EnemyPose::Wake,
+        EnemyPose::Lunge,
+        EnemyPose::Charge,
+        EnemyPose::Skid,
+        EnemyPose::Bonked,
+        EnemyPose::Shuffle,
+        EnemyPose::Squashed,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            EnemyPose::Walk => "walk",
+            EnemyPose::Windup => "windup",
+            EnemyPose::Rest => "rest",
+            EnemyPose::Shake => "shake",
+            EnemyPose::Drop => "drop",
+            EnemyPose::Climb => "climb",
+            EnemyPose::Nod => "nod",
+            EnemyPose::Wake => "wake",
+            EnemyPose::Lunge => "lunge",
+            EnemyPose::Charge => "charge",
+            EnemyPose::Skid => "skid",
+            EnemyPose::Bonked => "bonked",
+            EnemyPose::Shuffle => "shuffle",
+            EnemyPose::Squashed => "squashed",
+        }
+    }
+}
+
+/// The clip pose for an enemy state.
+pub fn enemy_pose(state: &EnemyState) -> EnemyPose {
+    match state {
+        EnemyState::Patrol => EnemyPose::Walk,
+        EnemyState::Windup(_) => EnemyPose::Windup,
+        EnemyState::Cooldown(_) => EnemyPose::Rest,
+        EnemyState::Shake(_) => EnemyPose::Shake,
+        EnemyState::Dropping => EnemyPose::Drop,
+        EnemyState::Climbing => EnemyPose::Climb,
+        EnemyState::Nod(_) => EnemyPose::Nod,
+        EnemyState::Wake(_) => EnemyPose::Wake,
+        EnemyState::Lunge(_) => EnemyPose::Lunge,
+        EnemyState::Charge => EnemyPose::Charge,
+        EnemyState::Skid(_) => EnemyPose::Skid,
+        EnemyState::Bonked(_) => EnemyPose::Bonked,
+        EnemyState::Shuffle(_) => EnemyPose::Shuffle,
+        EnemyState::Squashed(_) => EnemyPose::Squashed,
+    }
+}
+
+/// The kind part of an enemy clip name.
+pub fn enemy_key(kind: EnemyKind) -> &'static str {
+    match kind {
+        EnemyKind::Crab => "crab",
+        EnemyKind::Octopus => "octopus",
+        EnemyKind::Spider => "spider",
+        EnemyKind::Junkie => "junkie",
+        EnemyKind::TechBro => "techbro",
+        EnemyKind::Barista => "barista",
+        EnemyKind::Fishmonger => "fishmonger",
+    }
+}
+
+pub const ENEMY_KINDS: [EnemyKind; 7] = [
+    EnemyKind::Crab,
+    EnemyKind::Octopus,
+    EnemyKind::Spider,
+    EnemyKind::Junkie,
+    EnemyKind::TechBro,
+    EnemyKind::Barista,
+    EnemyKind::Fishmonger,
+];
+
+/// The boss clip for its state.
+pub fn boss_pose_key(state: &BossState) -> &'static str {
+    match state {
+        BossState::Dormant => "dormant",
+        BossState::Intro(_) => "intro",
+        BossState::Idle(_) => "idle",
+        BossState::Windup(_) => "windup",
+        BossState::Recover(_) => "recover",
+        BossState::Hurt(_) => "hurt",
+        BossState::Defeated(_) => "defeated",
+    }
+}
+
+pub const BOSS_POSE_KEYS: [&str; 7] = [
+    "dormant", "intro", "idle", "windup", "recover", "hurt", "defeated",
+];
+
+pub fn item_key(kind: ItemKind) -> &'static str {
+    match kind {
+        ItemKind::Durpin => "durpin",
+        ItemKind::Milk => "milk",
+        ItemKind::Binky => "binky",
+        ItemKind::Bean => "bean",
+    }
+}
+
+pub const ITEM_KINDS: [ItemKind; 4] = [
+    ItemKind::Durpin,
+    ItemKind::Milk,
+    ItemKind::Binky,
+    ItemKind::Bean,
+];
+
+pub fn proj_key(kind: ProjKind) -> &'static str {
+    match kind {
+        ProjKind::Bubble => "bubble",
+        ProjKind::Ink => "ink",
+        ProjKind::Web => "web",
+        ProjKind::Scooter => "scooter",
+        ProjKind::Latte => "latte",
+        ProjKind::Puddle => "puddle",
+        ProjKind::Fish => "fish",
+        ProjKind::FishFlop => "flop",
+        ProjKind::WebGlob => "webglob",
+        ProjKind::WebPuddle => "webpuddle",
+    }
+}
+
+pub const PROJ_KINDS: [ProjKind; 10] = [
+    ProjKind::Bubble,
+    ProjKind::Ink,
+    ProjKind::Web,
+    ProjKind::Scooter,
+    ProjKind::Latte,
+    ProjKind::Puddle,
+    ProjKind::Fish,
+    ProjKind::FishFlop,
+    ProjKind::WebGlob,
+    ProjKind::WebPuddle,
+];
+
 /// The tier part of a clip name.
 pub fn tier_key(t: Tier) -> &'static str {
     match t {
@@ -294,6 +457,118 @@ anim murpin.big.rise murpin 1 3 12 once
                     assert!(m.anim_index(&name).is_some(), "missing clip {name}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn every_enemy_kind_has_a_walk_clip_and_every_state_it_can_enter_has_art() {
+        let m = Manifest::parse(include_str!("../../../assets/sprites/manifest.txt")).unwrap();
+        let has = |kind: EnemyKind, pose: EnemyPose| {
+            m.anim_index(&format!("enemy.{}.{}", enemy_key(kind), pose.key()))
+                .is_some()
+        };
+        for kind in ENEMY_KINDS {
+            assert!(has(kind, EnemyPose::Walk), "{kind:?} has no walk clip");
+        }
+        // The states each kind really enters (GDD sections 7 and 8) all have art,
+        // so no tell falls back to the default pose.
+        let needs: &[(EnemyKind, &[EnemyPose])] = &[
+            (
+                EnemyKind::Crab,
+                &[EnemyPose::Windup, EnemyPose::Rest, EnemyPose::Squashed],
+            ),
+            (
+                EnemyKind::Octopus,
+                &[EnemyPose::Windup, EnemyPose::Rest, EnemyPose::Squashed],
+            ),
+            (
+                EnemyKind::Spider,
+                &[
+                    EnemyPose::Shake,
+                    EnemyPose::Drop,
+                    EnemyPose::Windup,
+                    EnemyPose::Climb,
+                    EnemyPose::Squashed,
+                ],
+            ),
+            (
+                EnemyKind::Junkie,
+                &[
+                    EnemyPose::Nod,
+                    EnemyPose::Wake,
+                    EnemyPose::Lunge,
+                    EnemyPose::Bonked,
+                    EnemyPose::Shuffle,
+                ],
+            ),
+            (
+                EnemyKind::TechBro,
+                &[
+                    EnemyPose::Charge,
+                    EnemyPose::Skid,
+                    EnemyPose::Bonked,
+                    EnemyPose::Shuffle,
+                ],
+            ),
+            (
+                EnemyKind::Barista,
+                &[
+                    EnemyPose::Windup,
+                    EnemyPose::Rest,
+                    EnemyPose::Bonked,
+                    EnemyPose::Shuffle,
+                ],
+            ),
+            (
+                EnemyKind::Fishmonger,
+                &[
+                    EnemyPose::Windup,
+                    EnemyPose::Rest,
+                    EnemyPose::Bonked,
+                    EnemyPose::Shuffle,
+                ],
+            ),
+        ];
+        for (kind, poses) in needs {
+            for pose in *poses {
+                assert!(has(*kind, *pose), "{kind:?} is missing its {pose:?} clip");
+            }
+        }
+    }
+
+    #[test]
+    fn the_boss_pickups_and_projectiles_all_have_clips() {
+        let m = Manifest::parse(include_str!("../../../assets/sprites/manifest.txt")).unwrap();
+        for k in BOSS_POSE_KEYS {
+            assert!(m.anim_index(&format!("boss.{k}")).is_some(), "boss.{k}");
+        }
+        for k in ITEM_KINDS {
+            assert!(m.anim_index(&format!("item.{}", item_key(k))).is_some());
+        }
+        for k in PROJ_KINDS {
+            assert!(m.anim_index(&format!("fx.{}", proj_key(k))).is_some());
+        }
+    }
+
+    #[test]
+    fn enemy_states_map_to_the_poses_that_show_their_tells() {
+        assert_eq!(enemy_pose(&EnemyState::Patrol), EnemyPose::Walk);
+        assert_eq!(enemy_pose(&EnemyState::Windup(5)), EnemyPose::Windup);
+        assert_eq!(enemy_pose(&EnemyState::Cooldown(5)), EnemyPose::Rest);
+        assert_eq!(enemy_pose(&EnemyState::Nod(5)), EnemyPose::Nod);
+        assert_eq!(enemy_pose(&EnemyState::Wake(5)), EnemyPose::Wake);
+        assert_eq!(enemy_pose(&EnemyState::Skid(5)), EnemyPose::Skid);
+        assert_eq!(enemy_pose(&EnemyState::Bonked(5)), EnemyPose::Bonked);
+        assert_eq!(enemy_pose(&EnemyState::Squashed(5)), EnemyPose::Squashed);
+    }
+
+    #[test]
+    fn boss_states_map_to_their_clips() {
+        assert_eq!(boss_pose_key(&BossState::Recover(10)), "recover");
+        assert_eq!(boss_pose_key(&BossState::Windup(10)), "windup");
+        assert_eq!(boss_pose_key(&BossState::Dormant), "dormant");
+        for k in BOSS_POSE_KEYS {
+            assert!(!k.is_empty());
         }
     }
 

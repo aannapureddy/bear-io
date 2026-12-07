@@ -133,6 +133,11 @@ impl Projectile {
         Self::new(kind, from, Vec2::new(vx, vy))
     }
 
+    /// Velocity in px/s (for facing the sprite along its flight).
+    pub fn velocity(&self) -> Vec2 {
+        self.vel
+    }
+
     pub fn aabb(&self) -> Aabb {
         let s = self.kind.size();
         Aabb::new(self.pos.x, self.pos.y, s.x, s.y)

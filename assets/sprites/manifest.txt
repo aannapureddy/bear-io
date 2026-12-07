@@ -83,3 +83,69 @@ sheet bg_far bg_far.png 640 128
 anim bg.far bg_far 0 1 1 loop
 sheet bg_mid bg_mid.png 480 112
 anim bg.mid bg_mid 0 1 1 loop
+sheet crab crab.png 24 20
+anim enemy.crab.walk crab 0 2 4 loop
+anim enemy.crab.windup crab 1 2 10 loop
+anim enemy.crab.rest crab 2 1 1 loop
+anim enemy.crab.squashed crab 3 1 1 loop
+sheet octopus octopus.png 24 24
+anim enemy.octopus.walk octopus 0 2 3 loop
+anim enemy.octopus.windup octopus 1 2 10 loop
+anim enemy.octopus.rest octopus 2 1 1 loop
+anim enemy.octopus.squashed octopus 3 1 1 loop
+sheet spider spider.png 24 20
+anim enemy.spider.walk spider 0 1 1 loop
+anim enemy.spider.shake spider 1 2 20 loop
+anim enemy.spider.drop spider 2 1 1 loop
+anim enemy.spider.climb spider 3 2 8 loop
+anim enemy.spider.windup spider 4 2 10 loop
+anim enemy.spider.squashed spider 5 1 1 loop
+sheet junkie junkie.png 24 28
+anim enemy.junkie.walk junkie 0 2 4 loop
+anim enemy.junkie.nod junkie 1 2 2 loop
+anim enemy.junkie.wake junkie 2 1 1 loop
+anim enemy.junkie.lunge junkie 3 2 8 loop
+anim enemy.junkie.bonked junkie 4 2 8 loop
+anim enemy.junkie.shuffle junkie 5 2 4 loop
+sheet techbro techbro.png 32 28
+anim enemy.techbro.walk techbro 0 1 1 loop
+anim enemy.techbro.charge techbro 1 2 8 loop
+anim enemy.techbro.skid techbro 2 3 12 loop
+anim enemy.techbro.bonked techbro 3 2 8 loop
+anim enemy.techbro.shuffle techbro 4 2 4 loop
+sheet barista barista.png 24 28
+anim enemy.barista.walk barista 0 2 3 loop
+anim enemy.barista.windup barista 1 2 8 loop
+anim enemy.barista.rest barista 2 1 1 loop
+anim enemy.barista.bonked barista 3 2 8 loop
+anim enemy.barista.shuffle barista 4 2 4 loop
+sheet fishmonger fishmonger.png 24 28
+anim enemy.fishmonger.walk fishmonger 0 2 3 loop
+anim enemy.fishmonger.windup fishmonger 1 2 8 loop
+anim enemy.fishmonger.rest fishmonger 2 1 1 loop
+anim enemy.fishmonger.bonked fishmonger 3 2 8 loop
+anim enemy.fishmonger.shuffle fishmonger 4 2 4 loop
+sheet boss boss.png 72 64
+anim boss.dormant boss 0 1 1 loop
+anim boss.intro boss 1 2 6 loop
+anim boss.idle boss 2 2 3 loop
+anim boss.windup boss 3 2 8 loop
+anim boss.recover boss 4 2 7 loop
+anim boss.hurt boss 5 2 12 loop
+anim boss.defeated boss 6 1 1 loop
+sheet items items.png 16 16
+anim item.durpin items 0 1 1 loop
+anim item.milk items 1 1 1 loop
+anim item.binky items 2 2 4 loop
+anim item.bean items 3 2 2 loop
+sheet fx fx.png 32 24
+anim fx.bubble fx 0 1 1 loop
+anim fx.ink fx 1 1 1 loop
+anim fx.web fx 2 1 1 loop
+anim fx.scooter fx 3 2 10 loop
+anim fx.latte fx 4 2 6 loop
+anim fx.puddle fx 5 1 1 loop
+anim fx.fish fx 6 1 1 loop
+anim fx.flop fx 7 2 6 loop
+anim fx.webglob fx 8 1 1 loop
+anim fx.webpuddle fx 9 1 1 loop

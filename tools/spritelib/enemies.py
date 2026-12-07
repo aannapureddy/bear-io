@@ -1,0 +1,576 @@
+"""Burpins, pedestrians, the boss, pickups and projectiles.
+
+Every clip is bottom-centre anchored on the hitbox. Poses mirror the enemy state
+machines in crates/core/src/enemies.rs; each windup has a readable tell (flash, puff,
+open mouth, cocked arm) so it reads at 1x.
+"""
+import math
+
+from .canvas import Canvas, Rel, Sheet, rgb
+
+INK = rgb("#1b1426")
+WHITE = rgb("#ffffff")
+GOLD = rgb("#ffd23f")
+SKIN = rgb("#e6b88f")
+SKIN_LO = rgb("#c0916a")
+
+
+def stars(r, dy, frame, n=3, cx=0):
+    """Stars circling a head (bonked, or the boss's stomp-me cue)."""
+    for k in range(n):
+        a = frame * 0.9 + k * 2.1
+        r.rect(cx + round(math.cos(a) * 6) - 1, dy + round(math.sin(a) * 2), 2, 2, GOLD)
+
+
+def eyes(r, dx, dy, spread, size=2, look=1, col=WHITE):
+    for sx in (-spread, spread - size + 1):
+        r.rect(dx + sx, dy, size + 1, size + 1, col)
+        r.px(dx + sx + 1 + (1 if look > 0 else 0), dy + 1, INK)
+
+
+# ---------------------------------------------------------------- crab
+def crab(pose, f):
+    c = Canvas(24, 20)
+    r = Rel(c)
+    red, lo = rgb("#e0412f"), rgb("#a82b20")
+    gold = GOLD
+    puff = 1 if pose == "windup" else 0
+    col = gold if pose == "windup" and f % 2 == 1 else red
+    if pose == "squashed":
+        r.ellipse(0, -3, 8, 3, red)
+        r.rect(-3, -4, 2, 1, INK)
+        r.rect(2, -4, 2, 1, INK)
+        c.outline(INK)
+        return c
+    r.ellipse(0, -7, 7 + puff, 5 + puff, col)
+    for i, x in enumerate((-6, -3, 2, 5)):
+        dy = -3 + ((i + f) % 2 if pose == "walk" else 0)
+        r.rect(x, dy, 1, 3 - ((i + f) % 2 if pose == "walk" else 0), lo)
+    up = -13 if pose in ("walk", "windup") else -9
+    for s in (-1, 1):
+        cx = s * 9 - (1 if s < 0 else 0) - (2 if s < 0 else 0)
+        r.rect(s * 8 - (3 if s < 0 else 0), up + (f % 2 if pose == "walk" else 0), 4, 5, col)
+        r.px(s * 8 + (0 if s > 0 else -1), up, INK)  # the pincer notch
+        r.rect(s * 6 - (1 if s < 0 else 0), up + 4, 1, 3, lo)
+    # Eyes on little stalks.
+    for sx in (-4, 2):
+        r.rect(sx, -13, 3, 4, WHITE)
+        r.px(sx + 1, -12, INK)
+        r.rect(sx + 1, -10, 1, 2, lo)
+    if pose == "windup":
+        r.rect(-3, -7, 6, 4, rgb("#4a0d0d"))
+    elif pose == "rest":
+        r.rect(-1, -5, 2, 2, rgb("#4a0d0d"))
+    else:
+        r.hline(-2, -5, 4, rgb("#6b1a14"))
+    c.outline(INK)
+    return c
+
+
+def crab_sheet():
+    s = Sheet("crab", 24, 20)
+    s.add("enemy.crab.walk", [crab("walk", i) for i in range(2)], 4, True)
+    s.add("enemy.crab.windup", [crab("windup", i) for i in range(2)], 10, True)
+    s.add("enemy.crab.rest", [crab("rest", 0)], 1, True)
+    s.add("enemy.crab.squashed", [crab("squashed", 0)], 1, True)
+    return s
+
+
+# ---------------------------------------------------------------- octopus (small)
+def octopus(pose, f):
+    c = Canvas(24, 24)
+    r = Rel(c)
+    body, hi = rgb("#8c4fc0"), rgb("#b184dc")
+    flash = pose == "windup" and f % 2 == 1
+    col = rgb("#d9a4ff") if flash else body
+    if pose == "squashed":
+        r.ellipse(0, -3, 9, 3, body)
+        c.outline(INK)
+        return c
+    puff = 2 if pose == "windup" else 0
+    droop = 1 if pose == "recover" else 0
+    r.ellipse(0, -9 + droop, 7 + puff, 6, col)
+    r.rect(-5 - puff, -8 + droop, 10 + puff * 2, 3, col)
+    r.px(-3, -13 + droop, hi)
+    r.px(-2, -13 + droop, hi)
+    # Tentacles: four, swaying.
+    for i, x in enumerate((-6, -3, 0, 3)):
+        sway = ((i + f) % 2) if pose != "recover" else 0
+        r.rect(x, -5 + droop, 3, 5 - droop, col)
+        r.rect(x + sway, -2, 2, 2, col)
+    # Cheeks puff out on the windup; eyes droop on recover.
+    if pose == "windup":
+        r.rect(-9, -8, 3, 5, col)
+        r.rect(6, -8, 3, 5, col)
+    ey = -10 + droop
+    for sx in (-5, 1):
+        r.rect(sx, ey, 4, 4 if pose != "recover" else 2, WHITE)
+        r.rect(sx + 2, ey + 1, 1, 2 if pose != "recover" else 1, INK)
+    if pose == "windup":
+        r.rect(-2, -5, 4, 2, rgb("#3a0f55"))
+    c.outline(INK)
+    return c
+
+
+def octopus_sheet():
+    s = Sheet("octopus", 24, 24)
+    s.add("enemy.octopus.walk", [octopus("walk", i) for i in range(2)], 3, True)
+    s.add("enemy.octopus.windup", [octopus("windup", i) for i in range(2)], 10, True)
+    s.add("enemy.octopus.rest", [octopus("recover", 0)], 1, True)
+    s.add("enemy.octopus.squashed", [octopus("squashed", 0)], 1, True)
+    return s
+
+
+# ---------------------------------------------------------------- spider
+def spider(pose, f):
+    c = Canvas(24, 20)
+    r = Rel(c)
+    body, lo = rgb("#3a3450"), rgb("#2a2540")
+    flash = pose == "windup" and f % 2 == 0
+    col = rgb("#a9a5c4") if flash else body
+    if pose == "squashed":
+        r.ellipse(0, -2, 7, 2, body)
+        c.outline(INK)
+        return c
+    j = (f % 2) if pose == "shake" else 0
+    r.ellipse(j, -6, 5, 4, col)
+    r.ellipse(j, -3, 3, 2, col)
+    # Eight legs: four a side, bent, kicking when climbing/dropping.
+    for side in (-1, 1):
+        for i in range(4):
+            lift = -(2 if pose in ("drop",) else 0) + ((i + f) % 2 if pose == "climb" else 0)
+            x0 = side * 4
+            r.px(j + x0, -7 + i + lift, lo)
+            r.px(j + x0 + side, -8 + i + lift, lo)
+            r.px(j + x0 + side * 2, -8 + i + lift, lo)
+            r.px(j + x0 + side * 3, -6 + i * 1 + lift, lo)
+            r.px(j + x0 + side * 4, -4 + lift, lo)
+    for sx in (-3, 1):
+        r.rect(j + sx, -8, 2, 2, rgb("#ff4d4d"))
+    if pose == "windup":
+        r.rect(-3, -4, 6, 3, WHITE)  # a web-ball in its open mouth
+    else:
+        r.px(j - 1, -3, WHITE)
+        r.px(j + 1, -3, WHITE)
+    c.outline(INK)
+    return c
+
+
+def spider_sheet():
+    s = Sheet("spider", 24, 20)
+    s.add("enemy.spider.walk", [spider("walk", 0)], 1, True)
+    s.add("enemy.spider.shake", [spider("shake", i) for i in range(2)], 20, True)
+    s.add("enemy.spider.drop", [spider("drop", 0)], 1, True)
+    s.add("enemy.spider.climb", [spider("climb", i) for i in range(2)], 8, True)
+    s.add("enemy.spider.windup", [spider("windup", i) for i in range(2)], 10, True)
+    s.add("enemy.spider.squashed", [spider("squashed", 0)], 1, True)
+    return s
+
+
+# ---------------------------------------------------------------- pedestrians
+def head_and_torso(r, lean, hair, coat, coat_lo, hy):
+    r.rect(-5 + lean, hy + 6, 10, 9, coat)
+    r.hline(-5 + lean, hy + 6, 10, coat_lo)
+    r.ellipse(lean, hy + 3, 4.5, 4.5, SKIN)
+    r.rect(-4 + lean, hy - 1, 9, 3, hair)
+
+
+def junkie(pose, f):
+    """The sleepy, coffee-crashed pedestrian: rumpled coat, bed-head, eye bags, a cold cup."""
+    c = Canvas(24, 28)
+    r = Rel(c)
+    coat, coat_lo = rgb("#7a6a4a"), rgb("#574a33")
+    hair = rgb("#4a3626")
+    pose_dy = 0
+    lean = 0
+    if pose == "nod":
+        lean = 2  # head tipped forward
+        pose_dy = 3
+    if pose == "lunge":
+        lean = 3
+    hy = -16 + pose_dy
+    # Legs
+    walk = pose in ("walk", "shuffle")
+    for i, x in enumerate((-4, 1)):
+        off = ((i + f) % 2) if walk else 0
+        r.rect(x, -4 + off, 3, 4 - off, rgb("#3b3a52"))
+        r.rect(x, -1, 4, 1, INK)
+    head_and_torso(r, lean, hair, coat, coat_lo, hy)
+    # Bed-head tufts.
+    r.px(-3 + lean, hy - 2, hair)
+    r.px(1 + lean, hy - 2, hair)
+    r.px(3 + lean, hy - 1, hair)
+    # Face: heavy-lidded, with eye bags.
+    ex = 1 + lean
+    if pose == "wake":
+        for sx in (-2, 2):
+            r.rect(ex + sx, hy + 2, 2, 3, WHITE)
+            r.px(ex + sx + 1, hy + 3, INK)
+    elif pose == "bonked":
+        for sx in (-2, 2):
+            r.px(ex + sx, hy + 2, INK)
+            r.px(ex + sx + 1, hy + 3, INK)
+            r.px(ex + sx + 1, hy + 2, INK)
+            r.px(ex + sx, hy + 3, INK)
+    else:
+        for sx in (-2, 2):
+            r.hline(ex + sx, hy + 3, 2, INK)  # lids half shut
+            r.px(ex + sx, hy + 4, rgb("#9a7a8a"))  # eye bags
+            r.px(ex + sx + 1, hy + 4, rgb("#9a7a8a"))
+    r.hline(ex - 1, hy + 6 - 1, 3, rgb("#7a4a3a"))
+    # A cold paper coffee cup in one hand.
+    arm_y = hy + 9 + (1 if pose == "nod" else 0)
+    cup_x = 4 + lean + (2 if pose == "lunge" else 0)
+    r.rect(cup_x, arm_y - 1, 4, 5, rgb("#f2efe8"))
+    r.rect(cup_x, arm_y + 1, 4, 2, rgb("#a8743c"))
+    if pose == "lunge":
+        r.rect(cup_x - 3, arm_y, 4, 2, SKIN)
+    if pose == "nod":
+        z = (f % 2) * 2
+        r.hline(5, hy - 6 - z, 4, WHITE)
+        r.px(7, hy - 5 - z, WHITE)
+        r.hline(5, hy - 4 - z, 4, WHITE)
+    if pose == "wake":
+        r.rect(-1, hy - 9, 2, 5, GOLD)
+        r.rect(-1, hy - 3, 2, 2, GOLD)
+    if pose == "bonked":
+        stars(r, hy - 3, f)
+    c.outline(INK)
+    return c
+
+
+def junkie_sheet():
+    s = Sheet("junkie", 24, 28)
+    s.add("enemy.junkie.walk", [junkie("walk", i) for i in range(2)], 4, True)
+    s.add("enemy.junkie.nod", [junkie("nod", i) for i in range(2)], 2, True)
+    s.add("enemy.junkie.wake", [junkie("wake", 0)], 1, True)
+    s.add("enemy.junkie.lunge", [junkie("lunge", i) for i in range(2)], 8, True)
+    s.add("enemy.junkie.bonked", [junkie("bonked", i) for i in range(2)], 8, True)
+    s.add("enemy.junkie.shuffle", [junkie("walk", i) for i in range(2)], 4, True)
+    return s
+
+
+def techbro(pose, f):
+    c = Canvas(32, 28)
+    r = Rel(c)
+    vest, shirt = rgb("#2f4a73"), rgb("#dfe6ef")
+    hair = rgb("#1d1510")
+    riding = pose in ("charge", "skid", "walk")
+    lean = 2 if pose == "charge" else (-2 if pose == "skid" else 0)
+    steel = rgb("#aab0bc")
+    if riding:
+        r.rect(-9, -3, 18, 2, steel)
+        r.rect(-9, -2, 4, 2, INK)
+        r.rect(6, -2, 4, 2, INK)
+        r.rect(7 if pose != "skid" else -9, -15, 1, 13, steel)  # handlebar post
+        r.rect(5 if pose != "skid" else -9, -16, 5, 1, steel)
+        r.rect(-3, -9, 3, 6, rgb("#33324a"))  # legs on the deck
+        r.rect(2, -9, 3, 6, rgb("#33324a"))
+    else:
+        for i, x in enumerate((-4, 1)):
+            off = ((i + f) % 2) if pose in ("shuffle",) else 0
+            r.rect(x, -5 + off, 3, 5 - off, rgb("#33324a"))
+    r.rect(-5 + lean, -18, 10, 9, vest)
+    r.rect(-2 + lean, -18, 4, 5, shirt)
+    r.ellipse(lean, -21, 4.5, 4.5, SKIN)
+    r.rect(-4 + lean, -26, 9, 3, hair)
+    r.rect(-3 + lean, -27, 6, 1, hair)  # gelled up
+    r.px(5 + lean, -21, rgb("#ffffff"))  # an earbud
+    ex = 1 + lean
+    if pose == "bonked":
+        for sx in (-2, 2):
+            r.px(ex + sx, -22, INK)
+            r.px(ex + sx + 1, -21, INK)
+        stars(r, -29, f)
+    else:
+        for sx in (-2, 2):
+            r.rect(ex + sx, -22, 2, 2, INK)
+    if pose == "charge":
+        for k in range(3):
+            r.hline(-14 - k * 3, -8 - k * 3, 5, rgb("#ffffff"))  # speed lines
+    if pose == "skid":
+        sp = (f % 3)
+        r.rect(9 + sp, -3 - sp, 2, 2, GOLD)
+        r.rect(12 + sp, -1, 2, 1, WHITE)
+    c.outline(INK)
+    return c
+
+
+def techbro_sheet():
+    s = Sheet("techbro", 32, 28)
+    s.add("enemy.techbro.walk", [techbro("walk", 0)], 1, True)
+    s.add("enemy.techbro.charge", [techbro("charge", i) for i in range(2)], 8, True)
+    s.add("enemy.techbro.skid", [techbro("skid", i) for i in range(3)], 12, True)
+    s.add("enemy.techbro.bonked", [techbro("bonked", i) for i in range(2)], 8, True)
+    s.add("enemy.techbro.shuffle", [techbro("shuffle", i) for i in range(2)], 4, True)
+    return s
+
+
+def thrower(kind, pose, f):
+    """Barista (green apron, cap, latte) or fishmonger (yellow slicker, hat, fish)."""
+    c = Canvas(24, 28)
+    r = Rel(c)
+    barista = kind == "barista"
+    apron = rgb("#2f7a4f") if barista else rgb("#e8c93a")
+    apron_lo = rgb("#1f5a38") if barista else rgb("#b89a22")
+    cap = rgb("#3a2a1c") if barista else rgb("#f2d84a")
+    shirt = rgb("#e9e6df") if barista else rgb("#5a8fb5")
+    walk = pose == "shuffle"  # they stand their ground; only a bonked one shuffles off
+    for i, x in enumerate((-4, 1)):
+        off = ((i + f) % 2) if walk else 0
+        r.rect(x, -5 + off, 3, 5 - off, rgb("#33324a") if barista else rgb("#6b5a2a"))
+        r.rect(x, -1, 4, 1, INK)
+    r.rect(-5, -16, 10, 11, shirt)
+    r.rect(-5, -13, 10, 8, apron)
+    r.hline(-5, -13, 10, apron_lo)
+    r.ellipse(0, -19, 4.5, 4.5, SKIN)
+    r.rect(-5, -24, 10, 3, cap)
+    r.rect(-5 if not barista else -4, -22, 11, 1, cap)  # a brim
+    ex = 1
+    if pose == "bonked":
+        for sx in (-2, 2):
+            r.px(ex + sx, -20, INK)
+            r.px(ex + sx + 1, -19, INK)
+        stars(r, -27, f)
+    else:
+        for sx in (-2, 2):
+            r.rect(ex + sx, -20, 2, 2, INK)
+    # The throwing arm: cocked up on the windup, forward on the rest/throw, else down.
+    hold_up = pose == "windup"
+    hx, hy = (4, -26) if hold_up else (5, -11)
+    if pose == "rest":
+        hx, hy = (8, -15)
+    r.rect(4, hy + 2 if hold_up else -14, 2, 8 if not hold_up else 8, shirt)
+    if pose != "rest" or True:
+        if barista:
+            r.rect(hx, hy - 1, 5, 6, WHITE)
+            r.rect(hx, hy - 1, 5, 2, rgb("#7a4a22"))
+            if hold_up:
+                r.px(hx + 1, hy - 4, rgb("#e8f4ff"))
+                r.px(hx + 3, hy - 3, rgb("#e8f4ff"))
+        else:
+            fish = rgb("#8fb4d6")
+            r.rect(hx - 1, hy, 9, 4, fish)
+            r.rect(hx + 7, hy - 1, 3, 6, fish)
+            r.px(hx + 1, hy + 1, INK)
+            r.hline(hx + 1, hy + 3, 5, rgb("#d6e8f5"))
+    c.outline(INK)
+    return c
+
+
+def thrower_sheet(kind):
+    s = Sheet(kind, 24, 28)
+    s.add(f"enemy.{kind}.walk", [thrower(kind, "walk", i) for i in range(2)], 3, True)
+    s.add(f"enemy.{kind}.windup", [thrower(kind, "windup", i) for i in range(2)], 8, True)
+    s.add(f"enemy.{kind}.rest", [thrower(kind, "rest", 0)], 1, True)
+    s.add(f"enemy.{kind}.bonked", [thrower(kind, "bonked", i) for i in range(2)], 8, True)
+    s.add(f"enemy.{kind}.shuffle", [thrower(kind, "shuffle", i) for i in range(2)], 4, True)
+    return s
+
+
+# ---------------------------------------------------------------- the boss
+def boss(pose, f):
+    """Giant Burping Octopus, 72x64; bottom-centre on its hitbox (48 wide)."""
+    c = Canvas(72, 64)
+    r = Rel(c)
+    body, hi, lo = rgb("#9e3a9c"), rgb("#c46bc0"), rgb("#6e2470")
+    if pose == "recover":
+        body, hi, lo = rgb("#cf84cc"), rgb("#e6b0e2"), rgb("#9e5a9c")
+    if pose == "dormant":
+        body, hi, lo = rgb("#4a2350"), rgb("#5a2d62"), rgb("#34173a")
+    low = pose == "recover"
+    swell = {"windup": 3 + (f % 2), "intro": 3, "burp": 5}.get(pose, 0)
+    cy = -16 if low else -28
+    rx, ry = (25, 12) if low else (22 + swell, 17 + swell)
+    # Tentacle feet along the floor, splayed when slumped.
+    n = 6
+    for i in range(n):
+        x = -24 + i * 9
+        sway = ((i + f) % 2) if pose in ("idle", "dormant") else 0
+        h = 8 if not low else 5
+        r.rect(x - (2 if low and i < 3 else 0) + (2 if low and i >= 3 else 0), -h, 7, h, body)
+        r.rect(x + sway, -2, 6, 2, body)
+        r.px(x + 2, -h + 1, hi)
+    r.ellipse(0, cy, rx, ry, body)
+    r.ellipse(-6, cy - ry // 2, rx // 3, ry // 4, hi)  # a shine
+    r.hline(-rx + 4, cy + ry - 3, rx * 2 - 8, lo)
+    # Eyes: wide and glaring while awake, droopy while slumped.
+    ey = cy - 4 if not low else cy - 3
+    for sx in (-13, 3):
+        if pose == "hurt":
+            for k in range(6):
+                r.px(sx + k, ey + k, INK)
+                r.px(sx + 5 - k, ey + k, INK)
+        elif pose == "defeated":
+            for k in range(5):
+                r.px(sx + 2 + round(math.cos(k) * 3), ey + 3 + round(math.sin(k) * 3), INK)
+            r.rect(sx + 1, ey + 2, 3, 3, WHITE)
+            r.px(sx + 2, ey + 3, INK)
+        else:
+            h = 5 if low else 10
+            r.rect(sx, ey, 10, h, WHITE)
+            r.rect(sx + 4, ey + (1 if low else 3), 3, h - (2 if low else 5), INK)
+            if low:
+                r.hline(sx, ey - 1, 10, lo)  # heavy lids
+    # Mouth: opens through the windup, wide on burp/intro, a small wobble when slumped.
+    mouth_w, mouth_h = {"windup": (12, 4 + 3 * (f % 2) + 4), "intro": (16, 9), "burp": (18, 12)}.get(
+        pose, (10, 3) if not low else (8, 2)
+    )
+    r.rect(-mouth_w // 2, cy + ry - 6 - mouth_h, mouth_w, mouth_h, rgb("#2a0620"))
+    if pose in ("windup", "intro", "burp"):
+        r.rect(-mouth_w // 2 + 2, cy + ry - 6 - mouth_h + mouth_h - 3, mouth_w - 4, 2, rgb("#ff6b8a"))
+    if pose == "recover":
+        stars(r, cy - ry - 4, f, 3)
+    c.outline(INK)
+    if pose == "hurt" and f % 2 == 0:
+        c.tint(WHITE, 0.75)
+    return c
+
+
+def boss_sheet():
+    s = Sheet("boss", 72, 64)
+    s.add("boss.dormant", [boss("dormant", 0)], 1, True)
+    s.add("boss.intro", [boss("intro", i) for i in range(2)], 6, True)
+    s.add("boss.idle", [boss("idle", i) for i in range(2)], 3, True)
+    s.add("boss.windup", [boss("windup", i) for i in range(2)], 8, True)
+    s.add("boss.recover", [boss("recover", i) for i in range(2)], 7, True)
+    s.add("boss.hurt", [boss("hurt", i) for i in range(2)], 12, True)
+    s.add("boss.defeated", [boss("defeated", 0)], 1, True)
+    return s
+
+
+# ---------------------------------------------------------------- pickups
+def item(kind, f):
+    c = Canvas(16, 16)
+    r = Rel(c)
+    if kind == "durpin":  # a spotted market mushroom
+        r.ellipse(0, -9, 6, 4, rgb("#d9533a"))
+        r.rect(-6, -9, 12, 2, rgb("#d9533a"))
+        r.rect(-3, -7, 6, 5, rgb("#f1e6d2"))
+        r.rect(-3, -3, 6, 2, rgb("#d2c3a8"))
+        for x, y in ((-4, -10), (1, -11), (3, -9)):
+            r.rect(x, y, 2, 2, WHITE)
+    elif kind == "milk":
+        r.rect(-2, -12, 4, 3, rgb("#3f6fe0"))
+        r.rect(-4, -9, 8, 9, rgb("#f6f8ff"))
+        r.rect(-4, -9, 8, 1, rgb("#cfd8ee"))
+        r.rect(-2, -5, 4, 3, rgb("#7fb0ff"))
+        r.px(-3, -7, WHITE)
+    elif kind == "binky":
+        r.ellipse(0, -8, 5.5, 3.5, rgb("#ff7ab6"))
+        r.rect(-2, -5, 4, 4, rgb("#ffd23f"))
+        r.rect(-1, -12, 2, 3, rgb("#ffd23f"))
+        r.px(-3, -9, WHITE)
+        if f % 2:
+            r.px(5, -12, WHITE)
+            r.px(-6, -5, WHITE)
+    else:  # bean
+        r.ellipse(0, -7, 3.2, 5, rgb("#6b4223"))
+        for k in range(8):
+            r.px(-1 + round(math.sin(k / 2) * 1.2), -11 + k, rgb("#d9b48a"))
+        if f % 2:
+            r.px(2, -11, WHITE)
+    c.outline(INK)
+    return c
+
+
+def item_sheet():
+    s = Sheet("items", 16, 16)
+    s.add("item.durpin", [item("durpin", 0)], 1, True)
+    s.add("item.milk", [item("milk", 0)], 1, True)
+    s.add("item.binky", [item("binky", i) for i in range(2)], 4, True)
+    s.add("item.bean", [item("bean", i) for i in range(2)], 2, True)
+    return s
+
+
+# ---------------------------------------------------------------- projectiles
+def fx(kind, f):
+    c = Canvas(32, 24)
+    r = Rel(c)
+    if kind == "bubble":
+        r.ellipse(0, -5, 5, 5, rgb("#9fd8ff"))
+        r.ellipse(0, -5, 3, 3, rgb("#d6f0ff"))
+        r.px(-2, -8, WHITE)
+        r.px(-1, -8, WHITE)
+        c.outline(rgb("#3a7fbf"))
+        return c
+    if kind == "ink":
+        r.ellipse(0, -4, 4, 4, rgb("#1e0c38"))
+        r.px(-1, -6, rgb("#8c4fc0"))
+        c.outline(rgb("#0c0418"))
+        return c
+    if kind == "web":
+        col = rgb("#f0f2ff")
+        r.ellipse(0, -8, 8, 8, (240, 242, 255, 90))
+        r.hline(-8, -8, 16, col)
+        r.vline(0, -16, 16, col)
+        for k in range(-5, 6):
+            r.px(k, -8 + k, col)
+            r.px(k, -8 - k, col)
+        return c
+    if kind == "scooter":
+        steel = rgb("#aab0bc")
+        r.rect(-7, -3, 14, 2, steel)
+        r.rect(-7, -3, 3, 3, INK)
+        r.rect(4, -3, 3, 3, INK)
+        r.rect(3, -9 + (f % 2), 1, 6, steel)
+        c.outline(INK)
+        return c
+    if kind == "latte":
+        r.rect(-4, -7, 8, 7, WHITE)
+        r.rect(-4, -7, 8, 2, rgb("#7a4a22"))
+        r.px(-2, -10, (240, 248, 255, 200))
+        r.px(0, -9 - (f % 2), (240, 248, 255, 200))
+        c.outline(INK)
+        return c
+    if kind == "puddle":
+        r.rect(-8, -4, 16, 4, rgb("#6b4223"))
+        r.hline(-5, -4, 6, rgb("#b98a5a"))
+        r.px(-8, -4, (0, 0, 0, 0))
+        return c
+    if kind == "fish":
+        fish = rgb("#8fb4d6")
+        r.rect(-6, -6, 9, 5, fish)
+        r.rect(3, -7, 4, 7, fish)
+        r.px(-5, -5, INK)
+        r.hline(-4, -2, 6, rgb("#d6e8f5"))
+        c.outline(INK)
+        return c
+    if kind == "flop":
+        # A big fish, flopping: 24 wide to match the platform hitbox.
+        fish = rgb("#8fb4d6")
+        arch = (f % 2)
+        r.ellipse(-2, -4 - arch, 10, 3.5, fish)
+        r.rect(7, -8 + arch * 2, 5, 8 - arch * 2, fish)
+        r.px(-9, -5 - arch, INK)
+        r.hline(-7, -2 - arch, 11, rgb("#d6e8f5"))
+        r.rect(-2, -9 - arch, 5, 2, rgb("#5a86ad"))  # dorsal fin
+        c.outline(INK)
+        return c
+    if kind == "webglob":
+        r.ellipse(0, -4, 4, 4, rgb("#f0f2ff"))
+        r.rect(-1, -5, 3, 3, rgb("#a8b0f0"))
+        c.outline(rgb("#6a70b0"))
+        return c
+    if kind == "webpuddle":
+        col = rgb("#e6e8ff")
+        r.rect(-12, -3, 24, 3, (230, 232, 255, 200))
+        for k in range(5):
+            r.rect(-10 + k * 5, -5, 1, 3, col)
+        return c
+    raise ValueError(kind)
+
+
+def fx_sheet():
+    s = Sheet("fx", 32, 24)
+    for name, n, fps in (("bubble", 1, 1), ("ink", 1, 1), ("web", 1, 1), ("scooter", 2, 10), ("latte", 2, 6),
+                         ("puddle", 1, 1), ("fish", 1, 1), ("flop", 2, 6), ("webglob", 1, 1), ("webpuddle", 1, 1)):
+        s.add(f"fx.{name}", [fx(name, i) for i in range(n)], fps, True)
+    return s
+
+
+def sheets():
+    return [
+        crab_sheet(), octopus_sheet(), spider_sheet(), junkie_sheet(), techbro_sheet(),
+        thrower_sheet("barista"), thrower_sheet("fishmonger"), boss_sheet(), item_sheet(), fx_sheet(),
+    ]

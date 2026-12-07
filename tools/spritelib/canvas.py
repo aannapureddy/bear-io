@@ -136,3 +136,30 @@ class Sheet:
                 f"anim {anim} {self.name} {ri} {len(frames)} {fps} {'loop' if loop else 'once'}"
             )
         return lines
+
+
+class Rel:
+    """Draw relative to a frame's bottom-centre (the hitbox's bottom-centre in game).
+
+    dx is pixels right of centre, dy is pixels up (negative) from the bottom edge.
+    """
+
+    def __init__(self, c):
+        self.c = c
+        self.cx = c.w // 2
+        self.by = c.h
+
+    def px(self, dx, dy, col):
+        self.c.px(self.cx + dx, self.by + dy, col)
+
+    def rect(self, dx, dy, w, h, col):
+        self.c.rect(self.cx + dx, self.by + dy, w, h, col)
+
+    def ellipse(self, dx, dy, rx, ry, col):
+        self.c.ellipse(self.cx + dx, self.by + dy, rx, ry, col)
+
+    def hline(self, dx, dy, w, col):
+        self.c.hline(self.cx + dx, self.by + dy, w, col)
+
+    def vline(self, dx, dy, h, col):
+        self.c.vline(self.cx + dx, self.by + dy, h, col)

@@ -6,7 +6,10 @@
 //! draws its greybox rectangle instead: the game is always playable without art.
 //! Lookups are by index resolved at load, so drawing allocates nothing.
 
-use bear_core::{tier_key, Hero, HeroPose, Manifest, Tier};
+use bear_core::{
+    enemy_key, item_key, proj_key, tier_key, EnemyKind, EnemyPose, Hero, HeroPose, ItemKind,
+    Manifest, ProjKind, Tier, BOSS_POSE_KEYS, ENEMY_KINDS, ITEM_KINDS, PROJ_KINDS,
+};
 use macroquad::prelude::*;
 
 /// One embedded sheet: (file name, PNG bytes).
@@ -28,6 +31,16 @@ const SHEETS: &[(&str, &[u8])] = &[
     sheet!("flags.png"),
     sheet!("bg_far.png"),
     sheet!("bg_mid.png"),
+    sheet!("crab.png"),
+    sheet!("octopus.png"),
+    sheet!("spider.png"),
+    sheet!("junkie.png"),
+    sheet!("techbro.png"),
+    sheet!("barista.png"),
+    sheet!("fishmonger.png"),
+    sheet!("boss.png"),
+    sheet!("items.png"),
+    sheet!("fx.png"),
 ];
 
 const MANIFEST: &str = include_str!("../../../assets/sprites/manifest.txt");
@@ -59,6 +72,10 @@ pub struct Sprites {
     textures: Vec<Option<Texture2D>>,
     /// `hero_clips[hero][tier][pose]`, resolved once.
     hero_clips: [[[Option<usize>; 7]; 3]; 3],
+    enemy_clips: [[Option<usize>; 14]; 7],
+    boss_clips: [Option<usize>; 7],
+    item_clips: [Option<usize>; 4],
+    fx_clips: [Option<usize>; 10],
 }
 
 impl Sprites {
@@ -92,6 +109,25 @@ impl Sprites {
                 }
             }
         }
+        let mut enemy_clips = [[None; 14]; 7];
+        for (ki, kind) in ENEMY_KINDS.iter().enumerate() {
+            for (pi, pose) in EnemyPose::ALL.iter().enumerate() {
+                let name = format!("enemy.{}.{}", enemy_key(*kind), pose.key());
+                enemy_clips[ki][pi] = manifest.anim_index(&name);
+            }
+        }
+        let mut boss_clips = [None; 7];
+        for (i, k) in BOSS_POSE_KEYS.iter().enumerate() {
+            boss_clips[i] = manifest.anim_index(&format!("boss.{k}"));
+        }
+        let mut item_clips = [None; 4];
+        for (i, k) in ITEM_KINDS.iter().enumerate() {
+            item_clips[i] = manifest.anim_index(&format!("item.{}", item_key(*k)));
+        }
+        let mut fx_clips = [None; 10];
+        for (i, k) in PROJ_KINDS.iter().enumerate() {
+            fx_clips[i] = manifest.anim_index(&format!("fx.{}", proj_key(*k)));
+        }
         let find = |n: &str| manifest.anim_index(n);
         let art = WorldArt {
             solid_top: find("tile.solid_top"),
@@ -112,7 +148,32 @@ impl Sprites {
             manifest,
             textures,
             hero_clips,
+            enemy_clips,
+            boss_clips,
+            item_clips,
+            fx_clips,
         }
+    }
+
+    /// An enemy's clip for a pose, falling back to its walk clip, then to nothing.
+    pub fn enemy_clip(&self, kind: EnemyKind, pose: EnemyPose) -> Option<usize> {
+        let ki = ENEMY_KINDS.iter().position(|k| *k == kind)?;
+        let pi = EnemyPose::ALL.iter().position(|p| *p == pose)?;
+        self.enemy_clips[ki][pi].or(self.enemy_clips[ki][0])
+    }
+
+    /// The boss clip for a pose key from `boss_pose_key`.
+    pub fn boss_clip(&self, key: &str) -> Option<usize> {
+        let i = BOSS_POSE_KEYS.iter().position(|k| *k == key)?;
+        self.boss_clips[i]
+    }
+
+    pub fn item_clip(&self, kind: ItemKind) -> Option<usize> {
+        self.item_clips[ITEM_KINDS.iter().position(|k| *k == kind)?]
+    }
+
+    pub fn fx_clip(&self, kind: ProjKind) -> Option<usize> {
+        self.fx_clips[PROJ_KINDS.iter().position(|k| *k == kind)?]
     }
 
     pub fn hero_clip(&self, hero: Hero, tier: Tier, pose: HeroPose) -> Option<usize> {

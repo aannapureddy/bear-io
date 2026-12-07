@@ -26,7 +26,11 @@ pub mod stepper;
 pub mod world;
 
 pub use abilities::{cooldown_frames, AbilityState};
-pub use anim::{hero_pose, tier_key, AnimDef, Animator, HeroPose, Manifest, SheetDef};
+pub use anim::{
+    boss_pose_key, enemy_key, enemy_pose, hero_pose, item_key, proj_key, tier_key, AnimDef,
+    Animator, EnemyPose, HeroPose, Manifest, SheetDef, BOSS_POSE_KEYS, ENEMY_KINDS, ITEM_KINDS,
+    PROJ_KINDS,
+};
 pub use boss::{Boss, BossState};
 pub use camera::Camera;
 pub use enemies::{Enemy, EnemyKind, EnemyState};

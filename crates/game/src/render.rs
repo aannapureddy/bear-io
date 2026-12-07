@@ -6,6 +6,8 @@ use bear_core::{
 };
 use macroquad::prelude::*;
 
+use bear_core::{boss_pose_key, enemy_pose};
+
 use crate::screens::hero_color;
 use crate::sprites::Sprites;
 
@@ -191,9 +193,35 @@ pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook) {
     }
 
     // Enemies (live state).
-    for e in world.enemies() {
+    for (i, e) in world.enemies().iter().enumerate() {
         let (x, y) = (e.pos.x.round(), e.pos.y.round());
         let (w, h) = (e.size().x, e.size().y);
+        // Sprite art when available; the rectangle drawing below is the fallback.
+        if let Some(clip) = sprites.enemy_clip(e.kind, enemy_pose(&e.state)) {
+            if e.kind == EnemyKind::Spider {
+                let thread_x = (e.home().x + w / 2.0).round();
+                let top = e.home().y.round();
+                if y > top {
+                    draw_rectangle(
+                        thread_x,
+                        top,
+                        1.0,
+                        y - top,
+                        Color::new(0.85, 0.85, 0.9, 1.0),
+                    );
+                }
+            }
+            let alpha = if matches!(e.state, EnemyState::Shuffle(_)) {
+                0.55
+            } else {
+                1.0
+            };
+            let tint = Color::new(1.0, 1.0, 1.0, alpha);
+            let ticks = world.tick() + i as u64 * 11;
+            if sprites.draw(clip, ticks, x + w / 2.0, y + h, e.facing < 0, tint) {
+                continue;
+            }
+        }
         match e.kind {
             EnemyKind::Barista | EnemyKind::Fishmonger => {
                 let tick = world.tick();
@@ -476,6 +504,17 @@ pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook) {
     for p in world.projectiles() {
         let b = p.aabb();
         let (x, y) = (b.x.round(), b.y.round());
+        if let Some(clip) = sprites.fx_clip(p.kind) {
+            let mut tint = WHITE;
+            if p.kind == ProjKind::WebPuddle {
+                // Fades as it dries.
+                tint.a = (f32::from(p.ttl()) / 60.0).min(1.0);
+            }
+            let flip = p.velocity().x < 0.0;
+            if sprites.draw(clip, world.tick(), b.x + b.w / 2.0, b.y + b.h, flip, tint) {
+                continue;
+            }
+        }
         let brown = Color::new(0.45, 0.28, 0.15, 1.0);
         let fishy = Color::new(0.55, 0.70, 0.85, 1.0);
         if p.kind == ProjKind::Latte {
@@ -554,6 +593,13 @@ pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook) {
     // Pickups.
     for item in world.items() {
         let (x, y) = (item.pos.x.round(), item.pos.y.round());
+        if let Some(clip) = sprites.item_clip(item.kind) {
+            let size = bear_core::items::ITEM_SIZE;
+            let ticks = world.tick() + item.pos.x as u64;
+            if sprites.draw(clip, ticks, x + size / 2.0, y + size, false, WHITE) {
+                continue;
+            }
+        }
         match item.kind {
             ItemKind::Durpin => {
                 draw_rectangle(
@@ -626,7 +672,7 @@ pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook) {
 
     // The boss.
     if let Some(boss) = world.boss() {
-        draw_boss(boss, world.tick());
+        draw_boss(boss, world.tick(), sprites);
     }
 
     // Murpin's probe beam: bright core with a glow, fading as it expires.
@@ -853,9 +899,29 @@ fn draw_digits(text: &str, x: f32, y: f32, color: Color) {
 }
 
 /// The Giant Burping Octopus, greybox style.
-fn draw_boss(boss: &bear_core::Boss, tick: u64) {
+fn draw_boss(boss: &bear_core::Boss, tick: u64, sprites: &Sprites) {
     use bear_core::BossState;
     let b = boss.aabb();
+    // Sprite art when available: it carries the windup puff and the slumped, starry
+    // "stomp me" pose itself.
+    if let Some(clip) = sprites.boss_clip(boss_pose_key(&boss.state)) {
+        let fade = if let BossState::Defeated(left) = boss.state {
+            (f32::from(left) / 60.0).min(1.0)
+        } else {
+            1.0
+        };
+        let tint = Color::new(1.0, 1.0, 1.0, fade);
+        if sprites.draw(
+            clip,
+            tick,
+            (b.x + b.w / 2.0).round(),
+            (b.y + b.h).round(),
+            false,
+            tint,
+        ) {
+            return;
+        }
+    }
     // Dormant behind the door: a dim silhouette. Windup inflates it.
     let swell = boss.windup_progress() * 6.0;
     let (x, y) = ((b.x - swell / 2.0).round(), (b.y - swell).round());
