@@ -524,4 +524,113 @@ mod tests {
         assert!(mean.as_micros() < 400, "mean step {mean:?}");
         assert!(worst.as_micros() < 3000, "worst step {worst:?}");
     }
+
+    // ---- Level 2: The Docks
+
+    fn docks() -> Tilemap {
+        Tilemap::parse(crate::LevelId::Docks.source()).expect("level2")
+    }
+
+    /// One stretch of the Docks, by every hero, with no hits.
+    fn docks_stretch(name: &str, from: i32, to: i32) {
+        let map = docks();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, from, 9, Tier::Small);
+            let run = find_run(start, reached_col(to), &Search::default())
+                .unwrap_or_else(|| panic!("{hero:?} cannot clear the Docks {name}"));
+            println!(
+                "Docks {name}, {hero:?}: {:.1} s, {} beans",
+                secs(run.frames),
+                run.beans
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn docks_act_one_is_beatable_by_every_hero() {
+        docks_stretch("Act 1", 3, 99);
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn docks_act_two_is_beatable_by_every_hero() {
+        docks_stretch("Act 2", 99, 199);
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn docks_act_three_is_beatable_by_every_hero() {
+        docks_stretch("Act 3", 199, 279);
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn docks_act_four_is_beatable_by_every_hero() {
+        docks_stretch("Act 4", 279, 370);
+    }
+
+    /// Without the barges the wide water cannot be crossed by anyone, so the movers are
+    /// really what carries you over it (and the proof above really uses them).
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_docks_water_cannot_be_crossed_without_the_barges() {
+        let src = crate::LevelId::Docks.source().replace(['[', ']'], ".");
+        let map = Tilemap::parse(&src).expect("docks without barges");
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 60, 9, Tier::Small);
+            let cfg = Search {
+                max_generations: 200,
+                ..Search::default()
+            };
+            assert!(
+                find_run(start, reached_col(80), &cfg).is_none(),
+                "{hero:?} found a way across without the barge"
+            );
+        }
+    }
+
+    /// Likewise the raised pier needs its lift. (A sleepy pedestrian wandering up to the pier is
+    /// a fair stepping stone, so this takes the pedestrians out of the picture.)
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_raised_pier_cannot_be_climbed_without_the_lift() {
+        let src = crate::LevelId::Docks
+            .source()
+            .replace(['^', 'v', 'J', 'T', 'N'], ".");
+        let map = Tilemap::parse(&src).expect("docks without the lift");
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 205, 9, Tier::Small);
+            let cfg = Search {
+                max_generations: 200,
+                ..Search::default()
+            };
+            assert!(
+                find_run(start, reached_col(236), &cfg).is_none(),
+                "{hero:?} climbed the pier without the lift"
+            );
+        }
+    }
+
+    /// The Geoduck fight, from just before the door, with no hits taken.
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_geoduck_can_be_beaten_by_every_hero_without_a_scratch() {
+        let map = docks();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 368, 9, Tier::Small);
+            let cfg = Search {
+                width: 600,
+                max_generations: 1200,
+                ..Search::default()
+            };
+            let run = find_run_scored(start, |w| w.is_won(), boss_score, &cfg)
+                .unwrap_or_else(|| panic!("{hero:?} cannot beat the Geoduck without a hit"));
+            println!(
+                "Geoduck, {hero:?}: {:.1} s from the door, {} beans",
+                secs(run.frames),
+                run.beans
+            );
+        }
+    }
 }
