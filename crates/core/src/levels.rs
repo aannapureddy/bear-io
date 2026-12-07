@@ -27,6 +27,24 @@ impl Theme {
         }
     }
 
+    /// The tile row of the street's floor: the backdrop stands on it. The Market and the
+    /// Docks are 12 rows tall with their floor at row 10; Pioneer Square is taller.
+    pub fn ground_row(self) -> i32 {
+        match self {
+            Theme::Market | Theme::Docks => 10,
+            Theme::Square => 14,
+        }
+    }
+
+    /// The first row of the underground, if the level has one: everything from here down is
+    /// dark and walled in rather than open sky.
+    pub fn underground_row(self) -> Option<i32> {
+        match self {
+            Theme::Square => Some(16),
+            _ => None,
+        }
+    }
+
     /// Sky colour behind the parallax, as (r, g, b) in 0..1.
     pub fn sky(self) -> [f32; 3] {
         match self {
@@ -148,6 +166,17 @@ impl LevelId {
 mod tests {
     use super::*;
     use crate::{level::SpawnKind, Tilemap};
+
+    #[test]
+    fn only_the_square_has_an_underground_and_it_lies_below_the_street() {
+        for t in Theme::ALL {
+            match t.underground_row() {
+                Some(u) => assert!(u > t.ground_row(), "{t:?}: the street floor is above it"),
+                None => assert!(matches!(t, Theme::Market | Theme::Docks)),
+            }
+        }
+        assert!(Theme::Square.underground_row().is_some());
+    }
 
     #[test]
     fn every_theme_has_a_distinct_look_and_only_the_market_is_unprefixed() {

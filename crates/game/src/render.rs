@@ -26,13 +26,13 @@ fn variant(col: i32, row: i32) -> u64 {
 }
 
 /// Two parallax layers, glued to the ground line: slow far sky, faster market.
-fn draw_parallax(art: WorldArt, sprites: &Sprites, cam_x: f32) {
+fn draw_parallax(art: WorldArt, sprites: &Sprites, cam_x: f32, ground_row: i32) {
     for (clip, factor) in [(art.bg_far, 0.12), (art.bg_mid, 0.4)] {
         let Some(clip) = clip else { continue };
         let Some((w, h)) = sprites.frame_size(clip) else {
             continue;
         };
-        let y = 10.0 * TILE as f32 - h;
+        let y = ground_row as f32 * TILE as f32 - h;
         let mut x = cam_x - (cam_x * factor).rem_euclid(w);
         while x < cam_x + VIEW_W as f32 {
             sprites.draw_tl(clip, 0, x.round(), y);
@@ -119,14 +119,117 @@ const CRATE: Color = Color::new(0.90, 0.72, 0.20, 1.0);
 const CRATE_USED: Color = Color::new(0.38, 0.30, 0.18, 1.0);
 
 /// Draw the level and player. The caller has already set the world camera.
+/// Draw the level and player, then (in a level with an underground) the darkness over it.
+/// The caller has already set the world camera.
 pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme) {
+    draw_world_lit(world, sprites, look, theme);
+    if let Some(u) = theme.underground_row() {
+        draw_darkness(world, u);
+    }
+}
+
+/// The underground's back wall: dark old brick, fixed to the world (no parallax: you are
+/// inside it), from the first underground row down.
+fn draw_underground_wall(cam: &bear_core::Camera, first_row: i32) {
+    let top = first_row as f32 * TILE as f32;
+    let y0 = cam.y.max(top);
+    let y1 = cam.y + VIEW_H as f32;
+    if y1 <= y0 {
+        return;
+    }
+    let (brick, mortar) = (
+        Color::new(0.16, 0.12, 0.15, 1.0),
+        Color::new(0.10, 0.08, 0.10, 1.0),
+    );
+    draw_rectangle(cam.x, y0, VIEW_W as f32, y1 - y0, brick);
+    let first = (y0 / 8.0).floor() as i32;
+    let last = (y1 / 8.0).ceil() as i32;
+    for r in first..last {
+        let y = r as f32 * 8.0;
+        draw_rectangle(cam.x, y, VIEW_W as f32, 1.0, mortar);
+        // Staggered vertical joints, 16 px apart.
+        let shift = if r % 2 == 0 { 0.0 } else { 8.0 };
+        let mut x = (cam.x / 16.0).floor() * 16.0 + shift;
+        while x < cam.x + VIEW_W as f32 {
+            draw_rectangle(x, y, 1.0, 8.0, mortar);
+            x += 16.0;
+        }
+    }
+}
+
+/// How dark the underground is, 0 to 1.
+const UNDERGROUND_DARK: f32 = 0.86;
+/// The hero's lantern, and a hanging lamp: radius in px (full light inside 40% of it).
+const LANTERN: f32 = 76.0;
+const LAMP: f32 = 60.0;
+
+/// Darkness over everything below the street: a coarse grid of black cells whose opacity
+/// falls off around the player's lantern and the level's hanging lamps. Quantised to a few
+/// steps so it looks dithered rather than smooth. It fades in over the first 24 px under the
+/// street, so you can see the shaft light up as you go down.
+fn draw_darkness(world: &World, first_row: i32) {
+    const CELL: f32 = 4.0;
+    let cam = world.camera();
+    let top = first_row as f32 * TILE as f32;
+    if cam.y + (VIEW_H as f32) <= top {
+        return;
+    }
+    let me = world.player().center();
+    let lights: Vec<((f32, f32), f32)> = std::iter::once(((me.x, me.y), LANTERN))
+        .chain(
+            world
+                .map()
+                .spawns()
+                .iter()
+                .filter(|s| s.kind == SpawnKind::Lamp)
+                .map(|s| {
+                    let t = TILE as f32;
+                    (((s.col as f32 + 0.5) * t, (s.row as f32 + 0.5) * t), LAMP)
+                }),
+        )
+        .collect();
+    let falloff = |d: f32, radius: f32| 1.0 - ((d - radius * 0.4) / (radius * 0.6)).clamp(0.0, 1.0);
+    for cy in 0..(VIEW_H as f32 / CELL) as i32 {
+        let wy = cam.y + cy as f32 * CELL + CELL / 2.0;
+        let depth = ((wy - top) / 24.0).clamp(0.0, 1.0);
+        if depth <= 0.0 {
+            continue;
+        }
+        for cx in 0..(VIEW_W as f32 / CELL) as i32 {
+            let wx = cam.x + cx as f32 * CELL + CELL / 2.0;
+            let mut light = 0.0f32;
+            for (at, radius) in &lights {
+                let (dx, dy) = (wx - at.0, wy - at.1);
+                if dx.abs() < *radius && dy.abs() < *radius {
+                    light = light.max(falloff((dx * dx + dy * dy).sqrt(), *radius));
+                }
+            }
+            let a = depth * UNDERGROUND_DARK * (1.0 - light);
+            let a = (a * 6.0).round() / 6.0;
+            if a > 0.0 {
+                draw_rectangle(
+                    cam.x + cx as f32 * CELL,
+                    cam.y + cy as f32 * CELL,
+                    CELL,
+                    CELL,
+                    Color::new(0.02, 0.01, 0.04, a),
+                );
+            }
+        }
+    }
+}
+
+fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme) {
     let [r, g, b] = theme.sky();
     clear_background(Color::new(r, g, b, 1.0));
     let cam = world.camera();
     let t = TILE as f32;
     let map = world.map();
     let art = sprites.art(theme);
-    draw_parallax(art, sprites, cam.x);
+    draw_parallax(art, sprites, cam.x, theme.ground_row());
+    if let Some(u) = theme.underground_row() {
+        draw_underground_wall(cam, u);
+    }
     // A tile from art if present (variant picks a static frame), else the greybox rect.
     let tile = |clip: Option<usize>, ticks: u64, x: f32, y: f32| {
         clip.is_some_and(|c| sprites.draw_tl(c, ticks, x, y))
@@ -137,7 +240,8 @@ pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
     let c1 = (((cam.x + VIEW_W as f32) / t).ceil() as i32 + 1).min(map.width() as i32);
     let rows = ((cam.y + VIEW_H as f32) / t).ceil() as i32 + 1;
 
-    for row in 0..rows.min(map.height() as i32) {
+    let r0 = ((cam.y / t).floor() as i32 - 1).max(0);
+    for row in r0..rows.min(map.height() as i32) {
         for col in c0..c1 {
             let (x, y) = (col as f32 * t, row as f32 * t);
             match map.tile_at(col, row) {
@@ -219,6 +323,34 @@ pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
             draw_rectangle(x + 3.0 + k, y + 2.0 + k, 1.0, 1.0, BLACK);
             draw_rectangle(x + 10.0 - k, y + 2.0 + k, 1.0, 1.0, BLACK);
         }
+    }
+
+    // Hanging lamps: a chain and a lantern (the darkness pass makes them glow).
+    for s in map.spawns().iter().filter(|s| s.kind == SpawnKind::Lamp) {
+        let (x, y) = (s.col as f32 * t, s.row as f32 * t);
+        let sway = ((world.tick() / 40 + s.col as u64) % 2) as f32;
+        draw_rectangle(x + 8.0, y, 1.0, 6.0, Color::new(0.30, 0.28, 0.32, 1.0));
+        draw_rectangle(
+            x + 5.0 + sway,
+            y + 6.0,
+            7.0,
+            7.0,
+            Color::new(0.45, 0.35, 0.18, 1.0),
+        );
+        draw_rectangle(
+            x + 6.0 + sway,
+            y + 7.0,
+            5.0,
+            5.0,
+            Color::new(1.0, 0.86, 0.45, 1.0),
+        );
+        draw_rectangle(
+            x + 7.0 + sway,
+            y + 8.0,
+            2.0,
+            2.0,
+            Color::new(1.0, 0.98, 0.85, 1.0),
+        );
     }
 
     // Moving platforms: a faint track line, then the deck (greybox until the theme draws it).
