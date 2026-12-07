@@ -536,6 +536,27 @@ impl Player {
 mod tests {
     use super::*;
 
+    /// The GDD's feel numbers (§4) and TUNING.md must agree with the code: change
+    /// them in all three places or this fails.
+    #[test]
+    fn tuning_defaults_match_the_gdd_and_tuning_md() {
+        let t = Tuning::default();
+        assert_eq!(t.walk_speed, 100.0);
+        assert_eq!(t.accel, 600.0);
+        assert_eq!(t.friction, 500.0);
+        assert_eq!(t.air_control, 0.7);
+        assert_eq!(t.gravity, 900.0);
+        assert_eq!(t.max_fall, 300.0);
+        assert_eq!(t.jump_height, 56.0, "3.5 tiles");
+        assert_eq!(t.jump_cut, 0.5);
+        assert_eq!((t.coyote_frames, t.jump_buffer_frames), (6, 6));
+        assert_eq!((t.stomp_bounce, t.stomp_bounce_held), (220.0, 330.0));
+        assert_eq!(t.binky_frames, 600, "10 s");
+        assert_eq!((t.slow_frames, t.slow_factor), (120, 0.5));
+        assert_eq!((t.death_frames, t.pit_respawn_frames), (45, 15));
+        assert_eq!(t.hurt_invuln_frames, 90);
+    }
+
     const NONE: Input = Input {
         left: false,
         right: false,

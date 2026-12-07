@@ -3,7 +3,7 @@
 A 2D Mario-style sidescroller set in **Pike Place Market, Seattle**, written in Rust and compiled to WebAssembly.
 Pick **Murpin** (pink axolotl alien with a probe), **Spawn** (Sasquatch baby with a binky) or **Bear** (hipster brown bear with a coffee), stomp burping sea creatures, bonk Seattle pedestrians, and take down the Giant Burping Octopus.
 
-**Status:** Milestone 2 (heroes, enemies, power-ups and abilities, still greybox) is feature-complete and awaiting playtest feedback. See [ROADMAP.md](ROADMAP.md).
+**Status:** Milestone 3 (all of Level 1: three acts, checkpoints, the Giant Burping Octopus boss, win/lose flow and results screen; still greybox) is feature-complete and awaiting playtest feedback. See [ROADMAP.md](ROADMAP.md) and [TUNING.md](TUNING.md).
 
 ## Play
 
