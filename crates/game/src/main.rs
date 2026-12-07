@@ -1,9 +1,13 @@
 mod debug;
 mod render;
 mod screens;
+mod sprites;
 mod view;
 
-use bear_core::{FixedStepper, Flow, FlowEvent, Hero, Input, Screen, Tilemap, UiInput, World};
+use bear_core::{
+    hero_pose, Animator, FixedStepper, Flow, FlowEvent, Hero, HeroPose, Input, Screen, Tilemap,
+    UiInput, World,
+};
 use macroquad::prelude::*;
 use view::PixelView;
 
@@ -66,6 +70,8 @@ struct Game {
     /// other frame runs a step, and without this a very short tap could fall
     /// entirely on a frame with no step and be lost.
     latch: Input,
+    /// Restarts the hero's clip whenever their pose changes.
+    hero_anim: Animator<HeroPose>,
 }
 
 impl Game {
@@ -75,6 +81,23 @@ impl Game {
             world: World::new(level, hero),
             stepper: FixedStepper::new(),
             latch: read_input(),
+            hero_anim: Animator::default(),
+        }
+    }
+
+    /// The hero's pose now, and how many steps it has been showing.
+    fn hero_look(&mut self, sprites: &sprites::Sprites) -> render::HeroLook {
+        let w = &self.world;
+        let pose = hero_pose(
+            w.player(),
+            w.ability(),
+            w.hero(),
+            w.tuning().hurt_invuln_frames,
+        );
+        let ticks = self.hero_anim.update(pose, w.tick());
+        render::HeroLook {
+            clip: sprites.hero_clip(w.hero(), w.player().tier, pose),
+            ticks,
         }
     }
 
@@ -122,6 +145,7 @@ impl Game {
 #[macroquad::main(window_conf)]
 async fn main() {
     let view = PixelView::new();
+    let sprites = sprites::Sprites::load();
     let mut flow = Flow::new();
     let mut game: Option<Game> = None;
     let mut show_debug = false;
@@ -158,7 +182,7 @@ async fn main() {
             }
         }
 
-        match (flow.screen, game.as_ref()) {
+        match (flow.screen, game.as_mut()) {
             (Screen::Title, _) => screens::draw_title(),
             (Screen::Results, Some(g)) => screens::draw_results(flow.hero, g.world.stats()),
             (Screen::Results, None) => screens::draw_title(),
@@ -169,7 +193,8 @@ async fn main() {
                 let rattle = g.world.shake();
                 let wob = if g.world.tick() % 2 == 0 { 1.0 } else { -1.0 };
                 view.begin_world(cam.x + wob * rattle, cam.y - wob * rattle * 0.5);
-                render::draw_world(&g.world);
+                let look = g.hero_look(&sprites);
+                render::draw_world(&g.world, &sprites, look);
                 if show_debug {
                     debug::draw_hitboxes(&g.world);
                 }

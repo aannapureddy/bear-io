@@ -7,6 +7,14 @@ use bear_core::{
 use macroquad::prelude::*;
 
 use crate::screens::hero_color;
+use crate::sprites::Sprites;
+
+/// Which hero clip to show and how far into it (from the animator).
+#[derive(Clone, Copy)]
+pub struct HeroLook {
+    pub clip: Option<usize>,
+    pub ticks: u64,
+}
 
 const SKY: Color = Color::new(0.10, 0.14, 0.24, 1.0);
 const SOLID: Color = Color::new(0.36, 0.33, 0.40, 1.0);
@@ -17,7 +25,7 @@ const CRATE: Color = Color::new(0.90, 0.72, 0.20, 1.0);
 const CRATE_USED: Color = Color::new(0.38, 0.30, 0.18, 1.0);
 
 /// Draw the level and player. The caller has already set the world camera.
-pub fn draw_world(world: &World) {
+pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook) {
     clear_background(SKY);
     let cam = world.camera();
     let t = TILE as f32;
@@ -605,6 +613,22 @@ pub fn draw_world(world: &World) {
     } else {
         hero_color(world.hero())
     };
+    // Sprite art when available (tinted for the Binky flash and webs); otherwise
+    // the greybox rectangle below keeps the game playable.
+    let tint = if webbed {
+        Color::new(0.75, 0.85, 1.0, 1.0)
+    } else if p.is_starred() && (world.tick() / 4) % 2 == 0 {
+        GOLD
+    } else {
+        WHITE
+    };
+    let drew_sprite = look.clip.is_some_and(|clip| {
+        let (cx, bottom) = (px + p.size.x / 2.0, py + p.size.y);
+        sprites.draw(clip, look.ticks, cx, bottom, p.facing < 0, tint)
+    });
+    if drew_sprite {
+        return;
+    }
     draw_rectangle(px, py, p.size.x, p.size.y, body);
     if webbed {
         // Sticky white cross-hatch while slowed.

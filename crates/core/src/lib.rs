@@ -4,6 +4,7 @@
 //! gameplay rules stay unit-testable headless. See `GDD.md` section 10.
 
 pub mod abilities;
+pub mod anim;
 pub mod boss;
 pub mod camera;
 pub mod collide;
@@ -25,6 +26,7 @@ pub mod stepper;
 pub mod world;
 
 pub use abilities::{cooldown_frames, AbilityState};
+pub use anim::{hero_pose, tier_key, AnimDef, Animator, HeroPose, Manifest, SheetDef};
 pub use boss::{Boss, BossState};
 pub use camera::Camera;
 pub use enemies::{Enemy, EnemyKind, EnemyState};

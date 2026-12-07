@@ -2,13 +2,16 @@
 WASM_TARGET := wasm32-unknown-unknown
 PORT ?= 8080
 
-.PHONY: run run-greybox playthrough dist web test fmt lint check clean
+.PHONY: run run-greybox playthrough sprites dist web test fmt lint check clean
 
 run: ## Native window (fastest dev loop)
 	cargo run -p bear-io
 
 playthrough: ## Slow bot playthroughs: prove each part of Level 1 is beatable (release build)
 	cargo test --release -p bear-core playthrough -- --ignored --nocapture --test-threads=1
+
+sprites: ## Regenerate assets/sprites/ (PNG sheets + manifest) from tools/spritelib
+	python3 tools/gen_sprites.py
 
 run-greybox: ## Native window on the greybox test level instead of Level 1
 	BEARIO_LEVEL=greybox cargo run -p bear-io
