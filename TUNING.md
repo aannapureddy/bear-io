@@ -142,3 +142,7 @@ adds `scurry`, `roar_ratking`, `drip` and `clink`. The last two are ambient: `am
 a pure hash of the tick, about one drip every 3 s and a lantern clink near a lamp every
 1.5 s. All WAVs together must stay under `AUDIO_BUDGET` (2.4 MB); `make audio` regenerates
 them and `tools/test_audio.py` checks loop lengths and the budget.
+
+## Watch the bot: `crates/core/src/demo.rs`, `assets/demos/`
+
+Each shipped level has a recorded no-hit run per hero (about 400 to 600 bytes: one byte per 8-frame block of held keys), found by the same beam search as the proofs by chaining the acts and the boss fight into one run from a fresh world. The game replays the keys by simulation tick, so hit-stop pauses cannot throw it off. A test (`every_recorded_demo_still_wins_without_a_hit`) replays all of them in `make check`; if you change a level, an enemy or the physics and it fails, run `make demos` (a few minutes; `DEMO_ONLY=docks` records one level) and commit the new files. New levels get a demo by adding their legs to `legs()` in `playthrough.rs`.

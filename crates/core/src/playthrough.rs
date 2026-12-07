@@ -11,70 +11,11 @@
 
 use std::collections::HashMap;
 
+use crate::demo::{Move, MOVES};
 use crate::{Event, Hero, Input, Player, Tier, Tilemap, World, TILE};
 
 /// Frames of held input per search step.
-const BLOCK: usize = 8;
-
-/// The moves the bot may choose from, each held for one block.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Move {
-    Wait,
-    Right,
-    RightJump,
-    Jump,
-    Left,
-    LeftJump,
-    /// Press X on the first frame, then stand still.
-    Ability,
-    /// Press X on the first frame, then run right.
-    RightAbility,
-    /// Press X, then run right and jump.
-    JumpAbility,
-}
-
-const MOVES: [Move; 9] = [
-    Move::Wait,
-    Move::Right,
-    Move::RightJump,
-    Move::Jump,
-    Move::Left,
-    Move::LeftJump,
-    Move::Ability,
-    Move::RightAbility,
-    Move::JumpAbility,
-];
-
-impl Move {
-    fn input(self, frame: usize) -> Input {
-        let mut i = Input::default();
-        match self {
-            Move::Wait => {}
-            Move::Right => i.right = true,
-            Move::RightJump => {
-                i.right = true;
-                i.jump = true;
-            }
-            Move::Jump => i.jump = true,
-            Move::Left => i.left = true,
-            Move::LeftJump => {
-                i.left = true;
-                i.jump = true;
-            }
-            Move::Ability => i.x = frame == 0,
-            Move::RightAbility => {
-                i.right = true;
-                i.x = frame == 0;
-            }
-            Move::JumpAbility => {
-                i.right = true;
-                i.jump = true;
-                i.x = frame == 0;
-            }
-        }
-        i
-    }
-}
+const BLOCK: usize = crate::demo::BLOCK as usize;
 
 /// What to search for and how hard to try.
 pub struct Search {
@@ -106,6 +47,8 @@ pub struct Run {
     pub beans: u32,
     /// The moves played, one per block, for reading a route back.
     pub moves: Vec<String>,
+    /// The same moves, to record as a demo.
+    pub plan: Vec<Move>,
 }
 
 struct Node {
@@ -164,18 +107,20 @@ pub fn find_run_scored(
                 let n = arena.len() - 1;
                 if goal(&arena[n].world) {
                     let frames = (generation + 1) * BLOCK;
-                    let mut moves = Vec::new();
+                    let mut plan = Vec::new();
                     let mut at = n;
                     while arena[at].parent != usize::MAX {
-                        moves.push(format!("{:?}", arena[at].mv));
+                        plan.push(arena[at].mv);
                         at = arena[at].parent;
                     }
-                    moves.reverse();
+                    plan.reverse();
+                    let moves = plan.iter().map(|m| format!("{m:?}")).collect();
                     return Some(Run {
                         frames,
                         beans: arena[n].world.beans(),
                         world: arena[n].world.clone(),
                         moves,
+                        plan,
                     });
                 }
                 next.push(n);
@@ -662,6 +607,123 @@ mod tests {
                 find_run(down, out, &Search::default()).is_some(),
                 "{hero:?} is stuck in the cistern"
             );
+        }
+    }
+
+    // ---- Recording the demos that "Watch the bot" plays
+
+    /// One stretch of a whole-level run.
+    enum Leg {
+        /// Search until this is true.
+        Goal(Box<dyn Fn(&World) -> bool>),
+        /// Beat the boss.
+        Boss,
+    }
+
+    fn to_col(col: i32) -> Leg {
+        Leg::Goal(Box::new(reached_col(col)))
+    }
+
+    /// The stretches that make up a whole level, in order. The cuts sit where the proofs above
+    /// cut them, so each one is a search the bot is known to solve.
+    fn legs(level: crate::LevelId) -> Vec<Leg> {
+        use crate::LevelId;
+        match level {
+            LevelId::Market => vec![to_col(96), to_col(278), to_col(370), Leg::Boss],
+            LevelId::Docks => vec![to_col(99), to_col(199), to_col(279), to_col(370), Leg::Boss],
+            LevelId::Square => vec![
+                to_col(56),
+                to_col(111),
+                // Down the hatch and into the hall.
+                Leg::Goal(Box::new(|w| {
+                    w.player().pos.x >= 150.0 * 16.0 && w.player().pos.y >= 22.0 * 16.0 - 8.0
+                })),
+                to_col(215),
+                to_col(289),
+                // Down into the cistern and out again, past the wall across the hall.
+                Leg::Goal(Box::new(|w| {
+                    w.player().pos.x >= 334.0 * 16.0 && w.player().pos.y < 24.0 * 16.0 - 8.0
+                })),
+                to_col(351),
+                Leg::Boss,
+            ],
+        }
+    }
+
+    /// Solve a whole level, start to boss, by chaining the legs: each starts where the last
+    /// ended. A leg that fails is retried with a wider search before giving up.
+    fn solve_level(level: crate::LevelId, hero: Hero) -> Vec<Move> {
+        let mut world = World::new(Tilemap::parse(level.source()).unwrap(), hero);
+        let mut plan = Vec::new();
+        for (i, leg) in legs(level).into_iter().enumerate() {
+            let widths: &[usize] = if matches!(leg, Leg::Boss) {
+                &[600, 1200]
+            } else {
+                &[300, 600, 1200]
+            };
+            let mut found = None;
+            for &width in widths {
+                let cfg = Search {
+                    width,
+                    max_generations: 2000,
+                    ..Search::default()
+                };
+                let run = match &leg {
+                    Leg::Goal(goal) => find_run(world.clone(), |w| goal(w), &cfg),
+                    Leg::Boss => find_run_scored(world.clone(), |w| w.is_won(), boss_score, &cfg),
+                };
+                if run.is_some() {
+                    found = run;
+                    break;
+                }
+            }
+            let run = found.unwrap_or_else(|| panic!("{level:?} / {hero:?}: leg {i} failed"));
+            println!(
+                "  {level:?} / {hero:?} leg {i}: {:.1} s, {} beans",
+                secs(run.frames),
+                run.beans
+            );
+            plan.extend(run.plan);
+            world = run.world;
+        }
+        plan
+    }
+
+    /// Record the demos into `assets/demos/` (`make demos`). `DEMO_ONLY=docks` or
+    /// `DEMO_ONLY=docks_bear` records just those.
+    #[test]
+    #[ignore = "slow; run with `make demos`"]
+    fn record_demos() {
+        use crate::demo::{stem, Demo};
+        let only = std::env::var("DEMO_ONLY").unwrap_or_default();
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/demos/");
+        for level in crate::LevelId::ALL {
+            for hero in Hero::ALL {
+                let name = stem(level, hero);
+                if !name.starts_with(&only) || level.source().is_empty() {
+                    continue;
+                }
+                if !["market", "docks", "square"].contains(&level.slug()) {
+                    continue;
+                }
+                let demo = Demo::new(solve_level(level, hero));
+                // Replay it exactly as the game will before keeping it.
+                let mut w = World::new(Tilemap::parse(level.source()).unwrap(), hero);
+                while !w.is_won() {
+                    assert!(!demo.is_over(w.tick()), "{name}: the replay fell short");
+                    let ev = w.step(&demo.input_at(w.tick()));
+                    assert!(
+                        !ev.contains(&Event::Hurt) && !ev.contains(&Event::Died),
+                        "{name}: the replay was hit"
+                    );
+                }
+                std::fs::write(format!("{dir}{name}.bin"), demo.to_bytes()).unwrap();
+                println!(
+                    "{name}: {:.1} s, {} bytes",
+                    secs(w.tick() as usize),
+                    demo.to_bytes().len()
+                );
+            }
         }
     }
 

@@ -91,6 +91,15 @@ impl LevelId {
         }
     }
 
+    /// A short lowercase id for file names: `market`, `docks`, `square`.
+    pub fn slug(self) -> &'static str {
+        match self {
+            LevelId::Market => "market",
+            LevelId::Docks => "docks",
+            LevelId::Square => "square",
+        }
+    }
+
     /// One line shown on the title card.
     pub fn tagline(self) -> &'static str {
         match self {

@@ -33,6 +33,8 @@ pub struct UiInput {
     pub cancel: bool,
     /// Backspace: abandon the run and return to the title from the pause menu.
     pub quit: bool,
+    /// B on the select screen: watch the bot play the highlighted level.
+    pub watch: bool,
 }
 
 /// Something the frontend must react to (at most one per frame).
@@ -42,6 +44,8 @@ pub enum FlowEvent {
     StartPressed,
     /// Hero and level confirmed: create a fresh world for them.
     BeginLevel(Hero, LevelId),
+    /// Hero and level chosen to watch: a fresh world driven by the bot's recorded run.
+    BeginDemo(Hero, LevelId),
     /// Back on the title screen: drop the current run.
     ReturnedToTitle,
 }
@@ -53,6 +57,8 @@ pub struct Flow {
     pub hero: Hero,
     /// The level highlighted (or being played).
     pub level: LevelId,
+    /// The bot is playing this run, not the player.
+    pub demo: bool,
 }
 
 impl Default for Flow {
@@ -61,6 +67,7 @@ impl Default for Flow {
             screen: Screen::Title,
             hero: Hero::Murpin,
             level: LevelId::Market,
+            demo: false,
         }
     }
 }
@@ -73,6 +80,19 @@ impl Flow {
     /// True while the simulation should advance.
     pub fn is_simulating(&self) -> bool {
         self.screen == Screen::Playing
+    }
+
+    /// Whether the bot has a recorded run of the highlighted level for the highlighted hero.
+    pub fn can_watch(&self) -> bool {
+        crate::demo_for(self.level, self.hero).is_some()
+    }
+
+    /// The bot's run is over (or was stopped): back to the select screen.
+    pub fn end_demo(&mut self) {
+        if self.demo {
+            self.demo = false;
+            self.screen = Screen::CharSelect;
+        }
     }
 
     /// The boss has been beaten: show the results.
@@ -103,7 +123,12 @@ impl Flow {
                 }
                 if ui.confirm {
                     self.screen = Screen::Playing;
+                    self.demo = false;
                     Some(FlowEvent::BeginLevel(self.hero, self.level))
+                } else if ui.watch && self.can_watch() {
+                    self.screen = Screen::Playing;
+                    self.demo = true;
+                    Some(FlowEvent::BeginDemo(self.hero, self.level))
                 } else if ui.cancel {
                     self.screen = Screen::Title;
                     None
@@ -117,6 +142,7 @@ impl Flow {
             }
             Screen::Results => {
                 if ui.confirm || ui.replay {
+                    self.demo = false;
                     // Enter goes on to the next level (the last one just replays);
                     // R replays this one. Same hero either way.
                     if ui.confirm {
@@ -133,6 +159,7 @@ impl Flow {
             }
             Screen::Paused => {
                 if ui.quit {
+                    self.demo = false;
                     self.screen = Screen::Title;
                     Some(FlowEvent::ReturnedToTitle)
                 } else if ui.cancel || ui.confirm {
@@ -217,6 +244,11 @@ mod tests {
         replay: false,
         cancel: false,
         quit: false,
+        watch: false,
+    };
+    const WATCH: UiInput = UiInput {
+        watch: true,
+        ..CONFIRM_OFF
     };
     const CONFIRM: UiInput = UiInput {
         confirm: true,
@@ -250,6 +282,34 @@ mod tests {
         quit: true,
         ..CONFIRM_OFF
     };
+
+    #[test]
+    fn b_on_the_select_screen_watches_the_bot_and_it_never_reaches_the_results() {
+        let mut f = Flow::new();
+        f.handle(CONFIRM);
+        assert!(f.can_watch());
+        assert_eq!(
+            f.handle(WATCH),
+            Some(FlowEvent::BeginDemo(f.hero, LevelId::Market))
+        );
+        assert!(f.demo && f.screen == Screen::Playing);
+        // Pausing and quitting out of a demo clears the flag.
+        f.handle(CANCEL);
+        assert_eq!(f.screen, Screen::Paused);
+        f.handle(QUIT);
+        assert!(!f.demo && f.screen == Screen::Title);
+        // When the bot finishes it hands back to the select screen.
+        f.handle(CONFIRM);
+        f.handle(WATCH);
+        f.end_demo();
+        assert!(!f.demo && f.screen == Screen::CharSelect);
+        // A normal start is not a demo.
+        f.handle(CONFIRM);
+        assert!(!f.demo);
+        // B does nothing on other screens.
+        let mut t = Flow::new();
+        assert_eq!(t.handle(WATCH), None);
+    }
 
     #[test]
     fn starts_on_the_title_and_does_not_simulate() {
