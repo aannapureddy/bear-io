@@ -1,7 +1,7 @@
 //! The deterministic game world.
 
 use crate::{
-    abilities::{self, AbilityState, Beam},
+    abilities::{self, AbilityState, Beam, Shot},
     camera::Camera,
     collide::touches_pit,
     enemies::Enemy,
@@ -40,6 +40,7 @@ pub struct World {
     projectiles: Vec<Projectile>,
     ability: AbilityState,
     beam: Option<Beam>,
+    shots: Vec<Shot>,
     beans: u32,
 }
 
@@ -94,6 +95,7 @@ impl World {
             projectiles: Vec::new(),
             ability: AbilityState::new(),
             beam: None,
+            shots: Vec::new(),
             beans: 0,
             map,
         }
@@ -170,8 +172,9 @@ impl World {
         });
         match self.hero {
             Hero::Murpin => self.zap(powered, events),
-            // Spawn's toss and Bear's dash arrive with #24 and #25.
-            Hero::Spawn | Hero::Bear => {}
+            Hero::Spawn => self.toss(powered),
+            // Bear's dash arrives with #25.
+            Hero::Bear => {}
         }
     }
 
@@ -436,6 +439,37 @@ impl World {
         }
     }
 
+    /// Spawn's Binky Toss: one binky, or a fan of three when powered.
+    fn toss(&mut self, powered: bool) {
+        let shots = abilities::toss_shots(self.player.aabb(), self.player.facing, powered);
+        self.shots.extend(shots);
+    }
+
+    /// Thrown binkies in flight.
+    pub fn shots(&self) -> &[Shot] {
+        &self.shots
+    }
+
+    /// Fly the thrown binkies; each one that reaches an enemy it can affect
+    /// is used up and applies the effect.
+    fn step_shots(&mut self, events: &mut Events) {
+        for s in 0..self.shots.len() {
+            self.shots[s].step(&self.map);
+            let area = self.shots[s].aabb();
+            let hit = self.enemies.iter().position(|e| {
+                e.aabb().overlaps(&area)
+                    && rules::resolve_attack(Attack::Ability, e.target()) != TargetEffect::None
+            });
+            if let Some(i) = hit {
+                let effect = rules::resolve_attack(Attack::Ability, self.enemies[i].target());
+                let from = area.x + area.w / 2.0;
+                self.apply_effect(i, effect, from, events);
+                self.shots[s].spend();
+            }
+        }
+        self.shots.retain(|s| !s.is_expired());
+    }
+
     /// The beam currently on screen, if any.
     pub fn beam(&self) -> Option<&Beam> {
         self.beam.as_ref()
@@ -453,6 +487,7 @@ impl World {
     fn respawn(&mut self, events: &mut Events) {
         self.projectiles.clear();
         self.beam = None;
+        self.shots.clear();
         self.ability.reset();
         let (col, row) = self.checkpoint;
         self.player = Player::at_tile(col, row);
@@ -505,6 +540,7 @@ impl World {
             self.items.retain(|i| !i.is_lost(map));
             self.collect_items(&mut events);
             self.step_enemies(prev_bottom, input, &mut events);
+            self.step_shots(&mut events);
             self.camera
                 .follow(self.player.center(), self.map.pixel_size());
             // Pits kill instantly (even when Powered or invulnerable); so does
@@ -1923,6 +1959,116 @@ mod tests {
         let ev = w.step(&X);
         assert!(ev.is_empty(), "on cooldown: {ev:?}");
         assert!(!w.enemies()[1].is_defeated());
+    }
+
+    // ---- Spawn's Binky Toss
+
+    fn toss_level(cols: &[usize]) -> World {
+        let mut top: Vec<char> = ".".repeat(30).chars().collect();
+        top[2] = 'S';
+        for &c in cols {
+            top[c] = 'C';
+        }
+        let top: String = top.into_iter().collect();
+        settled(World::new(
+            Tilemap::parse(&format!("{top}\n{}", "#".repeat(30))).unwrap(),
+            Hero::Spawn,
+        ))
+    }
+
+    /// Run until an enemy is defeated or `n` steps pass.
+    fn run_until_defeat(w: &mut World, n: usize) -> Events {
+        let mut all = Events::new();
+        for _ in 0..n {
+            all.extend(w.step(&Input::default()));
+            if all.contains(&Event::Defeat) {
+                break;
+            }
+        }
+        all
+    }
+
+    #[test]
+    fn spawns_toss_flies_out_and_defeats_a_crab_on_the_floor() {
+        let mut w = toss_level(&[8]);
+        let ev = w.step(&X);
+        assert!(matches!(
+            ev[..],
+            [Event::Ability {
+                hero: Hero::Spawn,
+                powered: false
+            }]
+        ));
+        assert_eq!(w.shots().len(), 1);
+        let all = run_until_defeat(&mut w, 120);
+        assert!(all.contains(&Event::Defeat));
+        assert!(w.enemies()[0].is_defeated());
+        assert!(w.shots().is_empty(), "the binky was used up on the hit");
+        assert!(!all.contains(&Event::Hurt));
+    }
+
+    #[test]
+    fn the_toss_bonks_pedestrians() {
+        let mut top: Vec<char> = ".".repeat(30).chars().collect();
+        top[2] = 'S';
+        top[8] = 'J';
+        let top: String = top.into_iter().collect();
+        let mut w = settled(World::new(
+            Tilemap::parse(&format!("{top}\n{}", "#".repeat(30))).unwrap(),
+            Hero::Spawn,
+        ));
+        w.enemies_mut_for_test()[0].state = crate::EnemyState::Nod(10_000);
+        w.step(&X);
+        let mut bonked = false;
+        for _ in 0..120 {
+            let ev = w.step(&Input::default());
+            assert!(!ev.contains(&Event::Defeat));
+            bonked |= ev.contains(&Event::Bonk);
+        }
+        assert!(bonked);
+    }
+
+    #[test]
+    fn powered_spawn_throws_a_fan_of_three_that_bounce_along_the_floor() {
+        let mut w = toss_level(&[]);
+        w.set_player_tier(Tier::Powered);
+        w.step(&X);
+        assert_eq!(w.shots().len(), 3);
+        let mut ever_airborne = false;
+        for _ in 0..200 {
+            w.step(&Input::default());
+            ever_airborne |= !w.shots().is_empty();
+        }
+        assert!(ever_airborne);
+        assert!(w.shots().is_empty(), "every binky eventually expires");
+    }
+
+    #[test]
+    fn a_thrown_binky_never_hurts_its_thrower() {
+        let mut w = toss_level(&[]);
+        w.step(&X);
+        for _ in 0..150 {
+            assert!(!w.step(&Input::default()).contains(&Event::Hurt));
+        }
+    }
+
+    #[test]
+    fn a_respawn_clears_binkies_in_flight() {
+        let mut w = toss_level(&[]);
+        w.step(&X);
+        assert!(!w.shots().is_empty());
+        w.hurt_player();
+        step_until(&mut w, &Input::default(), Event::Respawn, 100);
+        assert!(w.shots().is_empty());
+    }
+
+    #[test]
+    fn only_spawn_throws_binkies() {
+        for hero in [Hero::Murpin, Hero::Bear] {
+            let mut w = zap_level(hero, &[]);
+            w.step(&X);
+            assert!(w.shots().is_empty(), "{hero:?}");
+        }
     }
 
     #[test]

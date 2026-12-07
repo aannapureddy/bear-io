@@ -7,12 +7,13 @@
 //! X goes down.
 
 use crate::{
-    collide::Aabb,
+    collide::{move_and_collide, Aabb},
     enemies::Enemy,
     hero::Hero,
     level::Tilemap,
+    math::Vec2,
     rules::{self, Attack, TargetEffect},
-    TILE,
+    DT, TILE,
 };
 
 /// Cooldown after using the ability, in 60 Hz frames.
@@ -184,6 +185,108 @@ pub fn fire_zap(
         }
     }
     (beam, hits.into_iter().map(|(i, _)| i).collect())
+}
+
+// -------------------------------------------------------------- Binky Toss
+
+/// Thrown binky hitbox edge, pixels.
+pub const SHOT_SIZE: f32 = 6.0;
+/// Horizontal speed, px/s.
+pub const TOSS_SPEED: f32 = 150.0;
+/// Upward launch speeds, px/s. One shot lobs the middle value; the powered fan
+/// adds a flat one and a high one.
+pub const TOSS_LIFT: f32 = 150.0;
+pub const TOSS_LIFT_FLAT: f32 = 90.0;
+pub const TOSS_LIFT_HIGH: f32 = 210.0;
+/// Gravity on a thrown binky, px/s^2.
+pub const SHOT_GRAVITY: f32 = 700.0;
+/// Fraction of its speed kept when it bounces off the floor.
+pub const BOUNCE_KEEP: f32 = 0.7;
+/// Longest a thrown binky lives, frames (2 s).
+pub const SHOT_FRAMES: u16 = 120;
+
+/// A binky in flight.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Shot {
+    /// Top-left of the hitbox, pixels.
+    pub pos: Vec2,
+    vel: Vec2,
+    /// Floor bounces it still has (starts at 1).
+    bounces_left: u8,
+    ttl: u16,
+}
+
+impl Shot {
+    fn new(center: Vec2, vel: Vec2) -> Self {
+        Self {
+            pos: Vec2::new(center.x - SHOT_SIZE / 2.0, center.y - SHOT_SIZE / 2.0),
+            vel,
+            bounces_left: 1,
+            ttl: SHOT_FRAMES,
+        }
+    }
+
+    pub fn aabb(&self) -> Aabb {
+        Aabb::new(self.pos.x, self.pos.y, SHOT_SIZE, SHOT_SIZE)
+    }
+
+    pub fn velocity(&self) -> Vec2 {
+        self.vel
+    }
+
+    pub fn is_expired(&self) -> bool {
+        self.ttl == 0
+    }
+
+    /// Use it up (it hit something).
+    pub fn spend(&mut self) {
+        self.ttl = 0;
+    }
+
+    /// Advance one fixed step: arc, bounce once off the floor, then expire on
+    /// the next floor contact, any wall, or when its time runs out.
+    pub fn step(&mut self, map: &Tilemap) {
+        self.ttl = self.ttl.saturating_sub(1);
+        self.vel.y += SHOT_GRAVITY * DT;
+        let moved = move_and_collide(
+            map,
+            self.aabb(),
+            Vec2::new(self.vel.x * DT, self.vel.y * DT),
+        );
+        self.pos = Vec2::new(moved.aabb.x, moved.aabb.y);
+        if moved.hits.left || moved.hits.right {
+            self.ttl = 0;
+        }
+        if moved.hits.up {
+            self.vel.y = 0.0;
+        }
+        if moved.hits.down {
+            if self.bounces_left > 0 {
+                self.bounces_left -= 1;
+                self.vel.y = -self.vel.y.abs() * BOUNCE_KEEP;
+            } else {
+                self.ttl = 0;
+            }
+        }
+    }
+}
+
+/// The binkies a Toss throws: one, or a fan of three when powered.
+pub fn toss_shots(body: Aabb, facing: i8, powered: bool) -> Vec<Shot> {
+    let dir = if facing < 0 { -1.0 } else { 1.0 };
+    let from = Vec2::new(
+        if dir > 0.0 { body.right() } else { body.x } + dir * SHOT_SIZE / 2.0,
+        body.y + body.h / 2.0,
+    );
+    let lifts: &[f32] = if powered {
+        &[TOSS_LIFT_FLAT, TOSS_LIFT, TOSS_LIFT_HIGH]
+    } else {
+        &[TOSS_LIFT]
+    };
+    lifts
+        .iter()
+        .map(|lift| Shot::new(from, Vec2::new(dir * TOSS_SPEED, -lift)))
+        .collect()
 }
 
 #[cfg(test)]
@@ -363,6 +466,122 @@ mod tests {
             40.0,
             "starting inside a wall goes nowhere"
         );
+    }
+
+    // ---- Binky Toss
+
+    fn toss_floor() -> Tilemap {
+        zap_map(&[
+            "S.......................................",
+            "........................................",
+            "........................................",
+            "........................................",
+            "########################################",
+        ])
+    }
+
+    #[test]
+    fn a_toss_arcs_up_then_down_with_the_expected_apex() {
+        let m = toss_floor();
+        let mut s = toss_shots(Aabb::new(16.0, 16.0, 14.0, 16.0), 1, false).remove(0);
+        let y0 = s.pos.y;
+        let mut apex = y0;
+        let mut rising = true;
+        for _ in 0..20 {
+            s.step(&m);
+            apex = apex.min(s.pos.y);
+            if s.velocity().y > 0.0 {
+                rising = false;
+            }
+        }
+        assert!(!rising, "it came back down");
+        let rise = y0 - apex;
+        // v^2/2g = 16.07 in continuous time; gravity is applied before each
+        // move here, which trims about v*dt/2 = 1.25 px.
+        assert!((14.0..=16.1).contains(&rise), "apex {rise} px");
+        assert!(s.pos.x > 16.0 + 14.0, "carried forward");
+    }
+
+    #[test]
+    fn it_bounces_once_off_the_floor_keeping_seventy_percent_of_its_speed() {
+        let m = toss_floor();
+        let mut s = toss_shots(Aabb::new(16.0, 24.0, 14.0, 16.0), 1, false).remove(0);
+        let mut bounces = 0;
+        let mut last_vy = s.velocity().y;
+        for _ in 0..200 {
+            s.step(&m);
+            let vy = s.velocity().y;
+            // A bounce flips a downward velocity to upward in one step.
+            if last_vy > 0.0 && vy < 0.0 {
+                bounces += 1;
+                if bounces == 1 {
+                    // `last_vy` is the speed before this step's gravity kick.
+                    let impact = last_vy + SHOT_GRAVITY * DT;
+                    assert!(
+                        (vy.abs() - impact * BOUNCE_KEEP).abs() < 1.0,
+                        "kept {} of {impact}",
+                        vy.abs()
+                    );
+                }
+            }
+            last_vy = vy;
+            if s.is_expired() {
+                break;
+            }
+        }
+        assert_eq!(bounces, 1, "exactly one bounce");
+        assert!(s.is_expired(), "and then it expires on the next landing");
+    }
+
+    #[test]
+    fn walls_stop_a_thrown_binky_and_so_does_time() {
+        // A three-tile wall at col 4 that the arc cannot clear.
+        let m = zap_map(&[
+            "S...#...................................",
+            "....#...................................",
+            "....#...................................",
+            "########################################",
+        ]);
+        let mut s = toss_shots(Aabb::new(16.0, 32.0, 14.0, 16.0), 1, false).remove(0);
+        for _ in 0..30 {
+            s.step(&m);
+        }
+        assert!(s.is_expired(), "hit the wall at col 4");
+        // In open air it still dies when its time is up, and not before.
+        let sky = zap_map(&[
+            "S...............................",
+            "................................",
+        ]);
+        let mut s = Shot::new(Vec2::new(10.0, -200.0), Vec2::new(0.0, 0.0));
+        for i in 1..SHOT_FRAMES {
+            s.step(&sky);
+            assert!(!s.is_expired(), "still flying at step {i}");
+        }
+        s.step(&sky);
+        assert!(s.is_expired(), "time ran out after {SHOT_FRAMES} steps");
+    }
+
+    #[test]
+    fn the_powered_fan_is_three_binkies_with_different_lifts() {
+        let body = Aabb::new(16.0, 16.0, 14.0, 16.0);
+        let one = toss_shots(body, 1, false);
+        let fan = toss_shots(body, 1, true);
+        assert_eq!(one.len(), 1);
+        assert_eq!(fan.len(), 3);
+        let mut lifts: Vec<f32> = fan.iter().map(|s| -s.velocity().y).collect();
+        lifts.sort_by(f32::total_cmp);
+        assert_eq!(lifts, vec![TOSS_LIFT_FLAT, TOSS_LIFT, TOSS_LIFT_HIGH]);
+        assert!(fan.iter().all(|s| s.velocity().x == TOSS_SPEED));
+        assert_eq!(fan[1].pos, one[0].pos, "the middle one is the plain toss");
+    }
+
+    #[test]
+    fn throwing_left_mirrors_the_launch() {
+        let body = Aabb::new(100.0, 16.0, 14.0, 16.0);
+        let left = &toss_shots(body, -1, false)[0];
+        let right = &toss_shots(body, 1, false)[0];
+        assert_eq!(left.velocity().x, -TOSS_SPEED);
+        assert!(left.aabb().right() <= body.x && right.pos.x >= body.right());
     }
 
     #[test]

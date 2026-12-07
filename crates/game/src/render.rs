@@ -482,6 +482,20 @@ pub fn draw_world(world: &World) {
         }
     }
 
+    // Spawn's thrown binkies: pink shield with a yellow ring, spinning.
+    for s in world.shots() {
+        let (x, y) = (s.pos.x.round(), s.pos.y.round());
+        let spin = (world.tick() / 3 % 2) as f32;
+        draw_rectangle(x, y + spin, 6.0, 4.0, Color::new(0.98, 0.65, 0.80, 1.0));
+        draw_rectangle(
+            x + 2.0,
+            y + 4.0 - spin,
+            2.0,
+            2.0,
+            Color::new(0.98, 0.85, 0.30, 1.0),
+        );
+    }
+
     // Murpin's probe beam: bright core with a glow, fading as it expires.
     if let Some(beam) = world.beam() {
         let r = beam.rect();
