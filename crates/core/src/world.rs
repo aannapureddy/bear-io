@@ -2264,6 +2264,42 @@ mod tests {
         assert!(w.player().aabb().right() <= 2.0 * 16.0 + 0.01);
     }
 
+    // ---- Level reachability
+
+    /// The opening crates of the greybox level (the first 20 columns) are met
+    /// from the ground, so a full jump must get onto them: their top (where the
+    /// item pops out) has to be less than the jump height above the floor, with
+    /// a few pixels to spare. Later crates sit on ledges and are reached by
+    /// stepping onto those.
+    #[test]
+    fn greybox_crates_can_be_climbed_with_a_full_jump() {
+        let src = include_str!("../../../assets/levels/greybox.txt");
+        let map = Tilemap::parse(src).unwrap();
+        let reach = Tuning::default().jump_height;
+        let mut checked = 0;
+        for s in map.spawns() {
+            if !matches!(
+                s.kind,
+                SpawnKind::CrateDurpin | SpawnKind::CrateMilk | SpawnKind::CrateBinky
+            ) || s.col >= 20
+            {
+                continue;
+            }
+            let mut r = s.row + 1;
+            while !map.is_solid(s.col, r) {
+                r += 1;
+            }
+            let rise = (r - s.row) as f32 * TILE as f32;
+            assert!(
+                rise <= reach - 4.0,
+                "crate at col {} is {rise} px above the floor; a jump reaches {reach}",
+                s.col
+            );
+            checked += 1;
+        }
+        assert!(checked >= 3);
+    }
+
     // ---- Placed coffee beans
 
     fn bean_row(row: &str) -> World {
