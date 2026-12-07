@@ -18,6 +18,7 @@ pub mod input;
 pub mod items;
 pub mod juice;
 pub mod level;
+pub mod levels;
 pub mod math;
 pub mod player;
 #[cfg(test)]
@@ -46,6 +47,7 @@ pub use input::Input;
 pub use items::{CrateState, Item, ItemKind};
 pub use juice::{Juice, Particle, Spark};
 pub use level::{LevelError, Spawn, SpawnKind, Tile, Tilemap};
+pub use levels::{LevelId, Theme};
 pub use math::Vec2;
 pub use player::{Hurt, Player, Tier, Tuning};
 pub use projectiles::{Effect, ProjKind, Projectile};

@@ -4,6 +4,7 @@
 //! presses and draws whatever `screen` says.
 
 use crate::hero::Hero;
+use crate::levels::LevelId;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -22,6 +23,12 @@ pub struct UiInput {
     pub confirm: bool,
     pub left: bool,
     pub right: bool,
+    /// Up or W on the select screen: the previous level.
+    pub up: bool,
+    /// Down or S on the select screen: the next level.
+    pub down: bool,
+    /// R on the results screen: play the same level again.
+    pub replay: bool,
     /// Esc: back out of the select screen, or pause/resume in game.
     pub cancel: bool,
     /// Backspace: abandon the run and return to the title from the pause menu.
@@ -33,8 +40,8 @@ pub struct UiInput {
 pub enum FlowEvent {
     /// "Press Start" was pressed: a user gesture, so the browser lets audio start.
     StartPressed,
-    /// Character confirmed: create a fresh world for this hero.
-    BeginLevel(Hero),
+    /// Hero and level confirmed: create a fresh world for them.
+    BeginLevel(Hero, LevelId),
     /// Back on the title screen: drop the current run.
     ReturnedToTitle,
 }
@@ -44,6 +51,8 @@ pub struct Flow {
     pub screen: Screen,
     /// Currently highlighted (or chosen) hero.
     pub hero: Hero,
+    /// The level highlighted (or being played).
+    pub level: LevelId,
 }
 
 impl Default for Flow {
@@ -51,6 +60,7 @@ impl Default for Flow {
         Self {
             screen: Screen::Title,
             hero: Hero::Murpin,
+            level: LevelId::Market,
         }
     }
 }
@@ -85,9 +95,15 @@ impl Flow {
                 if ui.right {
                     self.hero = self.hero.next();
                 }
+                if ui.up {
+                    self.level = self.level.cycle_prev();
+                }
+                if ui.down {
+                    self.level = self.level.cycle_next();
+                }
                 if ui.confirm {
                     self.screen = Screen::Playing;
-                    Some(FlowEvent::BeginLevel(self.hero))
+                    Some(FlowEvent::BeginLevel(self.hero, self.level))
                 } else if ui.cancel {
                     self.screen = Screen::Title;
                     None
@@ -100,10 +116,14 @@ impl Flow {
                 None
             }
             Screen::Results => {
-                if ui.confirm {
-                    // Play again as the same hero.
+                if ui.confirm || ui.replay {
+                    // Enter goes on to the next level (the last one just replays);
+                    // R replays this one. Same hero either way.
+                    if ui.confirm {
+                        self.level = self.level.next().unwrap_or(self.level);
+                    }
                     self.screen = Screen::Playing;
-                    Some(FlowEvent::BeginLevel(self.hero))
+                    Some(FlowEvent::BeginLevel(self.hero, self.level))
                 } else if ui.cancel || ui.quit {
                     self.screen = Screen::Title;
                     Some(FlowEvent::ReturnedToTitle)
@@ -148,7 +168,7 @@ mod tests {
     }
 
     #[test]
-    fn winning_opens_the_results_and_enter_plays_again_as_the_same_hero() {
+    fn winning_opens_the_results_and_enter_goes_on_as_the_same_hero() {
         let mut f = Flow::new();
         f.handle(CONFIRM);
         f.handle(RIGHT);
@@ -158,7 +178,11 @@ mod tests {
         f.win();
         assert_eq!(f.screen, Screen::Results);
         assert!(!f.is_simulating());
-        assert_eq!(f.handle(CONFIRM), Some(FlowEvent::BeginLevel(hero)));
+        assert_eq!(
+            f.handle(CONFIRM),
+            Some(FlowEvent::BeginLevel(hero, LevelId::Docks)),
+            "Enter goes on to the next level"
+        );
         assert_eq!(f.screen, Screen::Playing);
     }
 
@@ -184,12 +208,19 @@ mod tests {
         assert_eq!(f.screen, Screen::CharSelect, "not in a level yet");
     }
 
-    const CONFIRM: UiInput = UiInput {
-        confirm: true,
+    const CONFIRM_OFF: UiInput = UiInput {
+        confirm: false,
         left: false,
         right: false,
+        up: false,
+        down: false,
+        replay: false,
         cancel: false,
         quit: false,
+    };
+    const CONFIRM: UiInput = UiInput {
+        confirm: true,
+        ..CONFIRM_OFF
     };
     const LEFT: UiInput = UiInput {
         left: true,
@@ -199,6 +230,18 @@ mod tests {
         right: true,
         ..CONFIRM_OFF
     };
+    const UP: UiInput = UiInput {
+        up: true,
+        ..CONFIRM_OFF
+    };
+    const DOWN: UiInput = UiInput {
+        down: true,
+        ..CONFIRM_OFF
+    };
+    const REPLAY: UiInput = UiInput {
+        replay: true,
+        ..CONFIRM_OFF
+    };
     const CANCEL: UiInput = UiInput {
         cancel: true,
         ..CONFIRM_OFF
@@ -206,13 +249,6 @@ mod tests {
     const QUIT: UiInput = UiInput {
         quit: true,
         ..CONFIRM_OFF
-    };
-    const CONFIRM_OFF: UiInput = UiInput {
-        confirm: false,
-        left: false,
-        right: false,
-        cancel: false,
-        quit: false,
     };
 
     #[test]
@@ -243,7 +279,10 @@ mod tests {
         assert_eq!(f.hero, Hero::Murpin, "wraps around");
         f.handle(LEFT);
         assert_eq!(f.hero, Hero::Bear);
-        assert_eq!(f.handle(CONFIRM), Some(FlowEvent::BeginLevel(Hero::Bear)));
+        assert_eq!(
+            f.handle(CONFIRM),
+            Some(FlowEvent::BeginLevel(Hero::Bear, LevelId::Market))
+        );
         assert_eq!(f.screen, Screen::Playing);
         assert!(f.is_simulating());
     }
@@ -284,7 +323,49 @@ mod tests {
         assert_eq!(f.screen, Screen::Title);
         // And a new run can start again.
         f.handle(CONFIRM);
-        assert_eq!(f.handle(CONFIRM), Some(FlowEvent::BeginLevel(f.hero)));
+        assert_eq!(
+            f.handle(CONFIRM),
+            Some(FlowEvent::BeginLevel(f.hero, f.level))
+        );
+    }
+
+    #[test]
+    fn up_and_down_choose_the_level_and_wrap() {
+        let mut f = Flow::new();
+        f.handle(CONFIRM);
+        assert_eq!(f.level, LevelId::Market);
+        f.handle(DOWN);
+        assert_eq!(f.level, LevelId::Docks);
+        f.handle(DOWN);
+        f.handle(DOWN);
+        assert_eq!(f.level, LevelId::Market, "wraps");
+        f.handle(UP);
+        assert_eq!(f.level, LevelId::Square);
+        assert_eq!(
+            f.handle(CONFIRM),
+            Some(FlowEvent::BeginLevel(Hero::Murpin, LevelId::Square))
+        );
+    }
+
+    #[test]
+    fn r_replays_the_level_and_the_last_level_replays_on_enter() {
+        let mut f = Flow::new();
+        f.handle(CONFIRM);
+        f.handle(DOWN);
+        f.handle(CONFIRM);
+        f.win();
+        assert_eq!(
+            f.handle(REPLAY),
+            Some(FlowEvent::BeginLevel(Hero::Murpin, LevelId::Docks))
+        );
+        f.win();
+        f.handle(CONFIRM); // on to the Square
+        f.win();
+        assert_eq!(
+            f.handle(CONFIRM),
+            Some(FlowEvent::BeginLevel(Hero::Murpin, LevelId::Square)),
+            "there is nothing after the last level"
+        );
     }
 
     #[test]
@@ -293,9 +374,10 @@ mod tests {
         f.handle(CONFIRM);
         f.handle(CONFIRM);
         let hero = f.hero;
-        for ui in [CONFIRM, LEFT, RIGHT, QUIT] {
+        for ui in [CONFIRM, LEFT, RIGHT, UP, DOWN, REPLAY, QUIT] {
             assert_eq!(f.handle(ui), None);
         }
         assert_eq!((f.screen, f.hero), (Screen::Playing, hero));
+        assert_eq!(f.level, LevelId::Market);
     }
 }

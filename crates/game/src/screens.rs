@@ -1,7 +1,7 @@
 //! Title, character-select and pause screens. Drawn in window space (crisp text
 //! at any size) over a dark backdrop; the pixel view is only used while playing.
 
-use bear_core::{death_line, format_time, EnemyKind, Hero, RunStats};
+use bear_core::{death_line, format_time, EnemyKind, Hero, LevelId, RunStats};
 use macroquad::prelude::*;
 
 use crate::sprites::Sprites;
@@ -42,7 +42,7 @@ pub fn draw_title(visit: u32) {
     }
 }
 
-pub fn draw_char_select(selected: Hero, sprites: &Sprites) {
+pub fn draw_char_select(selected: Hero, level: LevelId, sprites: &Sprites) {
     clear_background(BACKDROP);
     let (w, h) = (screen_width(), screen_height());
     let u = unit();
@@ -90,17 +90,24 @@ pub fn draw_char_select(selected: Hero, sprites: &Sprites) {
             name_color,
         );
     }
-    centered(selected.blurb(), h * 0.84, u * 0.04, WHITE);
+    // The level row: W / S (or Up / Down) to choose.
+    centered(
+        &format!("Level {}:  {}", level.number(), level.name()),
+        h * 0.81,
+        u * 0.05,
+        Color::new(1.0, 0.85, 0.25, 1.0),
+    );
+    centered(selected.blurb(), h * 0.875, u * 0.036, WHITE);
     centered(
         &format!("X ability: {}", selected.ability()),
-        h * 0.89,
-        u * 0.04,
+        h * 0.92,
+        u * 0.036,
         DIM,
     );
     centered(
-        "A / D or arrows to choose   Enter to play   Esc back",
-        h * 0.96,
-        u * 0.032,
+        "A / D: hero     W / S: level     Enter: play     Esc: back",
+        h * 0.97,
+        u * 0.03,
         DIM,
     );
 }
@@ -124,11 +131,23 @@ pub fn draw_death_line(deaths: u32) {
 }
 
 /// The win screen: how the run went.
-pub fn draw_results(hero: Hero, s: RunStats, best: Option<u64>, new_best: bool, sprites: &Sprites) {
+pub fn draw_results(
+    hero: Hero,
+    level: LevelId,
+    s: RunStats,
+    best: Option<u64>,
+    new_best: bool,
+    sprites: &Sprites,
+) {
     clear_background(BACKDROP);
     let (w, h) = (screen_width(), screen_height());
     let u = unit();
-    centered("THE OCTOPUS IS DEFEATED", h * 0.20, u * 0.09, WHITE);
+    centered(
+        &format!("{} CLEARED", level.name().to_uppercase()),
+        h * 0.20,
+        u * 0.09,
+        WHITE,
+    );
     centered(
         &format!("{} saved Pike Place. Mostly.", hero.name()),
         h * 0.29,
@@ -175,7 +194,37 @@ pub fn draw_results(hero: Hero, s: RunStats, best: Option<u64>, new_best: bool, 
             color,
         );
     }
-    centered("Enter: play again     Esc: title", h * 0.96, u * 0.035, DIM);
+    let hint = match level.next() {
+        Some(next) => format!(
+            "Enter: next level ({})     R: replay     Esc: title",
+            next.name()
+        ),
+        None => "Enter or R: play again     Esc: title".to_string(),
+    };
+    centered(&hint, h * 0.96, u * 0.032, DIM);
+}
+
+/// The title card shown as a level begins: fades out over its last 40 frames.
+pub fn draw_level_card(level: LevelId, frames_left: u16) {
+    let alpha = (f32::from(frames_left) / 40.0).min(1.0);
+    let (w, h) = (screen_width(), screen_height());
+    let u = unit();
+    draw_rectangle(
+        0.0,
+        h * 0.30,
+        w,
+        u * 0.26,
+        Color::new(0.0, 0.0, 0.0, 0.72 * alpha),
+    );
+    let fade = |c: Color| Color::new(c.r, c.g, c.b, c.a * alpha);
+    centered(
+        &format!("LEVEL {}", level.number()),
+        h * 0.38,
+        u * 0.05,
+        fade(DIM),
+    );
+    centered(level.name(), h * 0.47, u * 0.1, fade(WHITE));
+    centered(level.tagline(), h * 0.53, u * 0.035, fade(DIM));
 }
 
 /// A short message in the top-middle of the window (volume changes).
