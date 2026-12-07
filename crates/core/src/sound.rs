@@ -4,7 +4,7 @@
 //! in `assets/audio/` that `tools/gen_audio.py` writes, and a test checks the two lists
 //! agree, so a cue without a file fails the build.
 
-use crate::{BossState, EnemyKind, Event, Hero, Source, World};
+use crate::{BossState, EnemyKind, Event, Hero, Source, Theme, World};
 
 macro_rules! cues {
     ($($variant:ident => $file:literal),* $(,)?) => {
@@ -44,6 +44,9 @@ cues! {
     TellSpider => "tell_spider",
     TellWake => "tell_wake",
     TellBoss => "tell_boss",
+    TellGull => "tell_gull",
+    ThrowAnchor => "throw_anchor",
+    Spout => "spout",
     Bonk => "bonk",
     PickupDurpin => "pickup_durpin",
     PickupMilk => "pickup_milk",
@@ -87,14 +90,17 @@ pub fn cue_for(event: &Event) -> Option<Cue> {
             EnemyKind::Crab => Cue::BurpCrab,
             EnemyKind::Octopus => Cue::BurpOctopus,
             EnemyKind::Spider => Cue::BurpSpider,
+            EnemyKind::Sailor => Cue::ThrowAnchor,
             _ => Cue::Throw,
         },
         Event::Tell(Source::Boss) => Cue::TellBoss,
         Event::Tell(Source::Enemy(kind)) => match kind {
             EnemyKind::Spider => Cue::TellSpider,
             EnemyKind::Junkie => Cue::TellWake,
+            EnemyKind::Seagull => Cue::TellGull,
             _ => Cue::TellSmall,
         },
+        Event::Spout => Cue::Spout,
         Event::Bonk => Cue::Bonk,
         Event::PowerUp(ItemKind::Durpin) => Cue::PickupDurpin,
         Event::PowerUp(ItemKind::Milk) => Cue::PickupMilk,
@@ -122,10 +128,21 @@ pub enum Music {
     /// The Baby Binky mix: faster and brighter.
     LevelFast,
     Boss,
+    /// The Docks' loop, its Binky mix and its boss.
+    DocksLevel,
+    DocksFast,
+    DocksBoss,
 }
 
 impl Music {
-    pub const TRACKS: [Music; 3] = [Music::Level, Music::LevelFast, Music::Boss];
+    pub const TRACKS: [Music; 6] = [
+        Music::Level,
+        Music::LevelFast,
+        Music::Boss,
+        Music::DocksLevel,
+        Music::DocksFast,
+        Music::DocksBoss,
+    ];
 
     /// The file stem, or `None` for silence.
     pub fn file(self) -> Option<&'static str> {
@@ -134,27 +151,36 @@ impl Music {
             Music::Level => Some("music_level"),
             Music::LevelFast => Some("music_level_fast"),
             Music::Boss => Some("music_boss"),
+            Music::DocksLevel => Some("music_docks"),
+            Music::DocksFast => Some("music_docks_fast"),
+            Music::DocksBoss => Some("music_geoduck"),
         }
     }
 }
 
-/// The track for the world as it is now.
-pub fn music_for(world: &World) -> Music {
+/// The track for the world as it is now, in a level of `theme`.
+pub fn music_for(world: &World, theme: Theme) -> Music {
+    let docks = theme == Theme::Docks;
     if let Some(boss) = world.boss() {
         match boss.state {
             BossState::Dormant => {}
             BossState::Defeated(_) => return Music::Silence,
+            _ if docks => return Music::DocksBoss,
             _ => return Music::Boss,
         }
     }
-    if world.is_won() {
-        Music::Silence
-    } else if world.player().is_starred() {
-        Music::LevelFast
-    } else {
-        Music::Level
+    match (world.is_won(), world.player().is_starred(), docks) {
+        (true, _, _) => Music::Silence,
+        (_, true, true) => Music::DocksFast,
+        (_, true, false) => Music::LevelFast,
+        (_, false, true) => Music::DocksLevel,
+        _ => Music::Level,
     }
 }
+
+/// The most the audio files may weigh in total, bytes: three levels of music and effects
+/// ride in the wasm. (Raised from 1 MB when the second level's music landed.)
+pub const AUDIO_BUDGET: u64 = 2_400_000;
 
 /// Master volume and mute, adjusted in tenths. Starts fairly quiet: chiptune is loud.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -255,13 +281,33 @@ mod tests {
     }
 
     #[test]
-    fn the_wavs_stay_under_a_megabyte_in_total() {
+    fn the_wavs_stay_under_the_audio_budget_in_total() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/audio");
         let total: u64 = std::fs::read_dir(dir)
             .unwrap()
             .filter_map(|e| e.ok()?.metadata().ok().map(|m| m.len()))
             .sum();
-        assert!(total < 1_000_000, "{total} bytes");
+        assert!(total < AUDIO_BUDGET, "{total} bytes");
+    }
+
+    #[test]
+    fn the_docks_have_their_own_sounds() {
+        assert_eq!(
+            cue_for(&Event::Tell(Source::Enemy(EnemyKind::Seagull))),
+            Some(Cue::TellGull)
+        );
+        assert_eq!(
+            cue_for(&Event::Burp(Source::Enemy(EnemyKind::Sailor))),
+            Some(Cue::ThrowAnchor)
+        );
+        assert_eq!(cue_for(&Event::Spout), Some(Cue::Spout));
+        for (m, file) in [
+            (Music::DocksLevel, "music_docks"),
+            (Music::DocksFast, "music_docks_fast"),
+            (Music::DocksBoss, "music_geoduck"),
+        ] {
+            assert_eq!(m.file(), Some(file));
+        }
     }
 
     #[test]

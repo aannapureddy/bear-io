@@ -31,6 +31,8 @@ pub enum Event {
     Burp(Source),
     /// The warning before an attack: a windup, a spider's shake, a jolt awake.
     Tell(Source),
+    /// The Geoduck's spouts burst through the deck.
+    Spout,
     Bonk,
     /// A power-up was collected (which one, for its sound).
     PowerUp(crate::ItemKind),

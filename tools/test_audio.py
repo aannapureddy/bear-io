@@ -41,7 +41,8 @@ class AudioTests(unittest.TestCase):
             self.assertLess(abs(s[-1]), 0.15, f"{n} ends with a click")
 
     def test_music_loops_are_whole_bars_and_close_at_the_seam(self):
-        for n, bpm in (("music_level", 124), ("music_level_fast", 124 * 1.3), ("music_boss", 150)):
+        for n, bpm in (("music_level", 124), ("music_level_fast", 124 * 1.3), ("music_boss", 150),
+                       ("music_docks", 100), ("music_docks_fast", 100 * 1.3), ("music_geoduck", 138)):
             s, sr = load(n)
             bar = round(4 * 60.0 / bpm * sr)
             self.assertEqual(len(s), bar * 8, f"{n} must be exactly 8 bars")
@@ -51,7 +52,7 @@ class AudioTests(unittest.TestCase):
 
     def test_the_whole_set_is_under_a_megabyte(self):
         total = sum(os.path.getsize(os.path.join(OUT, f + ".wav")) for f in names())
-        self.assertLess(total, 1_000_000)
+        self.assertLess(total, 2_400_000)
 
     def test_generation_is_deterministic(self):
         import importlib.util

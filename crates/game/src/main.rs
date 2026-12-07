@@ -269,7 +269,7 @@ async fn main() {
         // Music follows the game: the level loop, the Binky mix, the boss track; silent on
         // the menus, the pause screen and the results.
         let track = match (flow.screen, game.as_ref()) {
-            (Screen::Playing, Some(g)) => music_for(&g.world),
+            (Screen::Playing, Some(g)) => music_for(&g.world, g.level.theme()),
             _ => Music::Silence,
         };
         audio.set_music(track);
