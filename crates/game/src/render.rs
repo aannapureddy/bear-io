@@ -66,7 +66,12 @@ pub fn draw_particles(juice: &bear_core::Juice) {
 }
 
 /// Seattle gags that do nothing but look good: the bronze pigs and the gull.
-fn draw_gags(world: &World, sprites: &Sprites) {
+fn draw_gags(world: &World, sprites: &Sprites, theme: Theme) {
+    // The bronze pigs and the fish-stall gull belong to Pike Place; the other places have
+    // their own backdrops and no gags of this kind yet.
+    if theme != Theme::Market {
+        return;
+    }
     let t = TILE as f32;
     let cam = world.camera();
     if let Some(pig) = sprites.pig {
@@ -422,7 +427,7 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
     }
 
     // Enemies (live state).
-    draw_gags(world, sprites);
+    draw_gags(world, sprites, theme);
 
     for (i, e) in world.enemies().iter().enumerate() {
         let (x, y) = (e.pos.x.round(), e.pos.y.round());

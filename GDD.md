@@ -57,7 +57,7 @@ Fixed **60 Hz** simulation (accumulator; render independent, since ProMotion may
 - **Thrower** (shared machine, 2 skins): `Idle at stand → Windup 0.5s → Throw → Cooldown 2.5s`
   - **Barista**: lobs hot latte in an arc; leaves a short puddle hazard.
   - **Fishmonger**: lobs a fish over gaps; the landed fish flops and acts as a temporary platform (~2 s).
-- *Parked for Level 2:* sailors.
+- **Sailor** (Level 2): the thrower machine in a sailor suit, lobbing anchors.
 
 ## 8. Boss — Giant Burping Octopus ("final exam")
 States: `Intro → [Idle 1s → Windup 0.8s (inflate + loud tell) → Burp → Recover 2.5s (head lowered, VULNERABLE) → Hurt (flash 1s, shake) ] ×3 → Defeated (huge burp, floats away, bean shower, results)`
@@ -112,3 +112,12 @@ Labels: `area:{core,render,audio,enemy,boss,level,art,infra}`, `type:{feature,ch
 - **M1 #1:** `make check` is green; `make run` opens a window; `make web` serves `localhost:8080` and a colored rectangle renders crisp at integer scale in the browser.
 - **Movement:** `cargo test -p bear-core` covers coyote time, jump buffer, variable height, and stomp bounce.
 - **Each milestone:** I pause for your playtest (browser on this Mac) before starting the next.
+
+## 14. Levels 2 and 3 (added after v0.1.0)
+The same rules, heroes and boss template, three places in Seattle. Level select is W / S on the hero screen; each level keeps its own best time.
+
+**Level 2, the Docks (~4 acts).** Planks over cold water, fog and a different rain tint. New: **moving platforms** (barges that slide, a lift that rises; one-way, they carry you, enemies ignore them), the **seagull** (a Burpin-style flyer: screech, dive, skim, climb home) and the **anchor sailor**. Boss: **the Giant Burping Geoduck**, a shell-and-neck burper that spouts through the deck and lobs anchors; same head-stomp-in-the-slump rule, three hits.
+
+**Level 3, Pioneer Square, above and below ground.** A tall map. The street is brick, a plaza and a totem; a hatch drops you into the buried city under it, lit only by your lantern and the odd wall lamp (a dithered darkness; the boss and projectiles glow so nothing important is unreadable). New: the **rat** (patrols, then a squeak, then a short charge you can hop; packs of three arrive one after another) and a **cistern** you fall into and climb out of. Boss: **the Rat King**, who sends trains of scurriers along the floor, stink clouds above them, and a stampede in its last phase; same rule.
+
+**Cross-level rules.** A level's theme (`Market`, `Docks`, `Square`) picks its tiles, parallax, sky, music, death one-liners and title-screen lines, falling back to Market art for anything it lacks. Every level is proven beatable by all three heroes with no hits by the bot (`make playthrough`), and each trick a level requires has a negative proof that skipping it fails.

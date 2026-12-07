@@ -2,8 +2,9 @@
 
 Every number below is a **starting value to tune in playtests** (GDD §0). They live in
 code, not in config files, because the simulation is deterministic and unit-tested; a
-tweak is one edit plus `make test`. `make playthrough` re-proves that Level 1 and the
-boss are still beatable by all three heroes after a change.
+tweak is one edit plus `make test`. `make playthrough` re-proves that all three levels and
+all three bosses are still beatable by every hero after a change, and that the tricks each
+level *requires* (fish, barges, lift, hatch, cistern) really are required.
 
 Frames are 60 Hz simulation steps (1 s = 60 frames).
 
@@ -98,3 +99,46 @@ longest wins, they do not add up). At most 160 particles are alive. Master volum
 6/10 (music plays at 45% of it). A gull crosses every 900 steps (15 s) and takes 460 steps
 (7.7 s) to cross; over the fish stalls (columns 100 to 186) it carries a fish. Bronze pigs sit
 at columns 60 and 336. The simulation costs about half a microsecond per step.
+
+## Level 2, the Docks: `assets/levels/level2.txt`
+
+Four acts over water: the wharf, the barge run, the lift and the Geoduck's deck. New moving
+parts and where their numbers live:
+
+| Thing | Where | Numbers |
+|---|---|---|
+| Barges and the lift (`Mover`) | `movers.rs` | 3 tiles wide, 6 px thick, 36 px/s, 45-frame pause at each end |
+| Seagull dive-bomber | `enemies::seagull` | sight 96 px sideways, 24-frame screech, dive 150 px/s, climbs home at 70 px/s |
+| Anchor sailor | `thrower` machine | the barista's timings (0.5 s windup, 2.5 s cooldown), lobs `ProjKind::Anchor` |
+| Geoduck | `boss.rs` (`BossKind::Geoduck`) | shares the boss timings below; its pattern is spouts through the deck and anchors |
+
+To make the barge run easier slow the movers or lengthen `PAUSE`; to make it harder, shorten
+the pause. `docks_act_*_is_beatable_by_every_hero` and the Geoduck proofs re-check it.
+
+## Level 3, Pioneer Square: `assets/levels/level3.txt`
+
+A 32-row map: the brick street on top (rows 14-15 are its floor), the buried city under it
+(hall floor at rows 24-25), and a cistern below that (floor at rows 30-31). You go down by
+the hatch at columns 150-153, climb out through the exit hole, and the Rat King's door is at
+column 352.
+
+| Thing | Where | Numbers |
+|---|---|---|
+| Rat | `enemies::rat` | 30 px/s patrol; hears you within 144 px sideways and 32 px up or down; 24-frame squeak, then a 22-frame charge at 160 px/s, then a 40-frame breather |
+| Rat pack (`Z`) | same | three rats 22 px apart, each tell 10 frames later than the last, so they arrive one after another |
+| Darkness | `render.rs` | the underground is 80% dark in 4 px dithered cells; your lantern lights 88 px, a wall lamp 60, the boss glows 110, a projectile 36 |
+| Rat King | `boss.rs` (`BossKind::RatKing`) | phase 1: 3 scurriers at 80 px/s, 28 px apart; phase 2: 90 px/s and a stink cloud; phase 3: 5 scurriers at 130 px/s, 24 px apart, and 2 clouds |
+
+If the dark is too dark, lower `UNDERGROUND_DARK` or raise `LANTERN`; a rat is easier to read
+when its squeak plays before it is lit, which is why the tell is a sound as well as ears-up.
+The Rat King's scurriers are 10x6 and spawned at its feet: to make the fight kinder, widen the
+gap between them before touching their speed.
+
+## Sound and music across levels
+
+Every level has its own two or three loops (level, Binky/starred, boss); the Square adds a
+fourth for below ground, chosen by the player's depth (`in_the_underground`), and its cue set
+adds `scurry`, `roar_ratking`, `drip` and `clink`. The last two are ambient: `ambient_cue` is
+a pure hash of the tick, about one drip every 3 s and a lantern clink near a lamp every
+1.5 s. All WAVs together must stay under `AUDIO_BUDGET` (2.4 MB); `make audio` regenerates
+them and `tools/test_audio.py` checks loop lengths and the budget.

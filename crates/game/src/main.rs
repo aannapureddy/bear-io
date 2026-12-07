@@ -283,7 +283,7 @@ async fn main() {
         audio.set_music(track);
 
         match (flow.screen, game.as_mut()) {
-            (Screen::Title, _) => screens::draw_title(visits),
+            (Screen::Title, _) => screens::draw_title(visits, flow.level),
             (Screen::Results, Some(g)) => screens::draw_results(
                 flow.hero,
                 flow.level,
@@ -292,7 +292,7 @@ async fn main() {
                 new_best,
                 &sprites,
             ),
-            (Screen::Results, None) => screens::draw_title(visits),
+            (Screen::Results, None) => screens::draw_title(visits, flow.level),
             (Screen::CharSelect, _) => screens::draw_char_select(flow.hero, flow.level, &sprites),
             (Screen::Playing | Screen::Paused, Some(g)) => {
                 let cam = g.world.camera();
@@ -322,7 +322,7 @@ async fn main() {
                 if flow.screen == Screen::Paused {
                     screens::draw_pause_overlay();
                 } else if g.world.is_dead() {
-                    screens::draw_death_line(g.world.stats().deaths);
+                    screens::draw_death_line(g.world.stats().deaths, g.level);
                 }
                 if g.card > 0 && flow.screen == Screen::Playing {
                     g.card -= 1;
@@ -330,7 +330,7 @@ async fn main() {
                 }
             }
             // Unreachable by construction (BeginLevel always creates a game).
-            (Screen::Playing | Screen::Paused, None) => screens::draw_title(visits),
+            (Screen::Playing | Screen::Paused, None) => screens::draw_title(visits, flow.level),
         }
         if notice.1 > 0 {
             notice.1 -= 1;
