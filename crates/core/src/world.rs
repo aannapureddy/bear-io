@@ -68,6 +68,7 @@ impl World {
                 SpawnKind::Octopus => enemies.push(Enemy::octopus(s.col, s.row)),
                 SpawnKind::Spider => enemies.push(Enemy::spider(s.col, s.row)),
                 SpawnKind::Junkie => enemies.push(Enemy::junkie(s.col, s.row)),
+                SpawnKind::TechBro => enemies.push(Enemy::techbro(s.col, s.row)),
                 SpawnKind::Milk => items.push(Item::placed(ItemKind::Milk, s.col, s.row)),
                 SpawnKind::Binky => items.push(Item::placed(ItemKind::Binky, s.col, s.row)),
                 _ => {}
@@ -326,6 +327,9 @@ impl World {
                                 events.push(Event::Bonk);
                                 let at = self.enemies[i].center();
                                 self.drop_beans(at);
+                                if let Some(debris) = self.enemies[i].bonk_debris() {
+                                    self.projectiles.push(debris);
+                                }
                             }
                         }
                         TargetEffect::BossHit | TargetEffect::None => {}
@@ -344,7 +348,10 @@ impl World {
         let body = self.player.aabb();
         let mut i = 0;
         while i < self.projectiles.len() {
-            if self.projectiles[i].aabb().overlaps(&body) {
+            // Harmless scenery (a flipped scooter) passes straight through.
+            let touching = self.projectiles[i].aabb().overlaps(&body)
+                && self.projectiles[i].effect() != Effect::None;
+            if touching {
                 let p = self.projectiles.remove(i);
                 match p.effect() {
                     Effect::Hurt => {
@@ -1364,6 +1371,76 @@ mod tests {
             w.step(&Input::default());
         }
         assert!(w.enemies().is_empty(), "shuffled off");
+    }
+
+    // ---- tech-bro
+
+    /// Tech-bro at col 20, player at col `px`; walls at both ends.
+    fn bro_level(px: usize) -> World {
+        let mut top: Vec<char> = ".".repeat(25).chars().collect();
+        top[px] = 'S';
+        top[20] = 'T';
+        let top: String = top.into_iter().collect();
+        settled(world_from(&[&top, FLOOR9]))
+    }
+
+    #[test]
+    fn a_charging_tech_bro_runs_you_over() {
+        let mut w = bro_level(12); // 8 tiles away: he notices you
+        w.set_player_tier(Tier::Big);
+        let mut hurt = false;
+        for _ in 0..200 {
+            hurt |= w.step(&Input::default()).contains(&Event::Hurt);
+        }
+        assert!(hurt, "he charges across the whole floor");
+    }
+
+    #[test]
+    fn stomping_a_tech_bro_bonks_him_flips_his_scooter_and_drops_beans() {
+        let mut w = bro_level(2);
+        // Hold him mid-skid so he is still (and still dangerous) under the drop.
+        w.enemies_mut_for_test()[0].state = crate::EnemyState::Skid(500);
+        let c = w.enemies()[0].center();
+        w.player_mut_for_test().pos = crate::Vec2::new(c.x - 7.0, c.y - 60.0);
+        let mut all = Events::new();
+        for _ in 0..60 {
+            all.extend(w.step(&Input::default()));
+            if all.contains(&Event::Bonk) {
+                break;
+            }
+        }
+        assert!(all.contains(&Event::Bonk));
+        assert!(!all.contains(&Event::Defeat) && !all.contains(&Event::Hurt));
+        assert!(w
+            .projectiles()
+            .iter()
+            .any(|p| p.kind == crate::ProjKind::Scooter));
+        assert_eq!(
+            w.items()
+                .iter()
+                .filter(|i| i.kind == ItemKind::Bean)
+                .count(),
+            crate::enemies::pedestrian::BEANS
+        );
+    }
+
+    #[test]
+    fn a_flipped_scooter_never_hurts_even_if_it_tumbles_through_you() {
+        let mut w = bro_level(2);
+        w.enemies_mut_for_test()[0].state = crate::EnemyState::Skid(500);
+        let c = w.enemies()[0].center();
+        w.player_mut_for_test().pos = crate::Vec2::new(c.x - 7.0, c.y - 60.0);
+        for _ in 0..60 {
+            w.step(&Input::default());
+            if w.enemies()[0].is_bonked() {
+                break;
+            }
+        }
+        // Stay right where the scooter flies; nothing should hurt or consume it.
+        for _ in 0..90 {
+            let ev = w.step(&Input::default());
+            assert!(!ev.contains(&Event::Hurt));
+        }
     }
 
     #[test]

@@ -17,6 +17,21 @@ pub enum EnemyKind {
     Octopus,
     Spider,
     Junkie,
+    TechBro,
+}
+
+/// Tech-bro on a scooter (GDD section 7): a charger.
+pub mod techbro {
+    pub const SIZE: (f32, f32) = (14.0, 18.0);
+    /// Wakes up once the player is within this far (a bit over half a screen)...
+    pub const SIGHT_X: f32 = 176.0;
+    /// ...and this far above or below.
+    pub const SIGHT_Y: f32 = 96.0;
+    pub const CHARGE_SPEED: f32 = 140.0;
+    /// Skidding to a stop at a wall or ledge before charging back; frames.
+    pub const SKID: u16 = 18;
+    /// The flipped scooter's launch velocity (x is multiplied by the shuffle direction).
+    pub const SCOOTER_VEL: (f32, f32) = (80.0, -140.0);
 }
 
 /// Shared by every pedestrian: they are bonked, never killed (GDD section 7).
@@ -113,6 +128,10 @@ pub enum EnemyState {
     Wake(u16),
     /// Junkie: lunging at the player; frames left.
     Lunge(u16),
+    /// Tech-bro: charging in a straight line.
+    Charge,
+    /// Tech-bro: skidding to a stop at a wall or ledge; frames left.
+    Skid(u16),
     /// Pedestrian: bonked, stars spinning; frames left.
     Bonked(u16),
     /// Pedestrian: shuffling away after a bonk; frames left.
@@ -154,6 +173,27 @@ impl Enemy {
             home: Vec2::default(),
             clock: 0,
         }
+    }
+
+    /// A tech-bro on a scooter at the floor of tile (`col`, `row`).
+    pub fn techbro(col: i32, row: i32) -> Self {
+        Self::standing(EnemyKind::TechBro, techbro::SIZE, col, row)
+    }
+
+    /// The scooter that flies off when a tech-bro is bonked (the caller adds it
+    /// to the world's projectiles); `None` for anyone else.
+    pub fn bonk_debris(&self) -> Option<Projectile> {
+        if self.kind != EnemyKind::TechBro {
+            return None;
+        }
+        let (vx, vy) = techbro::SCOOTER_VEL;
+        // Flung in the direction opposite his shuffle (he is facing away from the bonk).
+        let c = self.center();
+        Some(Projectile::new(
+            ProjKind::Scooter,
+            Vec2::new(c.x, self.pos.y + self.size.y - 3.0),
+            Vec2::new(-vx * f32::from(self.facing), vy),
+        ))
     }
 
     /// A junkie shambling on the floor of tile (`col`, `row`).
@@ -202,7 +242,7 @@ impl Enemy {
     pub fn class(&self) -> EnemyClass {
         match self.kind {
             EnemyKind::Crab | EnemyKind::Octopus | EnemyKind::Spider => EnemyClass::Burpin,
-            EnemyKind::Junkie => EnemyClass::Pedestrian,
+            EnemyKind::Junkie | EnemyKind::TechBro => EnemyClass::Pedestrian,
         }
     }
 
@@ -275,7 +315,51 @@ impl Enemy {
             EnemyKind::Octopus => self.step_octopus(map, player),
             EnemyKind::Spider => self.step_spider(map, player),
             EnemyKind::Junkie => self.step_junkie(map, player),
+            EnemyKind::TechBro => self.step_techbro(map, player),
         }
+    }
+
+    /// Waits until the player is nearby, then charges back and forth along his
+    /// stretch of floor, skidding and reversing at every wall and ledge.
+    fn step_techbro(&mut self, map: &Tilemap, player: Aabb) -> Option<Projectile> {
+        match self.state {
+            EnemyState::Patrol => {
+                self.fall(map);
+                let c = self.center();
+                let p = Vec2::new(player.x + player.w / 2.0, player.y + player.h / 2.0);
+                if (p.x - c.x).abs() <= techbro::SIGHT_X && (p.y - c.y).abs() <= techbro::SIGHT_Y {
+                    self.face_player(player);
+                    self.state = EnemyState::Charge;
+                }
+            }
+            EnemyState::Charge => {
+                if self.ledge_ahead(map) || self.walk_blindly(map, techbro::CHARGE_SPEED) {
+                    self.state = EnemyState::Skid(techbro::SKID);
+                }
+            }
+            EnemyState::Skid(left) => {
+                self.fall(map);
+                self.state = if left > 1 {
+                    EnemyState::Skid(left - 1)
+                } else {
+                    self.facing = -self.facing;
+                    EnemyState::Charge
+                };
+            }
+            _ => {}
+        }
+        None
+    }
+
+    /// Is there no floor under the leading edge a step ahead?
+    fn ledge_ahead(&self, map: &Tilemap) -> bool {
+        let step = techbro::CHARGE_SPEED * DT;
+        let front = if self.facing > 0 {
+            self.pos.x + self.size.x + step
+        } else {
+            self.pos.x - step - 2.0
+        };
+        !grounded(map, Aabb::new(front, self.pos.y, 2.0, self.size.y))
     }
 
     /// Bonked pedestrians: stars for a moment, then shuffle off. Returns true
@@ -749,6 +833,125 @@ mod tests {
     #[test]
     fn a_crab_is_a_burpin() {
         assert_eq!(Enemy::crab(0, 0).class(), EnemyClass::Burpin);
+    }
+
+    // ---- tech-bro
+
+    /// A 20-tile floor (x 16..304 usable), walls at both ends.
+    fn bro_map() -> Tilemap {
+        map(&[
+            "#..................#",
+            "#S.................#",
+            "####################",
+        ])
+    }
+
+    fn bro_at(col: i32) -> (Tilemap, Enemy) {
+        let m = bro_map();
+        let mut e = Enemy::techbro(col, 1);
+        settle(&mut e, &m);
+        (m, e)
+    }
+
+    #[test]
+    fn a_tech_bro_waits_until_you_are_nearly_on_screen() {
+        let (m, mut e) = bro_at(10);
+        let c = e.center();
+        for _ in 0..60 {
+            e.step(&m, player_at(Vec2::new(c.x + 177.0, c.y)));
+        }
+        assert_eq!(e.state, EnemyState::Patrol, "idle, not moving");
+        assert_eq!(e.pos.x, 10.0 * 16.0 + 1.0, "stays put");
+        e.step(&m, player_at(Vec2::new(c.x + 176.0, c.y)));
+        assert_eq!(e.state, EnemyState::Charge);
+        assert_eq!(e.facing, 1, "charges toward the player");
+        let (m, mut e) = bro_at(10);
+        let c = e.center();
+        e.step(&m, player_at(Vec2::new(c.x, c.y - 97.0)));
+        assert_eq!(e.state, EnemyState::Patrol, "a floor too high");
+    }
+
+    #[test]
+    fn he_charges_at_140_px_per_second_in_a_straight_line() {
+        let (m, mut e) = bro_at(4);
+        e.step(&m, player_at(Vec2::new(200.0, e.center().y)));
+        assert_eq!(e.state, EnemyState::Charge);
+        let (x0, y0) = (e.pos.x, e.pos.y);
+        let far = player_at(Vec2::new(200.0, e.center().y));
+        for _ in 0..30 {
+            e.step(&m, far);
+        }
+        assert!((e.pos.x - x0 - 70.0).abs() < 0.01, "moved {}", e.pos.x - x0);
+        assert_eq!(e.pos.y, y0, "straight line");
+    }
+
+    #[test]
+    fn at_a_wall_he_skids_for_a_third_of_a_second_then_charges_back() {
+        let (m, mut e) = bro_at(15);
+        let p = player_at(Vec2::new(250.0, e.center().y));
+        e.step(&m, p);
+        // Run into the right wall (x = 304).
+        let mut skid_started = None;
+        for i in 0..100 {
+            e.step(&m, p);
+            assert!(e.aabb().right() <= 304.0 + 0.01, "never inside the wall");
+            if matches!(e.state, EnemyState::Skid(_)) {
+                skid_started = Some(i);
+                break;
+            }
+        }
+        assert!(skid_started.is_some());
+        let at = e.pos.x;
+        for _ in 0..usize::from(techbro::SKID) - 1 {
+            e.step(&m, p);
+            assert_eq!(e.pos.x, at, "stationary while skidding");
+            assert!(matches!(e.state, EnemyState::Skid(_)));
+        }
+        e.step(&m, p);
+        assert_eq!(e.state, EnemyState::Charge);
+        assert_eq!(e.facing, -1, "now heading back");
+        e.step(&m, p);
+        assert!(e.pos.x < at, "moving away from the wall");
+    }
+
+    #[test]
+    fn he_reverses_at_ledges_instead_of_riding_off() {
+        // Floor ends at col 8; pit beyond.
+        let m = map(&["S..............", "#########......"]);
+        let mut e = Enemy::techbro(3, 0);
+        settle(&mut e, &m);
+        let p = player_at(Vec2::new(200.0, e.center().y));
+        let mut reversals = 0;
+        let mut last = e.facing;
+        for _ in 0..900 {
+            e.step(&m, p);
+            assert!(!e.is_gone(&m), "fell off");
+            assert!(e.aabb().x < 9.0 * 16.0 - 2.0, "x {}", e.pos.x);
+            if e.facing != last {
+                reversals += 1;
+                last = e.facing;
+            }
+        }
+        assert!(
+            reversals >= 4,
+            "kept patrolling back and forth: {reversals}"
+        );
+    }
+
+    #[test]
+    fn a_bonked_tech_bro_loses_his_scooter_and_shuffles_off() {
+        let (m, mut e) = bro_at(10);
+        e.step(&m, player_at(Vec2::new(250.0, e.center().y)));
+        assert!(e.bonk(e.center().x - 10.0));
+        let scooter = e.bonk_debris().expect("a scooter");
+        assert_eq!(scooter.kind, ProjKind::Scooter);
+        assert_eq!(scooter.effect(), crate::projectiles::Effect::None);
+        assert!(Enemy::junkie(1, 0).bonk_debris().is_none());
+        for _ in 0..usize::from(pedestrian::BONK + pedestrian::SHUFFLE) {
+            e.step(&m, FAR);
+        }
+        assert!(e.is_gone(&m));
+        assert_eq!(e.class(), EnemyClass::Pedestrian);
     }
 
     // ---- junkie

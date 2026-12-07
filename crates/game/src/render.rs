@@ -63,6 +63,7 @@ pub fn draw_world(world: &World) {
             | SpawnKind::Octopus
             | SpawnKind::Spider
             | SpawnKind::Junkie
+            | SpawnKind::TechBro
             | SpawnKind::CrateDurpin
             | SpawnKind::CrateMilk
             | SpawnKind::CrateBinky
@@ -71,7 +72,7 @@ pub fn draw_world(world: &World) {
             | SpawnKind::Binky => continue,
             SpawnKind::Checkpoint => GREEN,
             SpawnKind::Bean => GOLD,
-            SpawnKind::TechBro | SpawnKind::Barista | SpawnKind::Fishmonger => ORANGE,
+            SpawnKind::Barista | SpawnKind::Fishmonger => ORANGE,
         };
         let (x, y) = (s.col as f32 * t, s.row as f32 * t);
         draw_rectangle(x + 4.0, y + 4.0, 8.0, 8.0, color);
@@ -82,6 +83,77 @@ pub fn draw_world(world: &World) {
         let (x, y) = (e.pos.x.round(), e.pos.y.round());
         let (w, h) = (e.size().x, e.size().y);
         match e.kind {
+            EnemyKind::TechBro => {
+                let tick = world.tick();
+                let shuffling = matches!(e.state, EnemyState::Shuffle(_));
+                let alpha = if shuffling { 0.55 } else { 1.0 };
+                let riding = !e.is_bonked();
+                let face = f32::from(e.facing);
+                let steel = Color::new(0.75, 0.75, 0.80, 1.0);
+                // Scooter deck and wheels, only while he still has it.
+                if riding {
+                    draw_rectangle(x - 1.0, y + h - 3.0, w + 2.0, 2.0, steel);
+                    draw_rectangle(x - 1.0, y + h - 2.0, 3.0, 2.0, BLACK);
+                    draw_rectangle(x + w - 2.0, y + h - 2.0, 3.0, 2.0, BLACK);
+                    // Handlebar post on the facing side.
+                    let post = if face > 0.0 { x + w - 2.0 } else { x + 1.0 };
+                    draw_rectangle(post, y + 8.0, 1.0, h - 11.0, steel);
+                }
+                // Vest, shirt, gelled hair.
+                draw_rectangle(
+                    x + 2.0,
+                    y + 6.0,
+                    w - 4.0,
+                    8.0,
+                    Color::new(0.20, 0.30, 0.45, alpha),
+                );
+                draw_rectangle(
+                    x + 4.0,
+                    y + 6.0,
+                    w - 8.0,
+                    4.0,
+                    Color::new(0.85, 0.88, 0.92, alpha),
+                );
+                draw_rectangle(x + 3.0, y, 8.0, 6.0, Color::new(0.90, 0.74, 0.60, alpha));
+                draw_rectangle(
+                    x + 3.0,
+                    y - 1.0,
+                    8.0,
+                    2.0,
+                    Color::new(0.15, 0.10, 0.05, alpha),
+                );
+                draw_rectangle(x + 5.0 + face * 2.0, y + 3.0, 2.0, 1.0, BLACK);
+                if let EnemyState::Skid(_) = e.state {
+                    // Sparks off the wheels.
+                    let s = (tick / 2 % 3) as f32;
+                    draw_rectangle(
+                        x + w / 2.0 - face * (w / 2.0 + 2.0 + s),
+                        y + h - 4.0 - s,
+                        2.0,
+                        2.0,
+                        YELLOW,
+                    );
+                    draw_rectangle(
+                        x + w / 2.0 - face * (w / 2.0 + 5.0 + s),
+                        y + h - 2.0,
+                        2.0,
+                        1.0,
+                        WHITE,
+                    );
+                }
+                if let EnemyState::Bonked(_) = e.state {
+                    for k in 0..3 {
+                        let a = (tick as f32 * 0.25) + k as f32 * 2.1;
+                        draw_rectangle(
+                            x + 6.0 + a.cos() * 7.0,
+                            y - 4.0 + a.sin() * 2.0,
+                            2.0,
+                            2.0,
+                            YELLOW,
+                        );
+                    }
+                }
+            }
             EnemyKind::Junkie => {
                 let tick = world.tick();
                 let (nod, wake, shuffling) = (
@@ -222,7 +294,13 @@ pub fn draw_world(world: &World) {
     for p in world.projectiles() {
         let b = p.aabb();
         let (x, y) = (b.x.round(), b.y.round());
-        if p.kind == ProjKind::Web {
+        if p.kind == ProjKind::Scooter {
+            let steel = Color::new(0.75, 0.75, 0.80, 1.0);
+            draw_rectangle(x, y + 2.0, b.w, 2.0, steel);
+            draw_rectangle(x, y + 3.0, 3.0, 3.0, BLACK);
+            draw_rectangle(x + b.w - 3.0, y + 3.0, 3.0, 3.0, BLACK);
+            draw_rectangle(x + 6.0, y - 4.0, 1.0, 6.0, steel);
+        } else if p.kind == ProjKind::Web {
             let c = Color::new(0.95, 0.95, 1.0, 0.8);
             draw_rectangle(x, y + 7.0, b.w, 2.0, c);
             draw_rectangle(x + 7.0, y, 2.0, b.h, c);

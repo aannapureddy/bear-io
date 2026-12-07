@@ -15,6 +15,8 @@ pub enum ProjKind {
     Ink,
     /// Spider burp: a sticky puff that drifts and slows whoever it touches.
     Web,
+    /// A bonked tech-bro's scooter, flipped away (harmless scenery).
+    Scooter,
 }
 
 /// What touching a projectile does to the player.
@@ -33,6 +35,7 @@ impl ProjKind {
             ProjKind::Bubble => Vec2::new(10.0, 10.0),
             ProjKind::Ink => Vec2::new(8.0, 8.0),
             ProjKind::Web => Vec2::new(16.0, 16.0),
+            ProjKind::Scooter => Vec2::new(14.0, 6.0),
         }
     }
 
@@ -40,6 +43,7 @@ impl ProjKind {
         match self {
             ProjKind::Bubble | ProjKind::Ink => Effect::Hurt,
             ProjKind::Web => Effect::Slow,
+            ProjKind::Scooter => Effect::None,
         }
     }
 
@@ -47,7 +51,7 @@ impl ProjKind {
     pub fn gravity(self) -> f32 {
         match self {
             ProjKind::Bubble | ProjKind::Web => 0.0,
-            ProjKind::Ink => 400.0,
+            ProjKind::Ink | ProjKind::Scooter => 400.0,
         }
     }
 
@@ -57,6 +61,7 @@ impl ProjKind {
             ProjKind::Bubble => 180, // pops after ~3 s
             ProjKind::Ink => 300,
             ProjKind::Web => 45,
+            ProjKind::Scooter => 90,
         }
     }
 }
@@ -116,12 +121,13 @@ impl Projectile {
     pub fn step(&mut self, map: &Tilemap) -> Option<Projectile> {
         self.ttl = self.ttl.saturating_sub(1);
         match self.kind {
-            ProjKind::Bubble | ProjKind::Ink | ProjKind::Web => {
+            ProjKind::Bubble | ProjKind::Ink | ProjKind::Web | ProjKind::Scooter => {
                 self.vel.y += self.kind.gravity() * DT;
                 self.pos.x += self.vel.x * DT;
                 self.pos.y += self.vel.y * DT;
-                // Bubbles and ink pop on anything solid.
-                if overlaps_solid(map, self.aabb()) {
+                // Bubbles and ink pop on anything solid; a flipped scooter just
+                // tumbles through for its short life.
+                if self.kind != ProjKind::Scooter && overlaps_solid(map, self.aabb()) {
                     self.ttl = 0;
                 }
                 None
@@ -224,6 +230,24 @@ mod tests {
         assert!(!w.is_expired());
         w.step(&m);
         assert!(w.is_expired());
+    }
+
+    #[test]
+    fn a_flipped_scooter_is_harmless_tumbling_scenery() {
+        assert_eq!(ProjKind::Scooter.effect(), Effect::None);
+        let m = open_map();
+        let mut s = Projectile::new(
+            ProjKind::Scooter,
+            Vec2::new(40.0, 20.0),
+            Vec2::new(80.0, -140.0),
+        );
+        let y0 = s.pos.y;
+        s.step(&m);
+        assert!(s.pos.y < y0, "flips upward first");
+        for _ in 0..89 {
+            s.step(&m);
+        }
+        assert!(s.is_expired());
     }
 
     #[test]
