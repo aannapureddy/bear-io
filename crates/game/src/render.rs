@@ -482,6 +482,31 @@ pub fn draw_world(world: &World) {
         }
     }
 
+    // Murpin's probe beam: bright core with a glow, fading as it expires.
+    if let Some(beam) = world.beam() {
+        let r = beam.rect();
+        let fade = f32::from(beam.ttl) / f32::from(bear_core::abilities::BEAM_FRAMES);
+        let glow = if beam.powered {
+            Color::new(1.0, 0.85, 0.2, 0.55 * fade)
+        } else {
+            Color::new(0.95, 0.45, 0.75, 0.55 * fade)
+        };
+        draw_rectangle(
+            r.x.round(),
+            (r.y - 1.0).round(),
+            r.w.round(),
+            r.h + 2.0,
+            glow,
+        );
+        draw_rectangle(
+            r.x.round(),
+            (r.y + 1.0).round(),
+            r.w.round(),
+            r.h - 2.0,
+            WHITE,
+        );
+    }
+
     // Player: pixel-snapped hitbox plus a 2px "eye" on the facing side.
     // Hidden while dead; blinks while invulnerable after a hit.
     let p = world.player();

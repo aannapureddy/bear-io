@@ -1,7 +1,7 @@
 //! The deterministic game world.
 
 use crate::{
-    abilities::AbilityState,
+    abilities::{self, AbilityState, Beam},
     camera::Camera,
     collide::touches_pit,
     enemies::Enemy,
@@ -39,6 +39,7 @@ pub struct World {
     enemies: Vec<Enemy>,
     projectiles: Vec<Projectile>,
     ability: AbilityState,
+    beam: Option<Beam>,
     beans: u32,
 }
 
@@ -92,6 +93,7 @@ impl World {
             enemies,
             projectiles: Vec::new(),
             ability: AbilityState::new(),
+            beam: None,
             beans: 0,
             map,
         }
@@ -166,7 +168,11 @@ impl World {
             hero: self.hero,
             powered,
         });
-        // The effects (beam, thrown binky, dash) arrive with #23, #24 and #25.
+        match self.hero {
+            Hero::Murpin => self.zap(powered, events),
+            // Spawn's toss and Bear's dash arrive with #24 and #25.
+            Hero::Spawn | Hero::Bear => {}
+        }
     }
 
     /// Beans collected (score).
@@ -347,24 +353,8 @@ impl World {
                             self.player.stomp_bounce(input.jump, &self.tuning);
                         }
                     }
-                    match rules::resolve_attack(attack, target) {
-                        TargetEffect::Defeat => {
-                            self.enemies[i].defeat();
-                            events.push(Event::Defeat);
-                        }
-                        TargetEffect::Bonk => {
-                            let from = body.x + body.w / 2.0;
-                            if self.enemies[i].bonk(from) {
-                                events.push(Event::Bonk);
-                                let at = self.enemies[i].center();
-                                self.drop_beans(at);
-                                if let Some(debris) = self.enemies[i].bonk_debris() {
-                                    self.projectiles.push(debris);
-                                }
-                            }
-                        }
-                        TargetEffect::BossHit | TargetEffect::None => {}
-                    }
+                    let effect = rules::resolve_attack(attack, target);
+                    self.apply_effect(i, effect, body.x + body.w / 2.0, events);
                 }
                 Contact::HurtPlayer => {
                     events.extend(self.hurt_player());
@@ -412,6 +402,45 @@ impl World {
         }
     }
 
+    /// Apply what an attack does to enemy `i`; `from_x` is where it came from
+    /// (a bonked pedestrian shuffles away from it).
+    fn apply_effect(&mut self, i: usize, effect: TargetEffect, from_x: f32, events: &mut Events) {
+        match effect {
+            TargetEffect::Defeat => {
+                self.enemies[i].defeat();
+                events.push(Event::Defeat);
+            }
+            TargetEffect::Bonk => {
+                if self.enemies[i].bonk(from_x) {
+                    events.push(Event::Bonk);
+                    let at = self.enemies[i].center();
+                    self.drop_beans(at);
+                    if let Some(debris) = self.enemies[i].bonk_debris() {
+                        self.projectiles.push(debris);
+                    }
+                }
+            }
+            TargetEffect::BossHit | TargetEffect::None => {}
+        }
+    }
+
+    /// Murpin's Probe Zap.
+    fn zap(&mut self, powered: bool, events: &mut Events) {
+        let body = self.player.aabb();
+        let (beam, hits) =
+            abilities::fire_zap(&self.map, body, self.player.facing, powered, &self.enemies);
+        self.beam = Some(beam);
+        for i in hits {
+            let effect = rules::resolve_attack(Attack::Ability, self.enemies[i].target());
+            self.apply_effect(i, effect, body.x + body.w / 2.0, events);
+        }
+    }
+
+    /// The beam currently on screen, if any.
+    pub fn beam(&self) -> Option<&Beam> {
+        self.beam.as_ref()
+    }
+
     /// Toss a few beans out of a bonked pedestrian's pockets.
     fn drop_beans(&mut self, from: crate::Vec2) {
         let n = crate::enemies::pedestrian::BEANS;
@@ -423,6 +452,7 @@ impl World {
 
     fn respawn(&mut self, events: &mut Events) {
         self.projectiles.clear();
+        self.beam = None;
         self.ability.reset();
         let (col, row) = self.checkpoint;
         self.player = Player::at_tile(col, row);
@@ -446,6 +476,12 @@ impl World {
             }
         } else {
             self.ability.tick();
+            if let Some(b) = &mut self.beam {
+                b.ttl = b.ttl.saturating_sub(1);
+            }
+            if self.beam.is_some_and(|b| b.ttl == 0) {
+                self.beam = None;
+            }
             let prev_bottom = self.player.aabb().bottom();
             let player = self
                 .player
@@ -1748,6 +1784,145 @@ mod tests {
         }
         step_until(&mut w, &Input::default(), Event::Respawn, 100);
         assert!(w.ability().is_ready(), "fresh cooldown after respawning");
+    }
+
+    // ---- Murpin's Probe Zap
+
+    /// Floor world: Murpin at col 2, crabs wherever `crab_cols` says.
+    fn zap_level(hero: Hero, crab_cols: &[usize]) -> World {
+        let mut top: Vec<char> = ".".repeat(30).chars().collect();
+        top[2] = 'S';
+        for &c in crab_cols {
+            top[c] = 'C';
+        }
+        let top: String = top.into_iter().collect();
+        let floor = "#".repeat(30);
+        settled(World::new(
+            Tilemap::parse(&format!("{top}\n{floor}")).unwrap(),
+            hero,
+        ))
+    }
+
+    #[test]
+    fn murpins_zap_defeats_the_crab_in_front_of_him_without_touching_him() {
+        let mut w = zap_level(Hero::Murpin, &[6]);
+        let ev = w.step(&X);
+        assert!(ev.contains(&Event::Defeat));
+        assert!(!ev.contains(&Event::Hurt) && !ev.contains(&Event::Stomp));
+        assert!(w.enemies()[0].is_defeated());
+        assert!(w.beam().is_some());
+    }
+
+    #[test]
+    fn the_beam_is_visible_for_eight_frames() {
+        let mut w = zap_level(Hero::Murpin, &[]);
+        // Count the frames it is on screen: the firing frame plus those after.
+        w.step(&X);
+        let mut visible = usize::from(w.beam().is_some());
+        for _ in 0..30 {
+            w.step(&Input::default());
+            visible += usize::from(w.beam().is_some());
+        }
+        assert_eq!(visible, usize::from(crate::abilities::BEAM_FRAMES));
+        assert!(w.beam().is_none());
+    }
+
+    #[test]
+    fn a_zap_bonks_pedestrians_and_drops_beans_never_defeating_them() {
+        let mut top: Vec<char> = ".".repeat(30).chars().collect();
+        top[2] = 'S';
+        top[6] = 'J';
+        let top: String = top.into_iter().collect();
+        let mut w = settled(World::new(
+            Tilemap::parse(&format!("{top}\n{}", "#".repeat(30))).unwrap(),
+            Hero::Murpin,
+        ));
+        w.enemies_mut_for_test()[0].state = crate::EnemyState::Nod(10_000);
+        let ev = w.step(&X);
+        assert!(ev.contains(&Event::Bonk));
+        assert!(!ev.contains(&Event::Defeat));
+        assert_eq!(
+            w.items()
+                .iter()
+                .filter(|i| i.kind == ItemKind::Bean)
+                .count(),
+            crate::enemies::pedestrian::BEANS
+        );
+    }
+
+    #[test]
+    fn unpowered_zaps_one_enemy_and_powered_zaps_the_whole_line() {
+        let mut plain = zap_level(Hero::Murpin, &[5, 7, 9]);
+        let ev = plain.step(&X);
+        assert_eq!(count(&ev, Event::Defeat), 1, "only the nearest");
+        assert_eq!(
+            plain.enemies().iter().filter(|e| e.is_defeated()).count(),
+            1
+        );
+
+        // Murpin's front edge is at x = 47; powered reach is 128 px (to col 10).
+        let mut strong = zap_level(Hero::Murpin, &[5, 7, 9, 10, 12]);
+        strong.set_player_tier(Tier::Powered);
+        let ev = strong.step(&X);
+        assert_eq!(
+            count(&ev, Event::Defeat),
+            4,
+            "pierces the four within 8 tiles, not the fifth"
+        );
+        assert!(strong.beam().unwrap().powered);
+    }
+
+    #[test]
+    fn range_is_five_tiles_unpowered() {
+        let mut w = zap_level(Hero::Murpin, &[10]); // 8 tiles away
+        let ev = w.step(&X);
+        assert!(!ev.contains(&Event::Defeat), "out of reach");
+        let mut w = zap_level(Hero::Murpin, &[10]);
+        w.set_player_tier(Tier::Powered);
+        assert!(
+            w.step(&X).contains(&Event::Defeat),
+            "powered reaches 8 tiles"
+        );
+    }
+
+    #[test]
+    fn the_zap_goes_the_way_murpin_faces() {
+        let mut top: Vec<char> = ".".repeat(30).chars().collect();
+        top[10] = 'S';
+        top[6] = 'C';
+        let top: String = top.into_iter().collect();
+        let mut w = settled(World::new(
+            Tilemap::parse(&format!("{top}\n{}", "#".repeat(30))).unwrap(),
+            Hero::Murpin,
+        ));
+        w.set_player_tier(Tier::Powered); // so a hit doesn't kill us while turning
+        let left = Input {
+            left: true,
+            ..Input::default()
+        };
+        w.step(&left);
+        let ev = w.step(&Input { x: true, ..left });
+        assert!(ev.contains(&Event::Defeat) || w.enemies()[0].is_defeated());
+    }
+
+    #[test]
+    fn other_heroes_do_not_zap() {
+        for hero in [Hero::Spawn, Hero::Bear] {
+            let mut w = zap_level(hero, &[5]);
+            w.step(&X);
+            assert!(w.beam().is_none(), "{hero:?}");
+            assert!(!w.enemies()[0].is_defeated());
+        }
+    }
+
+    #[test]
+    fn a_cooling_down_zap_does_nothing() {
+        let mut w = zap_level(Hero::Murpin, &[5, 7]);
+        w.step(&X);
+        w.step(&Input::default());
+        let ev = w.step(&X);
+        assert!(ev.is_empty(), "on cooldown: {ev:?}");
+        assert!(!w.enemies()[1].is_defeated());
     }
 
     #[test]
