@@ -7,7 +7,18 @@ use bear_core::{FixedStepper, Flow, FlowEvent, Hero, Input, Screen, Tilemap, UiI
 use macroquad::prelude::*;
 use view::PixelView;
 
-const LEVEL: &str = include_str!("../../../assets/levels/greybox.txt");
+const LEVEL1: &str = include_str!("../../../assets/levels/level1.txt");
+#[cfg(not(target_arch = "wasm32"))]
+const GREYBOX: &str = include_str!("../../../assets/levels/greybox.txt");
+
+/// Level 1, or (native only) the greybox test level with `BEARIO_LEVEL=greybox`.
+fn level_source() -> &'static str {
+    #[cfg(not(target_arch = "wasm32"))]
+    if std::env::var("BEARIO_LEVEL").as_deref() == Ok("greybox") {
+        return GREYBOX;
+    }
+    LEVEL1
+}
 
 fn window_conf() -> Conf {
     Conf {
@@ -59,7 +70,7 @@ struct Game {
 
 impl Game {
     fn new(hero: Hero) -> Self {
-        let level = Tilemap::parse(LEVEL).expect("assets/levels/greybox.txt is valid");
+        let level = Tilemap::parse(level_source()).expect("the level file is valid");
         Self {
             world: World::new(level, hero),
             stepper: FixedStepper::new(),

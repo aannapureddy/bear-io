@@ -17,6 +17,10 @@
 //! | `S`  | player spawn (exactly one) |
 //! | `F`  | checkpoint flag |
 //! | `*`  | coffee bean |
+//! | `x`  | "press X" hint: a keycap drawn in the world (no collision) |
+//! | `G`  | boss door: crossing it closes the arena behind you and starts the fight |
+//! | `K`  | the boss, a Giant Burping Octopus (dormant until the door is crossed) |
+//! | `d`  | where the phase-2 Durpin drops during the boss fight |
 //! | `C` `O` `W` | crab, octopus, spider (web) |
 //! | `J` `T` `B` `M` | junkie, tech-bro, barista, fishmonger (monger) |
 //!
@@ -64,6 +68,14 @@ pub enum SpawnKind {
     CrateBinky,
     /// A Baby Binky hovering in the level.
     Binky,
+    /// An in-world "press X" prompt.
+    Hint,
+    /// The boss-arena door (also the boss checkpoint).
+    BossDoor,
+    /// The boss.
+    Boss,
+    /// Where the boss fight's mid-fight Durpin lands.
+    DurpinDrop,
 }
 
 /// A spawn marker at a tile coordinate (column, row), row 0 at the top.
@@ -192,6 +204,10 @@ impl Tilemap {
                             'D' => SpawnKind::Durpin,
                             'V' => SpawnKind::Milk,
                             'P' => SpawnKind::Binky,
+                            'x' => SpawnKind::Hint,
+                            'G' => SpawnKind::BossDoor,
+                            'K' => SpawnKind::Boss,
+                            'd' => SpawnKind::DurpinDrop,
                             ch => {
                                 return Err(LevelError::UnknownChar {
                                     line,
@@ -287,6 +303,21 @@ mod tests {
         Tilemap::parse(s)
     }
 
+    /// Level 1 is the shipped level: it must always parse, with one spawn.
+    #[test]
+    fn level1_parses_and_is_a_clean_rectangle() {
+        let src = include_str!("../../../assets/levels/level1.txt");
+        let map = Tilemap::parse(src).expect("level1.txt parses");
+        let spawns = map
+            .spawns()
+            .iter()
+            .filter(|s| s.kind == SpawnKind::Player)
+            .count();
+        assert_eq!(spawns, 1);
+        assert_eq!(map.height(), 12);
+        assert!(map.width() >= 100);
+    }
+
     #[test]
     fn parses_terrain_and_spawns() {
         let m = parse("..F.\nS.C*\n#=~?\n").unwrap();
@@ -357,16 +388,16 @@ mod tests {
 
     #[test]
     fn unknown_chars_report_line_and_column() {
-        let err = parse("; c\nS.\n.x\n").unwrap_err();
+        let err = parse("; c\nS.\n.@\n").unwrap_err();
         assert_eq!(
             err,
             LevelError::UnknownChar {
                 line: 3,
                 col: 2,
-                ch: 'x'
+                ch: '@'
             }
         );
-        assert_eq!(err.to_string(), "line 3, col 2: unknown tile 'x'");
+        assert_eq!(err.to_string(), "line 3, col 2: unknown tile '@'");
     }
 
     #[test]

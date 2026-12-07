@@ -78,7 +78,14 @@ impl World {
                 SpawnKind::Milk => items.push(Item::placed(ItemKind::Milk, s.col, s.row)),
                 SpawnKind::Binky => items.push(Item::placed(ItemKind::Binky, s.col, s.row)),
                 SpawnKind::Bean => items.push(Item::placed(ItemKind::Bean, s.col, s.row)),
-                SpawnKind::Player | SpawnKind::Checkpoint => {}
+                // Hints are drawn straight from the map; the rest arrive with
+                // checkpoints (#30) and the boss (#31, #32).
+                SpawnKind::Player
+                | SpawnKind::Checkpoint
+                | SpawnKind::Hint
+                | SpawnKind::BossDoor
+                | SpawnKind::Boss
+                | SpawnKind::DurpinDrop => {}
             }
         }
         Self {

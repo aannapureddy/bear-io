@@ -16,6 +16,8 @@ pub mod items;
 pub mod level;
 pub mod math;
 pub mod player;
+#[cfg(test)]
+mod playthrough;
 pub mod projectiles;
 pub mod rules;
 pub mod stepper;

@@ -85,7 +85,23 @@ pub fn draw_world(world: &World) {
             | SpawnKind::Durpin
             | SpawnKind::Milk
             | SpawnKind::Binky
-            | SpawnKind::Bean => continue,
+            | SpawnKind::Bean
+            | SpawnKind::BossDoor
+            | SpawnKind::Boss
+            | SpawnKind::DurpinDrop => continue,
+            SpawnKind::Hint => {
+                // A keycap with an X, bobbing gently: "press X here".
+                let bob = ((world.tick() / 20) % 2) as f32;
+                let (x, y) = (s.col as f32 * t + 1.0, s.row as f32 * t + 1.0 - bob);
+                draw_rectangle(x, y, 14.0, 14.0, Color::new(0.93, 0.91, 0.85, 1.0));
+                draw_rectangle(x, y + 12.0, 14.0, 2.0, Color::new(0.60, 0.55, 0.50, 1.0));
+                for k in 0..8 {
+                    let k = k as f32;
+                    draw_rectangle(x + 3.0 + k, y + 2.0 + k, 1.0, 1.0, BLACK);
+                    draw_rectangle(x + 10.0 - k, y + 2.0 + k, 1.0, 1.0, BLACK);
+                }
+                continue;
+            }
             SpawnKind::Checkpoint => GREEN,
         };
         let (x, y) = (s.col as f32 * t, s.row as f32 * t);

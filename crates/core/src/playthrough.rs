@@ -1,0 +1,294 @@
+//! A search-based bot that plays levels headlessly (tests only).
+//!
+//! `World::step` is pure and deterministic, so we can *try* input sequences:
+//! a beam search over short blocks of held keys, always keeping the states that
+//! got furthest right without taking a hit. If it reaches the goal, the level is
+//! beatable with the real physics, and the frame count is a lower bound on how
+//! long a perfect player needs (a human takes roughly twice as long).
+//!
+//! Slow in debug builds, so the long runs are `#[ignore]`d; run them with
+//! `make playthrough`.
+
+use std::collections::HashMap;
+
+use crate::{Event, Hero, Input, Player, Tier, Tilemap, World, TILE};
+
+/// Frames of held input per search step.
+const BLOCK: usize = 8;
+
+/// The moves the bot may choose from, each held for one block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Move {
+    Wait,
+    Right,
+    RightJump,
+    Jump,
+    Left,
+    LeftJump,
+    /// Press X on the first frame, then stand still.
+    Ability,
+    /// Press X on the first frame, then run right.
+    RightAbility,
+    /// Press X, then run right and jump.
+    JumpAbility,
+}
+
+const MOVES: [Move; 9] = [
+    Move::Wait,
+    Move::Right,
+    Move::RightJump,
+    Move::Jump,
+    Move::Left,
+    Move::LeftJump,
+    Move::Ability,
+    Move::RightAbility,
+    Move::JumpAbility,
+];
+
+impl Move {
+    fn input(self, frame: usize) -> Input {
+        let mut i = Input::default();
+        match self {
+            Move::Wait => {}
+            Move::Right => i.right = true,
+            Move::RightJump => {
+                i.right = true;
+                i.jump = true;
+            }
+            Move::Jump => i.jump = true,
+            Move::Left => i.left = true,
+            Move::LeftJump => {
+                i.left = true;
+                i.jump = true;
+            }
+            Move::Ability => i.x = frame == 0,
+            Move::RightAbility => {
+                i.right = true;
+                i.x = frame == 0;
+            }
+            Move::JumpAbility => {
+                i.right = true;
+                i.jump = true;
+                i.x = frame == 0;
+            }
+        }
+        i
+    }
+}
+
+/// What to search for and how hard to try.
+pub struct Search {
+    /// States kept per generation.
+    pub width: usize,
+    /// Give up after this many generations.
+    pub max_generations: usize,
+    /// Hits taken are forbidden when true (a perfect run).
+    pub no_hits: bool,
+}
+
+impl Default for Search {
+    fn default() -> Self {
+        Self {
+            width: 300,
+            max_generations: 1500,
+            no_hits: true,
+        }
+    }
+}
+
+/// A finished search.
+pub struct Run {
+    /// Frames the winning line took.
+    pub frames: usize,
+    /// The final world state.
+    pub world: World,
+    /// How many beans the line collected.
+    pub beans: u32,
+    /// The moves played, one per block, for reading a route back.
+    pub moves: Vec<String>,
+}
+
+struct Node {
+    world: World,
+    /// Index into the arena of the node it came from (for the move list).
+    parent: usize,
+    mv: Move,
+}
+
+/// Search for a line that makes `goal` true. `None` if the beam dies out or the
+/// budget runs out.
+pub fn find_run(start: World, goal: impl Fn(&World) -> bool, cfg: &Search) -> Option<Run> {
+    let mut arena = vec![Node {
+        world: start,
+        parent: usize::MAX,
+        mv: Move::Wait,
+    }];
+    let mut frontier = vec![0usize];
+
+    for generation in 0..cfg.max_generations {
+        let mut next: Vec<usize> = Vec::new();
+        for &idx in &frontier {
+            for mv in MOVES {
+                let mut w = arena[idx].world.clone();
+                let mut bad = false;
+                for f in 0..BLOCK {
+                    let events = w.step(&mv.input(f));
+                    if w.is_dead()
+                        || events.contains(&Event::Died)
+                        || (cfg.no_hits && events.contains(&Event::Hurt))
+                    {
+                        bad = true;
+                        break;
+                    }
+                }
+                if bad {
+                    continue;
+                }
+                arena.push(Node {
+                    world: w,
+                    parent: idx,
+                    mv,
+                });
+                let n = arena.len() - 1;
+                if goal(&arena[n].world) {
+                    let frames = (generation + 1) * BLOCK;
+                    let mut moves = Vec::new();
+                    let mut at = n;
+                    while arena[at].parent != usize::MAX {
+                        moves.push(format!("{:?}", arena[at].mv));
+                        at = arena[at].parent;
+                    }
+                    moves.reverse();
+                    return Some(Run {
+                        frames,
+                        beans: arena[n].world.beans(),
+                        world: arena[n].world.clone(),
+                        moves,
+                    });
+                }
+                next.push(n);
+            }
+        }
+        if next.is_empty() {
+            return None;
+        }
+        // Furthest right first; keep a few per small patch of space so that
+        // waiting at a ledge is not crowded out by doomed leaps beyond it.
+        next.sort_by(|&a, &b| {
+            let (pa, pb) = (&arena[a].world.player(), &arena[b].world.player());
+            pb.pos.x.total_cmp(&pa.pos.x)
+        });
+        let mut seen: HashMap<(i32, i32), usize> = HashMap::new();
+        let mut kept = Vec::new();
+        for n in next {
+            let p = arena[n].world.player();
+            let key = ((p.pos.x / 6.0) as i32, (p.pos.y / 6.0) as i32);
+            let count = seen.entry(key).or_insert(0);
+            if *count < 2 {
+                *count += 1;
+                kept.push(n);
+                if kept.len() >= cfg.width {
+                    break;
+                }
+            }
+        }
+        frontier = kept;
+        // Free the worlds we will never use again so memory stays flat.
+        if generation % 25 == 24 {
+            compact(&mut arena, &frontier);
+        }
+    }
+    None
+}
+
+/// Drop the stored worlds of nodes that are no longer on the frontier.
+fn compact(arena: &mut [Node], frontier: &[usize]) {
+    let keep: std::collections::HashSet<usize> = frontier.iter().copied().collect();
+    for (i, n) in arena.iter_mut().enumerate() {
+        if !keep.contains(&i) {
+            n.world = World::new(Tilemap::parse("S\n#").expect("tiny map"), Hero::Murpin);
+        }
+    }
+}
+
+/// A world standing at tile (`col`, `row`) of `map`, as `tier`.
+pub fn start_at(map: &Tilemap, hero: Hero, col: i32, row: i32, tier: Tier) -> World {
+    let mut w = World::new(map.clone(), hero);
+    *w.player_mut_for_test() = Player::at_tile(col, row);
+    w.set_checkpoint(col, row);
+    w.set_player_tier(tier);
+    w
+}
+
+/// Goal: the player's left edge is at or past tile column `col`.
+pub fn reached_col(col: i32) -> impl Fn(&World) -> bool {
+    move |w| w.player().pos.x >= col as f32 * TILE as f32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn level1() -> Tilemap {
+        Tilemap::parse(include_str!("../../../assets/levels/level1.txt")).expect("level1")
+    }
+
+    fn secs(frames: usize) -> f32 {
+        frames as f32 / 60.0
+    }
+
+    /// The bot itself works: it crosses a pit and hops a wall in a toy level.
+    #[test]
+    fn the_bot_can_cross_a_pit_and_climb_a_step() {
+        let map = Tilemap::parse(
+            "..........................\n\
+             ..........................\n\
+             ..........................\n\
+             .S...............#........\n\
+             ##########~~~#############\n\
+             ##########~~~#############",
+        )
+        .unwrap();
+        let start = start_at(&map, Hero::Murpin, 1, 3, Tier::Small);
+        let run = find_run(start, reached_col(22), &Search::default()).expect("a route exists");
+        assert!(secs(run.frames) < 15.0, "took {} s", secs(run.frames));
+    }
+
+    #[test]
+    fn the_bot_reports_an_impossible_level() {
+        // A wall four tiles high: taller than a full jump.
+        let map = Tilemap::parse(
+            "....#.........\n\
+             ....#.........\n\
+             ....#.........\n\
+             .S..#.........\n\
+             ##############",
+        )
+        .unwrap();
+        let start = start_at(&map, Hero::Murpin, 1, 3, Tier::Small);
+        let cfg = Search {
+            max_generations: 120,
+            ..Search::default()
+        };
+        assert!(find_run(start, reached_col(12), &cfg).is_none());
+    }
+
+    /// Act 1 is beatable without taking a single hit, by every hero.
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn act_one_is_beatable_by_every_hero() {
+        let map = level1();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 3, 9, Tier::Small);
+            let run = find_run(start, reached_col(96), &Search::default())
+                .unwrap_or_else(|| panic!("{hero:?} cannot clear Act 1"));
+            assert_eq!(run.moves.len() * BLOCK, run.frames);
+            println!(
+                "Act 1, {hero:?}: {:.1} s, {} beans, ends as {:?}",
+                secs(run.frames),
+                run.beans,
+                run.world.player().tier
+            );
+        }
+    }
+}
