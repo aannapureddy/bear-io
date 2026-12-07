@@ -18,6 +18,19 @@ pub enum EnemyKind {
     Spider,
     Junkie,
     TechBro,
+    Barista,
+    Fishmonger,
+}
+
+/// The one throwing machine behind both the barista and the fishmonger. They
+/// differ only in what they lob (see [`Enemy::thrown`]).
+pub mod thrower {
+    pub const SIZE: (f32, f32) = (14.0, 16.0);
+    /// Notices the player within 10 tiles across and 5 up or down.
+    pub const SIGHT_X: f32 = 160.0;
+    pub const SIGHT_Y: f32 = 80.0;
+    pub const WINDUP: u16 = 30; // 0.5 s
+    pub const COOLDOWN: u16 = 150; // 2.5 s
 }
 
 /// Tech-bro on a scooter (GDD section 7): a charger.
@@ -88,7 +101,7 @@ pub mod octopus {
     pub const RECOVER: u16 = 60; // 1 s
     /// Glob flight time in frames: farther targets take longer.
     pub fn flight_steps(dx: f32) -> u16 {
-        ((dx.abs() * 0.6) as u16).clamp(30, 72)
+        crate::projectiles::lob_steps(dx)
     }
 }
 
@@ -175,6 +188,25 @@ impl Enemy {
         }
     }
 
+    /// A barista behind her stand at tile (`col`, `row`): lobs hot lattes.
+    pub fn barista(col: i32, row: i32) -> Self {
+        Self::standing(EnemyKind::Barista, thrower::SIZE, col, row)
+    }
+
+    /// A fishmonger at his stall at tile (`col`, `row`): lobs fish.
+    pub fn fishmonger(col: i32, row: i32) -> Self {
+        Self::standing(EnemyKind::Fishmonger, thrower::SIZE, col, row)
+    }
+
+    /// What a thrower lobs; `None` for everyone else.
+    pub fn thrown(&self) -> Option<ProjKind> {
+        match self.kind {
+            EnemyKind::Barista => Some(ProjKind::Latte),
+            EnemyKind::Fishmonger => Some(ProjKind::Fish),
+            _ => None,
+        }
+    }
+
     /// A tech-bro on a scooter at the floor of tile (`col`, `row`).
     pub fn techbro(col: i32, row: i32) -> Self {
         Self::standing(EnemyKind::TechBro, techbro::SIZE, col, row)
@@ -242,7 +274,9 @@ impl Enemy {
     pub fn class(&self) -> EnemyClass {
         match self.kind {
             EnemyKind::Crab | EnemyKind::Octopus | EnemyKind::Spider => EnemyClass::Burpin,
-            EnemyKind::Junkie | EnemyKind::TechBro => EnemyClass::Pedestrian,
+            EnemyKind::Junkie | EnemyKind::TechBro | EnemyKind::Barista | EnemyKind::Fishmonger => {
+                EnemyClass::Pedestrian
+            }
         }
     }
 
@@ -316,6 +350,46 @@ impl Enemy {
             EnemyKind::Spider => self.step_spider(map, player),
             EnemyKind::Junkie => self.step_junkie(map, player),
             EnemyKind::TechBro => self.step_techbro(map, player),
+            EnemyKind::Barista | EnemyKind::Fishmonger => self.step_thrower(map, player),
+        }
+    }
+
+    /// Idle -> windup (0.5 s) -> throw -> cooldown (2.5 s). The throw is aimed
+    /// at where the player was when the windup began.
+    fn step_thrower(&mut self, map: &Tilemap, player: Aabb) -> Option<Projectile> {
+        self.fall(map);
+        match self.state {
+            EnemyState::Patrol => {
+                let c = self.center();
+                let p = Vec2::new(player.x + player.w / 2.0, player.y + player.h / 2.0);
+                if (p.x - c.x).abs() <= thrower::SIGHT_X && (p.y - c.y).abs() <= thrower::SIGHT_Y {
+                    self.face_player(player);
+                    self.aim = p;
+                    self.state = EnemyState::Windup(thrower::WINDUP);
+                }
+                None
+            }
+            EnemyState::Windup(left) if left > 1 => {
+                self.state = EnemyState::Windup(left - 1);
+                None
+            }
+            EnemyState::Windup(_) => {
+                self.state = EnemyState::Cooldown(thrower::COOLDOWN);
+                let kind = self.thrown()?;
+                let c = self.center();
+                let hand = Vec2::new(c.x + f32::from(self.facing) * 6.0, self.pos.y + 2.0);
+                let steps = crate::projectiles::lob_steps(self.aim.x - hand.x);
+                Some(Projectile::lob(kind, hand, self.aim, steps))
+            }
+            EnemyState::Cooldown(left) => {
+                self.state = if left > 1 {
+                    EnemyState::Cooldown(left - 1)
+                } else {
+                    EnemyState::Patrol
+                };
+                None
+            }
+            _ => None,
         }
     }
 
@@ -833,6 +907,125 @@ mod tests {
     #[test]
     fn a_crab_is_a_burpin() {
         assert_eq!(Enemy::crab(0, 0).class(), EnemyClass::Burpin);
+    }
+
+    // ---- throwers (barista and fishmonger)
+
+    fn thrower_at(skin: EnemyKind) -> (Tilemap, Enemy) {
+        let m = map(&FLAT);
+        let mut e = match skin {
+            EnemyKind::Barista => Enemy::barista(16, 0),
+            _ => Enemy::fishmonger(16, 0),
+        };
+        settle(&mut e, &m);
+        (m, e)
+    }
+
+    const BOTH: [EnemyKind; 2] = [EnemyKind::Barista, EnemyKind::Fishmonger];
+
+    #[test]
+    fn the_two_throwers_run_the_very_same_state_machine() {
+        let (m, mut a) = thrower_at(EnemyKind::Barista);
+        let (_, mut b) = thrower_at(EnemyKind::Fishmonger);
+        let p = player_at(Vec2::new(a.center().x - 90.0, a.center().y));
+        for i in 0..500 {
+            let fa = a.step(&m, p);
+            let fb = b.step(&m, p);
+            assert_eq!(a.state, b.state, "diverged at step {i}");
+            assert_eq!(
+                fa.is_some(),
+                fb.is_some(),
+                "fired at different times at step {i}"
+            );
+        }
+    }
+
+    #[test]
+    fn each_skin_lobs_its_own_thing() {
+        for (skin, want) in [
+            (EnemyKind::Barista, ProjKind::Latte),
+            (EnemyKind::Fishmonger, ProjKind::Fish),
+        ] {
+            let (m, mut e) = thrower_at(skin);
+            assert_eq!(e.thrown(), Some(want));
+            let p = player_at(Vec2::new(e.center().x - 90.0, e.center().y));
+            let shot = (0..100).find_map(|_| e.step(&m, p)).expect("throws");
+            assert_eq!(shot.kind, want);
+        }
+        assert_eq!(Enemy::junkie(0, 0).thrown(), None);
+    }
+
+    #[test]
+    fn throwers_wait_half_a_second_then_rest_two_and_a_half() {
+        for skin in BOTH {
+            let (m, mut e) = thrower_at(skin);
+            let p = player_at(Vec2::new(e.center().x - 90.0, e.center().y));
+            let mut fired = Vec::new();
+            for i in 0..500u64 {
+                if e.step(&m, p).is_some() {
+                    fired.push(i);
+                }
+            }
+            let first = u64::from(thrower::WINDUP);
+            let gap = u64::from(thrower::WINDUP + thrower::COOLDOWN + 1);
+            assert_eq!(
+                &fired[..3],
+                &[first, first + gap, first + 2 * gap],
+                "{skin:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn throwers_notice_you_within_ten_tiles() {
+        for skin in BOTH {
+            let (m, mut e) = thrower_at(skin);
+            let c = e.center();
+            e.step(&m, player_at(Vec2::new(c.x + 161.0, c.y)));
+            assert_eq!(e.state, EnemyState::Patrol, "{skin:?} too far");
+            e.step(&m, player_at(Vec2::new(c.x + 160.0, c.y)));
+            assert!(
+                matches!(e.state, EnemyState::Windup(_)),
+                "{skin:?} in range"
+            );
+        }
+    }
+
+    #[test]
+    fn a_throw_lands_where_the_player_was_when_the_windup_began() {
+        let (m, mut e) = thrower_at(EnemyKind::Barista);
+        let target = Vec2::new(e.center().x - 80.0, e.center().y + 2.0);
+        e.step(&m, player_at(target));
+        let elsewhere = player_at(Vec2::new(e.center().x - 20.0, e.center().y));
+        let shot = (0..100)
+            .find_map(|_| e.step(&m, elsewhere))
+            .expect("throws");
+        let open = Tilemap::parse(&open_sky(24, 33)).unwrap();
+        let hand_x = e.center().x - 6.0;
+        let steps = crate::projectiles::lob_steps(target.x - hand_x);
+        let mut g = shot.clone();
+        for _ in 0..steps {
+            g.step(&open);
+        }
+        let c = Vec2::new(g.pos.x + 4.0, g.pos.y + 4.0);
+        assert!(
+            (c.x - target.x).abs() < 0.05 && (c.y - target.y).abs() < 0.05,
+            "{c:?} vs {target:?}"
+        );
+    }
+
+    #[test]
+    fn both_throwers_are_pedestrians_who_get_bonked_not_killed() {
+        for skin in BOTH {
+            let (m, mut e) = thrower_at(skin);
+            assert_eq!(e.class(), EnemyClass::Pedestrian);
+            assert!(e.bonk(0.0));
+            for _ in 0..usize::from(pedestrian::BONK + pedestrian::SHUFFLE) {
+                e.step(&m, FAR);
+            }
+            assert!(e.is_gone(&m));
+            assert!(!e.is_defeated(), "never squashed");
+        }
     }
 
     // ---- tech-bro

@@ -69,6 +69,8 @@ impl World {
                 SpawnKind::Spider => enemies.push(Enemy::spider(s.col, s.row)),
                 SpawnKind::Junkie => enemies.push(Enemy::junkie(s.col, s.row)),
                 SpawnKind::TechBro => enemies.push(Enemy::techbro(s.col, s.row)),
+                SpawnKind::Barista => enemies.push(Enemy::barista(s.col, s.row)),
+                SpawnKind::Fishmonger => enemies.push(Enemy::fishmonger(s.col, s.row)),
                 SpawnKind::Milk => items.push(Item::placed(ItemKind::Milk, s.col, s.row)),
                 SpawnKind::Binky => items.push(Item::placed(ItemKind::Binky, s.col, s.row)),
                 _ => {}
@@ -275,10 +277,12 @@ impl World {
                 events.push(Event::Burp);
             }
         }
+        let mut spawned = Vec::new();
         for p in &mut self.projectiles {
-            // Follow-up projectiles (none yet) would be collected here.
-            let _ = p.step(&self.map);
+            // A landing latte leaves a puddle, a landing fish a flopping platform.
+            spawned.extend(p.step(&self.map));
         }
+        self.projectiles.extend(spawned);
         let map = &self.map;
         self.enemies.retain(|e| !e.is_gone(map));
         self.projectiles.retain(|p| !p.is_expired());
@@ -291,6 +295,12 @@ impl World {
             .iter()
             .filter(|e| e.is_platform())
             .map(Enemy::aabb)
+            .chain(
+                self.projectiles
+                    .iter()
+                    .filter(|p| p.is_platform())
+                    .map(Projectile::aabb),
+            )
             .find(|b| falling && b.overlaps(&body) && prev_bottom <= b.y + 1.0)
             .map(|b| b.y);
         if let Some(top) = landing {
@@ -352,8 +362,14 @@ impl World {
             let touching = self.projectiles[i].aabb().overlaps(&body)
                 && self.projectiles[i].effect() != Effect::None;
             if touching {
-                let p = self.projectiles.remove(i);
-                match p.effect() {
+                let effect = self.projectiles[i].effect();
+                if self.projectiles[i].is_consumed_on_touch() {
+                    self.projectiles.remove(i);
+                } else {
+                    // A puddle keeps hurting; leave it and move on.
+                    i += 1;
+                }
+                match effect {
                     Effect::Hurt => {
                         events.extend(self.hurt_player());
                         if self.is_dead() {
@@ -1440,6 +1456,156 @@ mod tests {
         for _ in 0..90 {
             let ev = w.step(&Input::default());
             assert!(!ev.contains(&Event::Hurt));
+        }
+    }
+
+    // ---- throwers
+
+    /// Thrower `ch` ('B' or 'M') at col 20, player at col `px`.
+    fn thrower_level(ch: char, px: usize) -> World {
+        let mut top: Vec<char> = ".".repeat(25).chars().collect();
+        top[px] = 'S';
+        top[20] = ch;
+        let top: String = top.into_iter().collect();
+        settled(world_from(&[&top, FLOOR9]))
+    }
+
+    fn has(w: &World, k: crate::ProjKind) -> bool {
+        w.projectiles().iter().any(|p| p.kind == k)
+    }
+
+    #[test]
+    fn a_latte_hurts_a_player_who_stands_in_its_path() {
+        let mut w = thrower_level('B', 14);
+        w.set_player_tier(Tier::Big);
+        let mut hurt = false;
+        for _ in 0..200 {
+            hurt |= w.step(&Input::default()).contains(&Event::Hurt);
+        }
+        assert!(hurt);
+    }
+
+    #[test]
+    fn a_missed_latte_leaves_a_puddle_that_keeps_hurting_for_three_seconds() {
+        let mut w = thrower_level('B', 14);
+        w.set_player_tier(Tier::Powered);
+        let left = Input {
+            left: true,
+            ..Input::default()
+        };
+        // Run away during the windup so the latte lands where we were.
+        for _ in 0..60 {
+            w.step(&left);
+        }
+        // Find the puddle.
+        let mut found = false;
+        for _ in 0..120 {
+            w.step(&Input::default());
+            if has(&w, crate::ProjKind::Puddle) {
+                found = true;
+                break;
+            }
+        }
+        assert!(found, "a puddle appeared where the latte landed");
+        // It persists (not consumed by being walked over) and eventually dries.
+        let puddle_x = w
+            .projectiles()
+            .iter()
+            .find(|p| p.kind == crate::ProjKind::Puddle)
+            .unwrap()
+            .pos
+            .x;
+        w.player_mut_for_test().pos.x = puddle_x - 4.0;
+        let mut hurts = 0;
+        for _ in 0..40 {
+            hurts += count(&w.step(&Input::default()), Event::Hurt);
+        }
+        assert!(hurts >= 1, "standing in it hurts");
+        assert!(
+            has(&w, crate::ProjKind::Puddle),
+            "a puddle is not used up by hurting you"
+        );
+        let mut ticks_left = 0;
+        for _ in 0..400 {
+            w.step(&Input::default());
+            ticks_left += 1;
+            if !has(&w, crate::ProjKind::Puddle) {
+                break;
+            }
+        }
+        assert!(ticks_left < 400, "it dried up");
+    }
+
+    #[test]
+    fn a_landed_fish_is_a_platform_for_two_seconds() {
+        let mut w = thrower_level('M', 12);
+        // Dodge the fish, then wait for it to flop.
+        w.player_mut_for_test().pos.x = 4.0 * 16.0;
+        let mut flop = None;
+        for _ in 0..200 {
+            w.step(&Input::default());
+            if let Some(p) = w
+                .projectiles()
+                .iter()
+                .find(|p| p.kind == crate::ProjKind::FishFlop)
+            {
+                flop = Some(p.aabb());
+                break;
+            }
+        }
+        let flop = flop.expect("the fish landed and is flopping");
+        // Drop onto it.
+        w.player_mut_for_test().pos = crate::Vec2::new(flop.x + 1.0, flop.y - 40.0);
+        for _ in 0..30 {
+            let ev = w.step(&Input::default());
+            assert!(!ev.contains(&Event::Hurt));
+            if w.player().on_ground && (w.player().pos.y + w.player().size.y - flop.y).abs() < 0.01
+            {
+                break;
+            }
+        }
+        assert!(w.player().on_ground);
+        assert_eq!(
+            w.player().pos.y + w.player().size.y,
+            flop.y,
+            "standing on the fish"
+        );
+        // When it is done flopping the player drops to the floor.
+        for _ in 0..140 {
+            w.step(&Input::default());
+        }
+        assert!(!has(&w, crate::ProjKind::FishFlop));
+        let floor_top = 16.0;
+        assert_eq!(w.player().pos.y + w.player().size.y, floor_top);
+    }
+
+    #[test]
+    fn stomping_either_thrower_bonks_and_pays_out_beans() {
+        for ch in ['B', 'M'] {
+            let mut w = thrower_level(ch, 2);
+            let c = w.enemies()[0].center();
+            w.player_mut_for_test().pos = crate::Vec2::new(c.x - 7.0, c.y - 60.0);
+            // Keep it from throwing during the drop so the stomp is clean.
+            w.enemies_mut_for_test()[0].state = crate::EnemyState::Cooldown(500);
+            let mut all = Events::new();
+            for _ in 0..60 {
+                all.extend(w.step(&Input::default()));
+                if all.contains(&Event::Bonk) {
+                    break;
+                }
+            }
+            assert!(all.contains(&Event::Bonk), "{ch}");
+            assert!(
+                !all.contains(&Event::Defeat) && !all.contains(&Event::Hurt),
+                "{ch}"
+            );
+            assert_eq!(
+                w.items()
+                    .iter()
+                    .filter(|i| i.kind == ItemKind::Bean)
+                    .count(),
+                crate::enemies::pedestrian::BEANS
+            );
         }
     }
 

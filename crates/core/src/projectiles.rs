@@ -4,7 +4,7 @@ use crate::{
     collide::{overlaps_solid, Aabb},
     level::Tilemap,
     math::Vec2,
-    DT,
+    DT, TILE,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,6 +17,20 @@ pub enum ProjKind {
     Web,
     /// A bonked tech-bro's scooter, flipped away (harmless scenery).
     Scooter,
+    /// Barista's hot latte, lobbed in an arc; leaves a puddle where it lands.
+    Latte,
+    /// The puddle a latte leaves behind: a short-lived floor hazard.
+    Puddle,
+    /// Fishmonger's fish, lobbed in an arc; flops where it lands.
+    Fish,
+    /// A landed fish, flopping: a temporary platform.
+    FishFlop,
+}
+
+/// Flight time, in steps, for a lob that must cover `dx` pixels sideways:
+/// farther targets take longer (0.5 s to 1.2 s).
+pub fn lob_steps(dx: f32) -> u16 {
+    ((dx.abs() * 0.6) as u16).clamp(30, 72)
 }
 
 /// What touching a projectile does to the player.
@@ -36,6 +50,10 @@ impl ProjKind {
             ProjKind::Ink => Vec2::new(8.0, 8.0),
             ProjKind::Web => Vec2::new(16.0, 16.0),
             ProjKind::Scooter => Vec2::new(14.0, 6.0),
+            ProjKind::Latte => Vec2::new(8.0, 8.0),
+            ProjKind::Puddle => Vec2::new(16.0, 4.0),
+            ProjKind::Fish => Vec2::new(12.0, 6.0),
+            ProjKind::FishFlop => Vec2::new(16.0, 6.0),
         }
     }
 
@@ -43,7 +61,8 @@ impl ProjKind {
         match self {
             ProjKind::Bubble | ProjKind::Ink => Effect::Hurt,
             ProjKind::Web => Effect::Slow,
-            ProjKind::Scooter => Effect::None,
+            ProjKind::Latte | ProjKind::Puddle => Effect::Hurt,
+            ProjKind::Scooter | ProjKind::Fish | ProjKind::FishFlop => Effect::None,
         }
     }
 
@@ -51,7 +70,8 @@ impl ProjKind {
     pub fn gravity(self) -> f32 {
         match self {
             ProjKind::Bubble | ProjKind::Web => 0.0,
-            ProjKind::Ink | ProjKind::Scooter => 400.0,
+            ProjKind::Ink | ProjKind::Scooter | ProjKind::Latte | ProjKind::Fish => 400.0,
+            ProjKind::Puddle | ProjKind::FishFlop => 0.0,
         }
     }
 
@@ -62,6 +82,9 @@ impl ProjKind {
             ProjKind::Ink => 300,
             ProjKind::Web => 45,
             ProjKind::Scooter => 90,
+            ProjKind::Latte | ProjKind::Fish => 300,
+            ProjKind::Puddle => 180,   // 3 s
+            ProjKind::FishFlop => 120, // 2 s
         }
     }
 }
@@ -108,6 +131,16 @@ impl Projectile {
         self.kind.effect()
     }
 
+    /// Touching it uses it up (a puddle stays put and keeps hurting).
+    pub fn is_consumed_on_touch(&self) -> bool {
+        self.kind != ProjKind::Puddle
+    }
+
+    /// Can the player stand on this (a flopping fish)?
+    pub fn is_platform(&self) -> bool {
+        self.kind == ProjKind::FishFlop
+    }
+
     pub fn is_expired(&self) -> bool {
         self.ttl == 0
     }
@@ -121,6 +154,43 @@ impl Projectile {
     pub fn step(&mut self, map: &Tilemap) -> Option<Projectile> {
         self.ttl = self.ttl.saturating_sub(1);
         match self.kind {
+            // Stationary: they only wait out their life.
+            ProjKind::Puddle | ProjKind::FishFlop => None,
+            // Lobbed things that turn into something where they land.
+            ProjKind::Latte | ProjKind::Fish => {
+                self.vel.y += self.kind.gravity() * DT;
+                self.pos.x += self.vel.x * DT;
+                self.pos.y += self.vel.y * DT;
+                if !overlaps_solid(map, self.aabb()) {
+                    return None;
+                }
+                self.ttl = 0;
+                // Settle on top of whatever it hit, then leave the follow-up there.
+                let mut rest = self.aabb();
+                for _ in 0..24 {
+                    if !overlaps_solid(map, rest) {
+                        // Snap onto the tile grid so it sits exactly on the surface.
+                        let snapped = (rest.bottom() / TILE as f32).ceil() * TILE as f32 - rest.h;
+                        let on_grid = Aabb::new(rest.x, snapped, rest.w, rest.h);
+                        if !overlaps_solid(map, on_grid) {
+                            rest = on_grid;
+                        }
+                        break;
+                    }
+                    rest.y -= 1.0;
+                }
+                let next = if self.kind == ProjKind::Latte {
+                    ProjKind::Puddle
+                } else {
+                    ProjKind::FishFlop
+                };
+                let h = next.size().y;
+                Some(Projectile::new(
+                    next,
+                    Vec2::new(rest.x + rest.w / 2.0, rest.y + rest.h - h / 2.0),
+                    Vec2::default(),
+                ))
+            }
             ProjKind::Bubble | ProjKind::Ink | ProjKind::Web | ProjKind::Scooter => {
                 self.vel.y += self.kind.gravity() * DT;
                 self.pos.x += self.vel.x * DT;
@@ -248,6 +318,62 @@ mod tests {
             s.step(&m);
         }
         assert!(s.is_expired());
+    }
+
+    /// A floor with its top at y = 32 (two rows of sky above).
+    fn floor_map() -> Tilemap {
+        Tilemap::parse(&["S.........", "..........", "##########"].join("\n")).unwrap()
+    }
+
+    #[test]
+    fn a_latte_that_lands_leaves_a_puddle_resting_on_the_floor() {
+        let m = floor_map();
+        let mut l = Projectile::new(ProjKind::Latte, Vec2::new(60.0, 10.0), Vec2::new(20.0, 0.0));
+        let mut follow = None;
+        for _ in 0..120 {
+            if let Some(f) = l.step(&m) {
+                follow = Some(f);
+                break;
+            }
+        }
+        let p = follow.expect("a puddle");
+        assert!(l.is_expired(), "the latte is spent");
+        assert_eq!(p.kind, ProjKind::Puddle);
+        assert_eq!(p.aabb().bottom(), 32.0, "sits right on the floor");
+        assert_eq!(p.effect(), Effect::Hurt);
+        assert!(!p.is_platform());
+    }
+
+    #[test]
+    fn a_puddle_stays_put_for_three_seconds() {
+        let m = floor_map();
+        let mut p = Projectile::new(ProjKind::Puddle, Vec2::new(60.0, 30.0), Vec2::default());
+        let at = p.pos;
+        for _ in 0..179 {
+            assert!(p.step(&m).is_none());
+            assert!(!p.is_expired());
+        }
+        assert_eq!(p.pos, at);
+        p.step(&m);
+        assert!(p.is_expired());
+    }
+
+    #[test]
+    fn a_landed_fish_flops_on_the_floor_as_a_platform_for_two_seconds() {
+        let m = floor_map();
+        let mut f = Projectile::new(ProjKind::Fish, Vec2::new(60.0, 10.0), Vec2::new(0.0, 0.0));
+        assert_eq!(f.effect(), Effect::None, "a flying fish is harmless");
+        let flop = (0..120).find_map(|_| f.step(&m)).expect("it lands");
+        assert_eq!(flop.kind, ProjKind::FishFlop);
+        assert!(flop.is_platform());
+        assert_eq!(flop.aabb().bottom(), 32.0);
+        let mut flop = flop;
+        for _ in 0..119 {
+            flop.step(&m);
+            assert!(!flop.is_expired());
+        }
+        flop.step(&m);
+        assert!(flop.is_expired(), "gone after 2 s");
     }
 
     #[test]

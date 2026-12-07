@@ -64,6 +64,8 @@ pub fn draw_world(world: &World) {
             | SpawnKind::Spider
             | SpawnKind::Junkie
             | SpawnKind::TechBro
+            | SpawnKind::Barista
+            | SpawnKind::Fishmonger
             | SpawnKind::CrateDurpin
             | SpawnKind::CrateMilk
             | SpawnKind::CrateBinky
@@ -72,7 +74,6 @@ pub fn draw_world(world: &World) {
             | SpawnKind::Binky => continue,
             SpawnKind::Checkpoint => GREEN,
             SpawnKind::Bean => GOLD,
-            SpawnKind::Barista | SpawnKind::Fishmonger => ORANGE,
         };
         let (x, y) = (s.col as f32 * t, s.row as f32 * t);
         draw_rectangle(x + 4.0, y + 4.0, 8.0, 8.0, color);
@@ -83,6 +84,76 @@ pub fn draw_world(world: &World) {
         let (x, y) = (e.pos.x.round(), e.pos.y.round());
         let (w, h) = (e.size().x, e.size().y);
         match e.kind {
+            EnemyKind::Barista | EnemyKind::Fishmonger => {
+                let tick = world.tick();
+                let shuffling = matches!(e.state, EnemyState::Shuffle(_));
+                let alpha = if shuffling { 0.55 } else { 1.0 };
+                let barista = e.kind == EnemyKind::Barista;
+                let face = f32::from(e.facing);
+                // Apron / waders over a shirt, head, and a hat.
+                let (apron, hat) = if barista {
+                    (
+                        Color::new(0.20, 0.45, 0.30, alpha),
+                        Color::new(0.25, 0.18, 0.12, alpha),
+                    )
+                } else {
+                    (
+                        Color::new(0.90, 0.80, 0.20, alpha),
+                        Color::new(0.95, 0.85, 0.25, alpha),
+                    )
+                };
+                draw_rectangle(x + 1.0, y + 6.0, w - 2.0, h - 6.0, apron);
+                draw_rectangle(
+                    x + 3.0,
+                    y + 1.0,
+                    8.0,
+                    6.0,
+                    Color::new(0.90, 0.74, 0.60, alpha),
+                );
+                draw_rectangle(x + 2.0, y, 10.0, 2.0, hat);
+                draw_rectangle(x + 5.0 + face * 2.0, y + 4.0, 2.0, 1.0, BLACK);
+                // Windup: arm cocked back with the thing about to be thrown.
+                let winding = matches!(e.state, EnemyState::Windup(_));
+                let hand_y = if winding { y - 3.0 } else { y + 8.0 };
+                let hand_x = x + w / 2.0 + face * 7.0;
+                if barista {
+                    draw_rectangle(hand_x - 2.0, hand_y, 5.0, 5.0, WHITE);
+                    draw_rectangle(
+                        hand_x - 2.0,
+                        hand_y,
+                        5.0,
+                        1.0,
+                        Color::new(0.45, 0.28, 0.15, 1.0),
+                    );
+                } else {
+                    draw_rectangle(
+                        hand_x - 4.0,
+                        hand_y + 1.0,
+                        9.0,
+                        4.0,
+                        Color::new(0.55, 0.70, 0.85, 1.0),
+                    );
+                    draw_rectangle(
+                        hand_x + 4.0 * face,
+                        hand_y,
+                        2.0,
+                        6.0,
+                        Color::new(0.55, 0.70, 0.85, 1.0),
+                    );
+                }
+                if let EnemyState::Bonked(_) = e.state {
+                    for k in 0..3 {
+                        let a = (tick as f32 * 0.25) + k as f32 * 2.1;
+                        draw_rectangle(
+                            x + 6.0 + a.cos() * 7.0,
+                            y - 3.0 + a.sin() * 2.0,
+                            2.0,
+                            2.0,
+                            YELLOW,
+                        );
+                    }
+                }
+            }
             EnemyKind::TechBro => {
                 let tick = world.tick();
                 let shuffling = matches!(e.state, EnemyState::Shuffle(_));
@@ -294,7 +365,33 @@ pub fn draw_world(world: &World) {
     for p in world.projectiles() {
         let b = p.aabb();
         let (x, y) = (b.x.round(), b.y.round());
-        if p.kind == ProjKind::Scooter {
+        let brown = Color::new(0.45, 0.28, 0.15, 1.0);
+        let fishy = Color::new(0.55, 0.70, 0.85, 1.0);
+        if p.kind == ProjKind::Latte {
+            draw_rectangle(x, y + 1.0, b.w, b.h - 1.0, WHITE);
+            draw_rectangle(x, y, b.w, 2.0, brown);
+            draw_rectangle(x + 2.0, y - 3.0, 1.0, 2.0, Color::new(1.0, 1.0, 1.0, 0.6));
+        } else if p.kind == ProjKind::Puddle {
+            draw_rectangle(x, y, b.w, b.h, Color::new(0.45, 0.28, 0.15, 0.9));
+            draw_rectangle(x + 3.0, y, 4.0, 1.0, Color::new(0.75, 0.60, 0.45, 0.9));
+        } else if p.kind == ProjKind::Fish || p.kind == ProjKind::FishFlop {
+            // A flopping fish arches its body and wiggles its tail.
+            let flop = if p.kind == ProjKind::FishFlop {
+                (world.tick() / 5 % 2) as f32
+            } else {
+                0.0
+            };
+            draw_rectangle(x, y - flop, b.w - 3.0, b.h, fishy);
+            draw_rectangle(x + b.w - 4.0, y - 2.0 + flop * 2.0, 4.0, b.h + 2.0, fishy);
+            draw_rectangle(x + 2.0, y + 1.0 - flop, 1.0, 1.0, BLACK);
+            draw_rectangle(
+                x + 4.0,
+                y + b.h - 2.0 - flop,
+                b.w - 8.0,
+                1.0,
+                Color::new(0.85, 0.92, 0.98, 1.0),
+            );
+        } else if p.kind == ProjKind::Scooter {
             let steel = Color::new(0.75, 0.75, 0.80, 1.0);
             draw_rectangle(x, y + 2.0, b.w, 2.0, steel);
             draw_rectangle(x, y + 3.0, 3.0, 3.0, BLACK);
