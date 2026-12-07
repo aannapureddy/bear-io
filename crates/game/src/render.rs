@@ -552,6 +552,13 @@ pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
                     draw_rectangle(x + w - 5.0, y + 4.0, 1.0, 2.0, BLACK);
                 }
             }
+            EnemyKind::Seagull => {
+                let flap = (world.tick() / 8) % 2 == 0;
+                let beak = if e.facing > 0 { x + w - 1.0 } else { x - 2.0 };
+                draw_rectangle(x + 2.0, y + 3.0, w - 4.0, h - 4.0, WHITE);
+                draw_rectangle(x, y + if flap { 0.0 } else { 3.0 }, w, 2.0, LIGHTGRAY);
+                draw_rectangle(beak, y + 4.0, 3.0, 2.0, ORANGE);
+            }
             EnemyKind::Crab => {
                 let winding = matches!(e.state, EnemyState::Windup(n) if (n / 3) % 2 == 0);
                 let body = if winding {

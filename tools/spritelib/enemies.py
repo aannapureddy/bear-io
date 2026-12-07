@@ -569,8 +569,74 @@ def fx_sheet():
     return s
 
 
+# ---------------------------------------------------------------- seagull (Docks)
+def seagull(pose, f):
+    """The dive-bomber, facing right. Its hitbox is 14x10, bottom-centre anchored."""
+    c = Canvas(30, 24)
+    r = Rel(c)
+    body, shade = rgb("#f4f6f8"), rgb("#c3cad3")
+    wing, wing_tip = rgb("#9aa6b4"), rgb("#4b5563")
+    beak, foot = rgb("#f2a22d"), rgb("#e0742a")
+    if pose == "squashed":
+        r.ellipse(0, -2, 8, 2, body)
+        r.rect(-9, -3, 5, 1, wing)
+        r.rect(5, -3, 3, 1, beak)
+        r.px(2, -3, INK)
+        c.outline(INK)
+        return c
+    diving = pose == "drop"
+    # Body: a plump teardrop with a tail on the left and a head on the right.
+    if diving:
+        r.ellipse(1, -5, 6, 3, body)
+        r.rect(-8, -7, 4, 2, shade)  # tail streaming behind
+        r.ellipse(6, -4, 3, 3, body)
+        r.rect(8, -3, 4, 2, beak)  # beak pointed down and forward
+        r.px(6, -5, INK)
+    else:
+        r.ellipse(0, -5, 6, 4, body)
+        r.rect(-8, -6, 4, 2, shade)
+        r.ellipse(5, -8, 3, 3, body)
+        r.rect(7, -8, 4, 2, beak)
+        r.px(6, -9, INK)
+        r.rect(-1, -1, 1, 2, foot)
+        r.rect(2, -1, 1, 2, foot)
+    # Wings: flapping up and down; swept back in the dive; spread flat when skimming.
+    if diving:
+        r.rect(-7, -9, 9, 2, wing)
+        r.rect(-9, -10, 3, 1, wing_tip)
+    elif pose == "rest":
+        r.rect(-11, -7, 10, 2, wing)
+        r.rect(2, -7, 10, 2, wing)
+        r.rect(-13, -7, 2, 2, wing_tip)
+        r.rect(12, -7, 2, 2, wing_tip)
+    else:
+        up = f % 2 == 0
+        wy = -14 if up else -3
+        r.rect(-9, wy, 7, 2, wing)
+        r.rect(-11, wy + (1 if up else -1), 3, 1, wing_tip)
+        r.rect(-3, wy + (3 if up else -2), 2, 6 if up else 3, wing)
+    if pose == "shake":
+        # The screech: beak wide open, an angry brow.
+        r.rect(7, -9, 4, 1, beak)
+        r.rect(7, -7, 4, 1, beak)
+        r.hline(4, -11, 3, INK)
+    c.outline(INK)
+    return c
+
+
+def seagull_sheet():
+    s = Sheet("seagull", 30, 24)
+    s.add("enemy.seagull.walk", [seagull("walk", i) for i in range(2)], 6, True)
+    s.add("enemy.seagull.shake", [seagull("shake", i) for i in range(2)], 20, True)
+    s.add("enemy.seagull.drop", [seagull("drop", 0)], 1, True)
+    s.add("enemy.seagull.rest", [seagull("rest", 0)], 1, True)
+    s.add("enemy.seagull.climb", [seagull("climb", i) for i in range(2)], 8, True)
+    s.add("enemy.seagull.squashed", [seagull("squashed", 0)], 1, True)
+    return s
+
+
 def sheets():
     return [
         crab_sheet(), octopus_sheet(), spider_sheet(), junkie_sheet(), techbro_sheet(),
-        thrower_sheet("barista"), thrower_sheet("fishmonger"), boss_sheet(), item_sheet(), fx_sheet(),
+        thrower_sheet("barista"), thrower_sheet("fishmonger"), seagull_sheet(), boss_sheet(), item_sheet(), fx_sheet(),
     ]

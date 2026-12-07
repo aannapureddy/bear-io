@@ -270,6 +270,7 @@ pub fn draw_pause_overlay() {
         EnemyKind::TechBro,
         EnemyKind::Barista,
         EnemyKind::Fishmonger,
+        EnemyKind::Seagull,
     ]
     .iter()
     .map(|k| k.display_name())

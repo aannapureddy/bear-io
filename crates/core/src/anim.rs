@@ -282,10 +282,11 @@ pub fn enemy_key(kind: EnemyKind) -> &'static str {
         EnemyKind::TechBro => "techbro",
         EnemyKind::Barista => "barista",
         EnemyKind::Fishmonger => "fishmonger",
+        EnemyKind::Seagull => "seagull",
     }
 }
 
-pub const ENEMY_KINDS: [EnemyKind; 7] = [
+pub const ENEMY_KINDS: [EnemyKind; 8] = [
     EnemyKind::Crab,
     EnemyKind::Octopus,
     EnemyKind::Spider,
@@ -293,6 +294,7 @@ pub const ENEMY_KINDS: [EnemyKind; 7] = [
     EnemyKind::TechBro,
     EnemyKind::Barista,
     EnemyKind::Fishmonger,
+    EnemyKind::Seagull,
 ];
 
 /// The boss clip for its state.
@@ -526,6 +528,16 @@ anim murpin.big.rise murpin 1 3 12 once
                     EnemyPose::Rest,
                     EnemyPose::Bonked,
                     EnemyPose::Shuffle,
+                ],
+            ),
+            (
+                EnemyKind::Seagull,
+                &[
+                    EnemyPose::Shake,
+                    EnemyPose::Drop,
+                    EnemyPose::Rest,
+                    EnemyPose::Climb,
+                    EnemyPose::Squashed,
                 ],
             ),
         ];

@@ -25,6 +25,8 @@ pub enum EnemyKind {
     TechBro,
     Barista,
     Fishmonger,
+    /// The Docks' dive-bomber.
+    Seagull,
 }
 
 impl EnemyKind {
@@ -38,6 +40,7 @@ impl EnemyKind {
             EnemyKind::TechBro => "Scooter Tech-Bro",
             EnemyKind::Barista => "Latte Barista",
             EnemyKind::Fishmonger => "Fishmonger",
+            EnemyKind::Seagull => "Dive-Bomb Gull",
         }
     }
 }
@@ -109,6 +112,30 @@ pub mod spider {
     pub const WEB_FALL: f32 = 60.0;
     /// The spider hangs this far above the player's head (never on top of them).
     pub const HOVER_GAP: f32 = 8.0;
+}
+
+/// The seagull (Level 2): hovers on a lazy sweep, spots you below, screeches, dives straight
+/// at where you were, skims, then flaps back to its post. A stomp ends it.
+pub mod seagull {
+    pub const SIZE: (f32, f32) = (14.0, 10.0);
+    /// Notices the player within this far to either side...
+    pub const SIGHT_X: f32 = 96.0;
+    /// ...and at least this far, at most that far, below it.
+    pub const SIGHT_MIN_DOWN: f32 = 12.0;
+    pub const SIGHT_MAX_DOWN: f32 = 120.0;
+    /// The screech before the dive; frames (0.4 s).
+    pub const TELL: u16 = 24;
+    pub const DIVE_SPEED: f32 = 150.0;
+    /// Skimming at the bottom of the dive before it climbs; frames.
+    pub const SKIM: u16 = 20;
+    pub const CLIMB_SPEED: f32 = 70.0;
+    /// How far it sweeps either side of its post, px, and the sweep's period, frames.
+    pub const SWEEP: f32 = 24.0;
+    pub const PERIOD: u16 = 240;
+    /// Frames of climbing after which it just snaps home (a safety net).
+    pub const GIVE_UP: u16 = 300;
+    /// Bobbing up and down as it sweeps, px.
+    pub const BOB: [f32; 4] = [0.0, 1.0, 0.0, -1.0];
 }
 
 /// Small octopus tuning (GDD section 7). Frames are 60 Hz.
@@ -253,6 +280,17 @@ impl Enemy {
         Self::standing(EnemyKind::Junkie, junkie::SIZE, col, row)
     }
 
+    /// A seagull hovering at the middle of tile (`col`, `row`).
+    pub fn seagull(col: i32, row: i32) -> Self {
+        let t = TILE as f32;
+        let mut e = Self::standing(EnemyKind::Seagull, seagull::SIZE, col, row);
+        e.pos.y = row as f32 * t + (t - e.size.y) / 2.0;
+        e.home = e.pos;
+        // Start mid-sweep (at the post) so it never jumps when it comes home.
+        e.clock = seagull::PERIOD / 4;
+        e
+    }
+
     /// A crab standing on the floor of tile (`col`, `row`).
     pub fn crab(col: i32, row: i32) -> Self {
         Self::standing(EnemyKind::Crab, crab::SIZE, col, row)
@@ -293,7 +331,9 @@ impl Enemy {
 
     pub fn class(&self) -> EnemyClass {
         match self.kind {
-            EnemyKind::Crab | EnemyKind::Octopus | EnemyKind::Spider => EnemyClass::Burpin,
+            EnemyKind::Crab | EnemyKind::Octopus | EnemyKind::Spider | EnemyKind::Seagull => {
+                EnemyClass::Burpin
+            }
             EnemyKind::Junkie | EnemyKind::TechBro | EnemyKind::Barista | EnemyKind::Fishmonger => {
                 EnemyClass::Pedestrian
             }
@@ -368,10 +408,96 @@ impl Enemy {
             EnemyKind::Crab => self.step_crab(map, player),
             EnemyKind::Octopus => self.step_octopus(map, player),
             EnemyKind::Spider => self.step_spider(map, player),
+            EnemyKind::Seagull => self.step_seagull(map, player),
             EnemyKind::Junkie => self.step_junkie(map, player),
             EnemyKind::TechBro => self.step_techbro(map, player),
             EnemyKind::Barista | EnemyKind::Fishmonger => self.step_thrower(map, player),
         }
+    }
+
+    /// Sweep -> screech -> dive at where you were -> skim -> climb home.
+    fn step_seagull(&mut self, map: &Tilemap, player: Aabb) -> Option<Projectile> {
+        let p = Vec2::new(player.x + player.w / 2.0, player.y + player.h / 2.0);
+        match self.state {
+            EnemyState::Squashed(left) => {
+                self.fall(map);
+                self.state = EnemyState::Squashed(left.saturating_sub(1));
+            }
+            EnemyState::Patrol => {
+                self.clock = (self.clock + 1) % seagull::PERIOD;
+                let t = f32::from(self.clock) / f32::from(seagull::PERIOD);
+                let tri = if t < 0.5 {
+                    4.0 * t - 1.0
+                } else {
+                    3.0 - 4.0 * t
+                };
+                let before = self.pos.x;
+                self.pos.x = self.home.x + tri * seagull::SWEEP;
+                self.pos.y = self.home.y + seagull::BOB[usize::from(self.clock / 8) % 4];
+                if self.pos.x != before {
+                    self.facing = if self.pos.x > before { 1 } else { -1 };
+                }
+                let c = self.center();
+                let below = p.y - c.y;
+                if (p.x - c.x).abs() <= seagull::SIGHT_X
+                    && (seagull::SIGHT_MIN_DOWN..=seagull::SIGHT_MAX_DOWN).contains(&below)
+                {
+                    self.aim = p;
+                    self.face_player(player);
+                    self.state = EnemyState::Shake(seagull::TELL);
+                }
+            }
+            EnemyState::Shake(left) => {
+                self.state = if left > 1 {
+                    EnemyState::Shake(left - 1)
+                } else {
+                    EnemyState::Dropping
+                };
+            }
+            EnemyState::Dropping => {
+                let c = self.center();
+                let to = Vec2::new(self.aim.x - c.x, self.aim.y - c.y);
+                let dist = (to.x * to.x + to.y * to.y).sqrt();
+                let step = seagull::DIVE_SPEED * DT;
+                let delta = if dist <= step {
+                    to
+                } else {
+                    Vec2::new(to.x * step / dist, to.y * step / dist)
+                };
+                let moved = move_and_collide(map, self.aabb(), delta);
+                self.pos = Vec2::new(moved.aabb.x, moved.aabb.y);
+                let h = moved.hits;
+                if dist <= step || h.left || h.right || h.up || h.down {
+                    self.state = EnemyState::Cooldown(seagull::SKIM);
+                }
+            }
+            EnemyState::Cooldown(left) => {
+                if left > 1 {
+                    self.state = EnemyState::Cooldown(left - 1);
+                } else {
+                    self.clock = 0;
+                    self.state = EnemyState::Climbing;
+                }
+            }
+            EnemyState::Climbing => {
+                self.clock += 1;
+                let to = Vec2::new(self.home.x - self.pos.x, self.home.y - self.pos.y);
+                let dist = (to.x * to.x + to.y * to.y).sqrt();
+                let step = seagull::CLIMB_SPEED * DT;
+                if dist <= step || self.clock >= seagull::GIVE_UP {
+                    self.pos = self.home;
+                    self.clock = seagull::PERIOD / 4;
+                    self.state = EnemyState::Patrol;
+                } else {
+                    let delta = Vec2::new(to.x * step / dist, to.y * step / dist);
+                    let moved = move_and_collide(map, self.aabb(), delta);
+                    self.pos = Vec2::new(moved.aabb.x, moved.aabb.y);
+                    self.facing = if to.x >= 0.0 { 1 } else { -1 };
+                }
+            }
+            _ => {}
+        }
+        None
     }
 
     /// Idle -> windup (0.5 s) -> throw -> cooldown (2.5 s). The throw is aimed
@@ -764,7 +890,9 @@ mod tests {
     #[test]
     fn every_enemy_has_a_distinct_display_name_and_the_junkie_uses_the_constant() {
         use super::{EnemyKind::*, JUNKIE_NAME};
-        let kinds = [Crab, Octopus, Spider, Junkie, TechBro, Barista, Fishmonger];
+        let kinds = [
+            Crab, Octopus, Spider, Junkie, TechBro, Barista, Fishmonger, Seagull,
+        ];
         let names: std::collections::HashSet<_> = kinds.iter().map(|k| k.display_name()).collect();
         assert_eq!(names.len(), kinds.len());
         assert_eq!(Junkie.display_name(), JUNKIE_NAME);
@@ -787,6 +915,143 @@ mod tests {
         for _ in 0..5 {
             e.step(m, FAR);
         }
+    }
+
+    // ---- seagull
+
+    /// Open sky over a floor; the gull's post is the middle of tile (10, 2).
+    fn sky() -> Tilemap {
+        let mut rows = vec![".".repeat(24); 9];
+        rows[8] = format!("S{}", ".".repeat(23));
+        rows.push("#".repeat(24));
+        rows.push("#".repeat(24));
+        Tilemap::parse(&rows.join("\n")).unwrap()
+    }
+
+    fn below_at(x: f32, y: f32) -> Aabb {
+        Aabb::new(x, y, 14.0, 16.0)
+    }
+
+    #[test]
+    fn a_seagull_hovers_in_its_tile_and_sweeps_without_leaving_its_post() {
+        let m = sky();
+        let mut g = Enemy::seagull(10, 2);
+        let home = g.pos;
+        assert_eq!(g.center().y, 2.0 * 16.0 + 8.0);
+        let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+        for _ in 0..seagull::PERIOD * 2 {
+            g.step(&m, FAR);
+            assert_eq!(g.state, EnemyState::Patrol);
+            assert!((g.pos.x - home.x).abs() <= seagull::SWEEP + 0.01);
+            assert!((g.pos.y - home.y).abs() <= 1.01);
+            lo = lo.min(g.pos.x);
+            hi = hi.max(g.pos.x);
+        }
+        assert!(hi - lo > seagull::SWEEP, "it really sweeps: {lo}..{hi}");
+    }
+
+    #[test]
+    fn it_ignores_a_player_above_it_or_far_to_the_side() {
+        let m = sky();
+        for player in [
+            below_at(150.0, 0.0),
+            below_at(400.0, 128.0),
+            below_at(150.0, 30.0),
+        ] {
+            let mut g = Enemy::seagull(10, 2);
+            for _ in 0..300 {
+                g.step(&m, player);
+                assert_eq!(g.state, EnemyState::Patrol, "{player:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_player_below_gets_a_screech_then_a_dive_then_it_goes_home() {
+        let m = sky();
+        let mut g = Enemy::seagull(10, 2);
+        let home = g.pos;
+        let player = below_at(150.0, 128.0);
+        g.step(&m, player);
+        assert!(matches!(g.state, EnemyState::Shake(_)), "{:?}", g.state);
+        let at = g.pos;
+        for _ in 0..seagull::TELL - 1 {
+            g.step(&m, player);
+            assert_eq!(g.pos, at, "it hangs still while it screeches");
+        }
+        g.step(&m, player);
+        assert_eq!(g.state, EnemyState::Dropping);
+        let mut guard = 0;
+        while g.state == EnemyState::Dropping {
+            g.step(&m, player);
+            guard += 1;
+            assert!(guard < 200, "the dive ends");
+        }
+        let target = Vec2::new(157.0, 136.0);
+        let c = g.center();
+        assert!(
+            (c.x - target.x).abs() < 2.0 && (c.y - target.y).abs() < 2.0
+                || g.aabb().bottom() >= 144.0 - 0.01,
+            "it reached where the player was (or the floor): {c:?}"
+        );
+        assert!(matches!(g.state, EnemyState::Cooldown(_)));
+        let mut guard = 0;
+        while g.state != EnemyState::Patrol {
+            g.step(&m, FAR);
+            guard += 1;
+            assert!(guard < 600, "it comes home");
+        }
+        assert_eq!(g.pos, home);
+    }
+
+    #[test]
+    fn the_dive_is_a_straight_line_at_dive_speed() {
+        let m = sky();
+        let mut g = Enemy::seagull(10, 2);
+        let player = below_at(150.0, 128.0);
+        while g.state != EnemyState::Dropping {
+            g.step(&m, player);
+        }
+        let mut prev = g.center();
+        for _ in 0..5 {
+            g.step(&m, player);
+            let c = g.center();
+            let d = ((c.x - prev.x).powi(2) + (c.y - prev.y).powi(2)).sqrt();
+            assert!((d - seagull::DIVE_SPEED * DT).abs() < 0.05, "{d}");
+            prev = c;
+        }
+    }
+
+    #[test]
+    fn a_stomped_gull_is_defeated_and_drops_out_of_the_sky() {
+        let m = sky();
+        let mut g = Enemy::seagull(10, 2);
+        g.defeat();
+        assert!(g.is_defeated());
+        let y0 = g.pos.y;
+        for _ in 0..60 {
+            g.step(&m, FAR);
+        }
+        assert!(g.pos.y > y0 + 20.0, "it fell: {} -> {}", y0, g.pos.y);
+        assert_eq!(g.aabb().bottom(), 9.0 * 16.0, "it lies on the floor");
+    }
+
+    #[test]
+    fn a_seagull_is_a_burpin_that_dies_to_a_stomp() {
+        assert_eq!(Enemy::seagull(1, 1).class(), EnemyClass::Burpin);
+        assert_eq!(Enemy::seagull(1, 1).target().stance, Stance::Active);
+    }
+
+    #[test]
+    fn identical_runs_stay_identical() {
+        let m = sky();
+        let (mut a, mut b) = (Enemy::seagull(10, 2), Enemy::seagull(10, 2));
+        for t in 0..900u32 {
+            let p = below_at(150.0 + (t % 90) as f32, 128.0);
+            a.step(&m, p);
+            b.step(&m, p);
+        }
+        assert_eq!(a, b);
     }
 
     #[test]

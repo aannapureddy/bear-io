@@ -132,6 +132,7 @@ impl World {
                 SpawnKind::Crab => enemies.push(Enemy::crab(s.col, s.row)),
                 SpawnKind::Octopus => enemies.push(Enemy::octopus(s.col, s.row)),
                 SpawnKind::Spider => enemies.push(Enemy::spider(s.col, s.row)),
+                SpawnKind::Seagull => enemies.push(Enemy::seagull(s.col, s.row)),
                 SpawnKind::Junkie => enemies.push(Enemy::junkie(s.col, s.row)),
                 SpawnKind::TechBro => enemies.push(Enemy::techbro(s.col, s.row)),
                 SpawnKind::Barista => enemies.push(Enemy::barista(s.col, s.row)),
@@ -3456,5 +3457,25 @@ mod tests {
             b.step(&i);
         }
         assert_eq!(a, b);
+    }
+
+    #[test]
+    fn a_seagull_dives_at_a_player_standing_under_it_and_a_small_hero_dies() {
+        let level = "...Y....\n........\n........\n.S......\n########\n";
+        let mut w = World::new(Tilemap::parse(level).unwrap(), Hero::Bear);
+        assert_eq!(w.enemies().len(), 1);
+        let idle = Input::default();
+        let mut told = false;
+        let mut died = false;
+        for _ in 0..400 {
+            let ev = w.step(&idle);
+            told |= ev.contains(&Event::Tell(Source::Enemy(crate::EnemyKind::Seagull)));
+            if ev.contains(&Event::Died) {
+                died = true;
+                break;
+            }
+        }
+        assert!(told, "it screeched first");
+        assert!(died, "then it hit the player");
     }
 }
