@@ -67,45 +67,44 @@ pub fn draw_world(world: &World) {
         }
     }
 
-    // Spawn markers (enemies, beans, flag) as small colored squares for now.
-    for s in map.spawns() {
-        let color = match s.kind {
-            // Drawn from live world state (crates, items), not as static markers.
-            SpawnKind::Player
-            | SpawnKind::Crab
-            | SpawnKind::Octopus
-            | SpawnKind::Spider
-            | SpawnKind::Junkie
-            | SpawnKind::TechBro
-            | SpawnKind::Barista
-            | SpawnKind::Fishmonger
-            | SpawnKind::CrateDurpin
-            | SpawnKind::CrateMilk
-            | SpawnKind::CrateBinky
-            | SpawnKind::Durpin
-            | SpawnKind::Milk
-            | SpawnKind::Binky
-            | SpawnKind::Bean
-            | SpawnKind::BossDoor
-            | SpawnKind::Boss
-            | SpawnKind::DurpinDrop => continue,
-            SpawnKind::Hint => {
-                // A keycap with an X, bobbing gently: "press X here".
-                let bob = ((world.tick() / 20) % 2) as f32;
-                let (x, y) = (s.col as f32 * t + 1.0, s.row as f32 * t + 1.0 - bob);
-                draw_rectangle(x, y, 14.0, 14.0, Color::new(0.93, 0.91, 0.85, 1.0));
-                draw_rectangle(x, y + 12.0, 14.0, 2.0, Color::new(0.60, 0.55, 0.50, 1.0));
-                for k in 0..8 {
-                    let k = k as f32;
-                    draw_rectangle(x + 3.0 + k, y + 2.0 + k, 1.0, 1.0, BLACK);
-                    draw_rectangle(x + 10.0 - k, y + 2.0 + k, 1.0, 1.0, BLACK);
-                }
-                continue;
-            }
-            SpawnKind::Checkpoint => GREEN,
+    // Static markers: the "press X" keycaps. Everything else placed by the level
+    // (enemies, items, flags, the door) is drawn from live world state below.
+    for s in map.spawns().iter().filter(|s| s.kind == SpawnKind::Hint) {
+        // A keycap with an X, bobbing gently: "press X here".
+        let bob = ((world.tick() / 20) % 2) as f32;
+        let (x, y) = (s.col as f32 * t + 1.0, s.row as f32 * t + 1.0 - bob);
+        draw_rectangle(x, y, 14.0, 14.0, Color::new(0.93, 0.91, 0.85, 1.0));
+        draw_rectangle(x, y + 12.0, 14.0, 2.0, Color::new(0.60, 0.55, 0.50, 1.0));
+        for k in 0..8 {
+            let k = k as f32;
+            draw_rectangle(x + 3.0 + k, y + 2.0 + k, 1.0, 1.0, BLACK);
+            draw_rectangle(x + 10.0 - k, y + 2.0 + k, 1.0, 1.0, BLACK);
+        }
+    }
+
+    // Checkpoint flags: a pole with a pennant that turns green once reached.
+    for f in world.flags() {
+        let (x, y) = (f.col as f32 * t, (f.row - 1) as f32 * t);
+        draw_rectangle(x + 4.0, y, 2.0, 2.0 * t, Color::new(0.85, 0.85, 0.9, 1.0));
+        let pennant = if f.reached {
+            GREEN
+        } else {
+            Color::new(0.55, 0.55, 0.62, 1.0)
         };
-        let (x, y) = (s.col as f32 * t, s.row as f32 * t);
-        draw_rectangle(x + 4.0, y + 4.0, 8.0, 8.0, color);
+        draw_rectangle(x + 6.0, y + 1.0, 8.0, 5.0, pennant);
+        draw_rectangle(x + 6.0, y + 6.0, 5.0, 2.0, pennant);
+    }
+
+    // The boss door: a shimmering gate until it closes behind you.
+    if let Some(door) = world.door() {
+        if !door.crossed {
+            let x = door.col as f32 * t;
+            let shimmer = ((world.tick() / 6) % 2) as f32 * 4.0;
+            for k in 0..(map.height() as i32 - 2) * 2 {
+                let y = k as f32 * 8.0 + shimmer;
+                draw_rectangle(x, y, 2.0, 4.0, Color::new(1.0, 0.85, 0.2, 0.7));
+            }
+        }
     }
 
     // Enemies (live state).

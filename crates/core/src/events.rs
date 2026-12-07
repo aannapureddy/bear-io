@@ -34,6 +34,10 @@ pub enum Event {
     Died,
     /// The player is back at the last checkpoint.
     Respawn,
+    /// A checkpoint flag was touched for the first time.
+    Checkpoint,
+    /// The player crossed the boss door and the arena closed behind them.
+    DoorClosed,
 }
 
 /// Events from one step, in the order they occurred.

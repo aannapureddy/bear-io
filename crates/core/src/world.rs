@@ -3,7 +3,7 @@
 use crate::{
     abilities::{self, AbilityState, Beam, Shot},
     camera::Camera,
-    collide::touches_pit,
+    collide::{touches_pit, Aabb},
     enemies::Enemy,
     events::{Event, Events},
     hero::Hero,
@@ -15,6 +15,32 @@ use crate::{
     rules::{self, Attack, Contact, EnemyClass, Stance, TargetEffect},
     TILE,
 };
+
+/// A checkpoint flag in the level (`F`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Flag {
+    pub col: i32,
+    pub row: i32,
+    /// Has the player touched it?
+    pub reached: bool,
+}
+
+impl Flag {
+    /// The flag pole's touch area: its tile and the one above.
+    pub fn area(&self) -> Aabb {
+        let t = TILE as f32;
+        Aabb::new(self.col as f32 * t, (self.row - 1) as f32 * t, t, 2.0 * t)
+    }
+}
+
+/// The boss door (`G`): crossing it closes the arena and sets the last checkpoint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BossDoor {
+    pub col: i32,
+    pub row: i32,
+    /// The player has gone through and the way back is shut.
+    pub crossed: bool,
+}
 
 /// Beans awarded for a power-up that had no effect (already at max).
 pub const BONUS_BEANS: u32 = 10;
@@ -32,6 +58,8 @@ pub struct World {
     camera: Camera,
     /// Tile (column, row) the player respawns at.
     checkpoint: (i32, i32),
+    flags: Vec<Flag>,
+    door: Option<BossDoor>,
     /// Frames until respawn while dead.
     dead_timer: Option<u16>,
     crates: Vec<CrateState>,
@@ -54,6 +82,8 @@ impl World {
         let mut crates = Vec::new();
         let mut items = Vec::new();
         let mut enemies = Vec::new();
+        let mut flags = Vec::new();
+        let mut door = None;
         for s in map.spawns() {
             match s.kind {
                 SpawnKind::CrateDurpin | SpawnKind::CrateMilk | SpawnKind::CrateBinky => {
@@ -80,14 +110,21 @@ impl World {
                 SpawnKind::Milk => items.push(Item::placed(ItemKind::Milk, s.col, s.row)),
                 SpawnKind::Binky => items.push(Item::placed(ItemKind::Binky, s.col, s.row)),
                 SpawnKind::Bean => items.push(Item::placed(ItemKind::Bean, s.col, s.row)),
-                // Hints are drawn straight from the map; the rest arrive with
-                // checkpoints (#30) and the boss (#31, #32).
-                SpawnKind::Player
-                | SpawnKind::Checkpoint
-                | SpawnKind::Hint
-                | SpawnKind::BossDoor
-                | SpawnKind::Boss
-                | SpawnKind::DurpinDrop => {}
+                SpawnKind::Checkpoint => flags.push(Flag {
+                    col: s.col,
+                    row: s.row,
+                    reached: false,
+                }),
+                SpawnKind::BossDoor => {
+                    door = Some(BossDoor {
+                        col: s.col,
+                        row: s.row,
+                        crossed: false,
+                    })
+                }
+                // Hints are drawn straight from the map; the boss arrives with
+                // #31 and #32.
+                SpawnKind::Player | SpawnKind::Hint | SpawnKind::Boss | SpawnKind::DurpinDrop => {}
             }
         }
         Self {
@@ -98,6 +135,8 @@ impl World {
             player,
             tuning: Tuning::default(),
             checkpoint: (col, row),
+            flags,
+            door,
             dead_timer: None,
             crates,
             items,
@@ -216,6 +255,56 @@ impl World {
     /// Where the player will respawn (tile column, row).
     pub fn checkpoint(&self) -> (i32, i32) {
         self.checkpoint
+    }
+
+    /// Checkpoint flags in the level.
+    pub fn flags(&self) -> &[Flag] {
+        &self.flags
+    }
+
+    /// The boss door, if the level has one.
+    pub fn door(&self) -> Option<&BossDoor> {
+        self.door.as_ref()
+    }
+
+    /// Make (`col`, `row`) the respawn point, unless an earlier point in the
+    /// level would be a step backwards: the furthest checkpoint reached wins.
+    /// Returns whether it changed.
+    fn reach_checkpoint(&mut self, col: i32, row: i32) -> bool {
+        if col < self.checkpoint.0 {
+            return false;
+        }
+        self.checkpoint = (col, row);
+        true
+    }
+
+    /// Touch flags; cross the boss door.
+    fn check_checkpoints(&mut self, events: &mut Events) {
+        let body = self.player.aabb();
+        for i in 0..self.flags.len() {
+            let flag = self.flags[i];
+            if !flag.reached && flag.area().overlaps(&body) {
+                self.flags[i].reached = true;
+                self.reach_checkpoint(flag.col, flag.row);
+                events.push(Event::Checkpoint);
+            }
+        }
+        if let Some(door) = self.door {
+            if !door.crossed && body.x >= door.col as f32 * TILE as f32 {
+                self.door = Some(BossDoor {
+                    crossed: true,
+                    ..door
+                });
+                self.reach_checkpoint(door.col, door.row);
+                // Shut the way back: a wall in the column behind the door.
+                for r in 0..self.map.height() as i32 {
+                    if self.map.tile_at(door.col - 1, r) == Tile::Empty {
+                        self.map.set_tile(door.col - 1, r, Tile::Solid);
+                    }
+                }
+                events.push(Event::DoorClosed);
+            }
+        }
     }
 
     /// Move the respawn point (checkpoint flags call this).
@@ -611,6 +700,7 @@ impl World {
             self.collect_items(&mut events);
             self.step_enemies(prev_bottom, input, &mut events);
             self.step_shots(&mut events);
+            self.check_checkpoints(&mut events);
             self.camera
                 .follow(self.player.center(), self.map.pixel_size());
             // Pits kill instantly (even when Powered or invulnerable); so does
@@ -2279,6 +2369,125 @@ mod tests {
         advance(&mut w, 120, &right);
         assert_eq!(w.map().tile_at(2, 0), Tile::Fragile);
         assert!(w.player().aabb().right() <= 2.0 * 16.0 + 0.01);
+    }
+
+    // ---- Checkpoints
+
+    /// Flags at cols 6 and 12, water at cols 8-9 to die in, boss door at col 20.
+    fn checkpoint_level() -> World {
+        let top = "S.....F.....F.......G....";
+        let floor = format!("{}~~{}", "#".repeat(8), "#".repeat(15));
+        settled(World::new(
+            Tilemap::parse(&format!("{top}\n{floor}\n{floor}")).unwrap(),
+            Hero::Murpin,
+        ))
+    }
+
+    fn walk_until_checkpoint(w: &mut World) {
+        for _ in 0..400 {
+            if w.step(&RIGHT).contains(&Event::Checkpoint) {
+                return;
+            }
+        }
+        panic!("never reached a flag");
+    }
+
+    #[test]
+    fn touching_a_flag_stores_the_respawn_point_once() {
+        let mut w = checkpoint_level();
+        assert_eq!(w.checkpoint(), (0, 0), "starts at the spawn");
+        assert!(!w.flags()[0].reached);
+        let mut events = 0;
+        for _ in 0..80 {
+            events += count(&w.step(&RIGHT), Event::Checkpoint);
+        }
+        assert_eq!(events, 1, "one event for the first flag only");
+        assert_eq!(w.checkpoint(), (6, 0));
+        assert!(w.flags()[0].reached && !w.flags()[1].reached);
+    }
+
+    #[test]
+    fn dying_after_a_flag_respawns_there_as_small() {
+        let mut w = checkpoint_level();
+        walk_until_checkpoint(&mut w);
+        w.set_player_tier(Tier::Powered);
+        step_until(&mut w, &RIGHT, Event::Died, 200); // into the water at col 8
+        step_until(&mut w, &RIGHT, Event::Respawn, 200);
+        assert_eq!(w.player().tier, Tier::Small, "always Small");
+        let (col, _) = w.checkpoint();
+        assert_eq!(col, 6);
+        assert!((w.player().pos.x / 16.0).floor() as i32 == 6);
+        assert!(w.flags()[0].reached, "the flag stays reached");
+    }
+
+    #[test]
+    fn the_furthest_checkpoint_wins_and_never_steps_backwards() {
+        let mut w = checkpoint_level();
+        w.reach_checkpoint(12, 0);
+        assert!(
+            !w.reach_checkpoint(6, 0),
+            "an earlier flag cannot undo a later one"
+        );
+        assert_eq!(w.checkpoint(), (12, 0));
+        assert!(w.reach_checkpoint(20, 0));
+        assert_eq!(w.checkpoint(), (20, 0));
+        assert!(
+            w.reach_checkpoint(20, 0),
+            "the same point again is harmless"
+        );
+    }
+
+    #[test]
+    fn a_flag_is_touched_by_overlap_not_by_flying_far_above_it() {
+        let mut w = checkpoint_level();
+        w.player_mut_for_test().pos = crate::Vec2::new(6.0 * 16.0 + 1.0, -80.0);
+        w.player_mut_for_test().vel = crate::Vec2::default();
+        let ev = w.step(&Input::default());
+        assert!(!ev.contains(&Event::Checkpoint), "way above the pole");
+        assert!(!w.flags()[0].reached);
+    }
+
+    #[test]
+    fn crossing_the_boss_door_sets_the_checkpoint_and_shuts_it_behind_you() {
+        let mut w = checkpoint_level();
+        // Skip ahead: stand just before the door on solid ground.
+        *w.player_mut_for_test() = Player::at_tile(18, 0);
+        let mut closed = 0;
+        for _ in 0..60 {
+            closed += count(&w.step(&RIGHT), Event::DoorClosed);
+        }
+        assert_eq!(closed, 1, "closes exactly once");
+        assert!(w.door().unwrap().crossed);
+        assert_eq!(w.checkpoint(), (20, 0));
+        assert_eq!(w.map().tile_at(19, 0), Tile::Solid, "wall behind the door");
+        // The way back is shut: walking left stops at the wall.
+        for _ in 0..120 {
+            w.step(&Input {
+                left: true,
+                ..Input::default()
+            });
+        }
+        assert!(w.player().pos.x >= 20.0 * 16.0 - 1.0, "cannot go back");
+    }
+
+    #[test]
+    fn dying_in_the_arena_respawns_at_the_door_not_the_level_start() {
+        let mut w = checkpoint_level();
+        walk_until_checkpoint(&mut w); // flag at col 6
+        *w.player_mut_for_test() = Player::at_tile(18, 0);
+        for _ in 0..40 {
+            w.step(&RIGHT);
+        }
+        assert!(w.door().unwrap().crossed);
+        w.hurt_player();
+        step_until(&mut w, &Input::default(), Event::Respawn, 100);
+        assert_eq!(w.checkpoint(), (20, 0));
+        assert!(
+            (w.player().pos.x / 16.0).floor() as i32 == 20,
+            "back at the door"
+        );
+        assert!(w.door().unwrap().crossed, "the door stays shut");
+        assert_eq!(w.player().tier, Tier::Small);
     }
 
     // ---- Respawn resets enemies
