@@ -5,7 +5,7 @@ Pick **Murpin** (pink axolotl alien with a probe), **Spawn** (Sasquatch baby wit
 
 ![Act 2: the fish stalls, a fishmonger mid-throw, and a gull making off with lunch](docs/screenshots/act2-fish-stalls.png)
 
-**Status:** v0.1.0 (Level 1) is released. Levels 2 and 3 are complete on `main` and waiting for the next release: see [docs/RELEASE_NOTES_v0.2.0.md](docs/RELEASE_NOTES_v0.2.0.md), [ROADMAP.md](ROADMAP.md) and [TUNING.md](TUNING.md).
+**Status:** v0.2.0: three levels (Pike Place Market, the Docks and Pioneer Square) with three bosses. See [docs/RELEASE_NOTES_v0.2.0.md](docs/RELEASE_NOTES_v0.2.0.md), [ROADMAP.md](ROADMAP.md) and [TUNING.md](TUNING.md).
 
 ## Play
 
@@ -62,7 +62,7 @@ make playthrough # slow proofs: bots beat every act of every level and all three
 - [GDD.md](GDD.md): game design and technical architecture
 - [ROADMAP.md](ROADMAP.md): milestones and issues
 - [TUNING.md](TUNING.md): every number worth changing, and how to re-prove the levels
-- [docs/RELEASE_NOTES_v0.2.0.md](docs/RELEASE_NOTES_v0.2.0.md): draft notes for levels 2 and 3
+- [docs/RELEASE_NOTES_v0.2.0.md](docs/RELEASE_NOTES_v0.2.0.md): what is new in v0.2.0
 
 ## License
 
