@@ -35,6 +35,9 @@ const SHEETS: &[(&str, &[u8])] = &[
     sheet!("docks_barge.png"),
     sheet!("docks_far.png"),
     sheet!("docks_mid.png"),
+    sheet!("square_tiles.png"),
+    sheet!("square_far.png"),
+    sheet!("square_mid.png"),
     sheet!("crab.png"),
     sheet!("octopus.png"),
     sheet!("spider.png"),
@@ -75,6 +78,11 @@ pub struct WorldArt {
     pub bg_mid: Option<usize>,
     /// The deck of a moving platform (barge or lift).
     pub mover: Option<usize>,
+    /// Below the street (the Square's old city): its own ground, wall and one-way plank.
+    /// `None` where a theme has no underground; the street's clips are used instead.
+    pub under_top: Option<usize>,
+    pub under_mid: Option<usize>,
+    pub under_awning: Option<usize>,
 }
 
 impl WorldArt {
@@ -101,6 +109,9 @@ impl WorldArt {
             bg_far: find("bg.far"),
             bg_mid: find("bg.mid"),
             mover: find("tile.mover"),
+            under_top: find("tile.under_top"),
+            under_mid: find("tile.under_mid"),
+            under_awning: find("tile.under_awning"),
         }
     }
 }
@@ -380,6 +391,31 @@ mod tests {
         }
         assert!(docks.mover.is_some(), "a barge to ride");
         assert!(market.mover.is_none());
+    }
+
+    #[test]
+    fn pioneer_square_has_its_own_street_underground_and_backdrop() {
+        let m = Manifest::parse(include_str!("../../../assets/sprites/manifest.txt")).unwrap();
+        let (sq, market) = (
+            WorldArt::resolve(&m, Theme::Square),
+            WorldArt::resolve(&m, Theme::Market),
+        );
+        for (name, s, mk) in [
+            ("solid_top", sq.solid_top, market.solid_top),
+            ("solid_mid", sq.solid_mid, market.solid_mid),
+            ("awning", sq.awning, market.awning),
+            ("water_top", sq.water_top, market.water_top),
+            ("water_deep", sq.water_deep, market.water_deep),
+            ("bg_far", sq.bg_far, market.bg_far),
+            ("bg_mid", sq.bg_mid, market.bg_mid),
+        ] {
+            assert!(s.is_some() && s != mk, "square {name} has its own art");
+        }
+        assert!(sq.under_top.is_some() && sq.under_mid.is_some() && sq.under_awning.is_some());
+        assert!(
+            market.under_top.is_none(),
+            "only the Square goes underground"
+        );
     }
 
     #[test]

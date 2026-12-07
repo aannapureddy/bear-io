@@ -95,6 +95,19 @@ sheet docks_far docks_far.png 640 128
 anim docks.bg.far docks_far 0 1 1 loop
 sheet docks_mid docks_mid.png 480 112
 anim docks.bg.mid docks_mid 0 1 1 loop
+sheet square_tiles square_tiles.png 16 16
+anim square.tile.solid_top square_tiles 0 2 1 loop
+anim square.tile.solid_mid square_tiles 1 2 1 loop
+anim square.tile.awning square_tiles 2 2 1 loop
+anim square.tile.water_top square_tiles 3 4 4 loop
+anim square.tile.water_deep square_tiles 4 2 1 loop
+anim square.tile.under_top square_tiles 5 2 1 loop
+anim square.tile.under_mid square_tiles 6 2 1 loop
+anim square.tile.under_awning square_tiles 7 2 1 loop
+sheet square_far square_far.png 640 128
+anim square.bg.far square_far 0 1 1 loop
+sheet square_mid square_mid.png 480 112
+anim square.bg.mid square_mid 0 1 1 loop
 sheet crab crab.png 24 20
 anim enemy.crab.walk crab 0 2 4 loop
 anim enemy.crab.windup crab 1 2 10 loop

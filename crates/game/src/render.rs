@@ -158,9 +158,9 @@ fn draw_underground_wall(cam: &bear_core::Camera, first_row: i32) {
 }
 
 /// How dark the underground is, 0 to 1.
-const UNDERGROUND_DARK: f32 = 0.86;
+const UNDERGROUND_DARK: f32 = 0.80;
 /// The hero's lantern, and a hanging lamp: radius in px (full light inside 40% of it).
-const LANTERN: f32 = 76.0;
+const LANTERN: f32 = 88.0;
 const LAMP: f32 = 60.0;
 
 /// Darkness over everything below the street: a coarse grid of black cells whose opacity
@@ -241,6 +241,7 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
     let rows = ((cam.y + VIEW_H as f32) / t).ceil() as i32 + 1;
 
     let r0 = ((cam.y / t).floor() as i32 - 1).max(0);
+    let under = theme.underground_row().unwrap_or(i32::MAX);
     for row in r0..rows.min(map.height() as i32) {
         for col in c0..c1 {
             let (x, y) = (col as f32 * t, row as f32 * t);
@@ -248,10 +249,11 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
                 Tile::Empty => {}
                 Tile::Solid => {
                     let open_above = !map.is_solid(col, row - 1);
-                    let clip = if open_above {
-                        art.solid_top
-                    } else {
-                        art.solid_mid
+                    let clip = match (open_above, row >= under) {
+                        (true, true) => art.under_top.or(art.solid_top),
+                        (false, true) => art.under_mid.or(art.solid_mid),
+                        (true, false) => art.solid_top,
+                        (false, false) => art.solid_mid,
                     };
                     if !tile(clip, 60 * variant(col, row), x, y) {
                         draw_rectangle(x, y, t, t, SOLID);
@@ -262,7 +264,12 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
                     }
                 }
                 Tile::OneWay => {
-                    if !tile(art.awning, 60 * (col & 1) as u64, x, y) {
+                    let plank = if row >= under {
+                        art.under_awning.or(art.awning)
+                    } else {
+                        art.awning
+                    };
+                    if !tile(plank, 60 * (col & 1) as u64, x, y) {
                         draw_rectangle(x, y, t, 4.0, AWNING);
                     }
                 }
