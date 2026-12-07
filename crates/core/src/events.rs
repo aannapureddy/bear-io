@@ -1,6 +1,13 @@
 //! Things that happened during a step. The renderer and audio consume these;
 //! the simulation never calls them.
 
+/// Who made a sound that depends on the maker: a burp, or the tell before one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    Enemy(crate::EnemyKind),
+    Boss,
+}
+
 /// A gameplay event emitted by [`crate::World::step`].
 ///
 /// Variants are added as the systems that raise them land; the set below is the
@@ -20,9 +27,13 @@ pub enum Event {
     },
     /// A web stuck to the player (slowed).
     Webbed,
-    Burp,
+    /// Something burped (or threw) at you.
+    Burp(Source),
+    /// The warning before an attack: a windup, a spider's shake, a jolt awake.
+    Tell(Source),
     Bonk,
-    PowerUp,
+    /// A power-up was collected (which one, for its sound).
+    PowerUp(crate::ItemKind),
     Hurt,
     /// A crate was bumped open and released its item.
     CrateOpened,

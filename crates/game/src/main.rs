@@ -1,3 +1,4 @@
+mod audio;
 mod debug;
 mod render;
 mod screens;
@@ -5,8 +6,8 @@ mod sprites;
 mod view;
 
 use bear_core::{
-    hero_pose, Animator, FixedStepper, Flow, FlowEvent, Hero, HeroPose, Input, Screen, Tilemap,
-    UiInput, World,
+    cue_for, hero_pose, music_for, Animator, Cue, FixedStepper, Flow, FlowEvent, Hero, HeroPose,
+    Input, Music, Screen, Tilemap, UiInput, World,
 };
 use macroquad::prelude::*;
 use view::PixelView;
@@ -130,18 +131,21 @@ impl Game {
         }
     }
 
-    fn update(&mut self) {
+    /// Run the steps due this frame; returns what happened, for the sound to react to.
+    fn update(&mut self) -> Vec<bear_core::Event> {
+        let mut events = Vec::new();
         let now = read_input();
         self.latch = self.latch.merge(now);
         // Fixed 60 Hz simulation, independent of the display refresh rate.
         let steps = self.stepper.advance(get_frame_time() as f64);
         for i in 0..steps {
             let input = if i == 0 { self.latch } else { now };
-            let _events = self.world.step(&input); // consumed by audio/render in later issues
+            events.extend(self.world.step(&input));
         }
         if steps > 0 {
             self.latch = now;
         }
+        events
     }
 }
 
@@ -152,6 +156,7 @@ async fn main() {
     let mut flow = Flow::new();
     let mut game: Option<Game> = None;
     let mut show_debug = false;
+    let mut audio = audio::Audio::new();
 
     loop {
         if is_key_pressed(KeyCode::F1) || is_key_pressed(KeyCode::GraveAccent) {
@@ -160,18 +165,34 @@ async fn main() {
 
         let before = flow.screen;
         match flow.handle(read_ui()) {
-            // A key press or click: the browser now allows audio to start.
-            // The audio system (issue #40) hooks in here.
-            Some(FlowEvent::StartPressed) => {}
-            Some(FlowEvent::BeginLevel(hero)) => game = Some(Game::new(hero)),
+            // A key press or click: the browser now allows audio, so decode the sounds.
+            // Nothing plays or even loads before this.
+            Some(FlowEvent::StartPressed) => {
+                audio.unlock().await;
+                audio.play(Cue::UiConfirm);
+            }
+            Some(FlowEvent::BeginLevel(hero)) => {
+                audio.unlock().await; // in case the title press was skipped
+                audio.play(Cue::UiConfirm);
+                game = Some(Game::new(hero));
+            }
             Some(FlowEvent::ReturnedToTitle) => game = None,
             None => {}
         }
+        if before == Screen::Playing && flow.screen == Screen::Paused {
+            audio.play(Cue::UiPause);
+        }
         if before == Screen::Paused && flow.screen == Screen::Playing {
+            audio.play(Cue::UiResume);
             if let Some(g) = game.as_mut() {
                 g.resumed();
             }
         }
+        audio.adjust(
+            is_key_pressed(KeyCode::M),
+            is_key_pressed(KeyCode::Equal) || is_key_pressed(KeyCode::KpAdd),
+            is_key_pressed(KeyCode::Minus) || is_key_pressed(KeyCode::KpSubtract),
+        );
 
         if flow.is_simulating() {
             if let Some(g) = game.as_mut() {
@@ -181,12 +202,23 @@ async fn main() {
                 if is_key_pressed(KeyCode::R) {
                     g.rain = !g.rain;
                 }
-                g.update();
+                for event in g.update() {
+                    if let Some(cue) = cue_for(&event) {
+                        audio.play(cue);
+                    }
+                }
                 if g.world.is_won() {
                     flow.win();
                 }
             }
         }
+        // Music follows the game: the level loop, the Binky mix, the boss track; silent on
+        // the menus, the pause screen and the results.
+        let track = match (flow.screen, game.as_ref()) {
+            (Screen::Playing, Some(g)) => music_for(&g.world),
+            _ => Music::Silence,
+        };
+        audio.set_music(track);
 
         match (flow.screen, game.as_mut()) {
             (Screen::Title, _) => screens::draw_title(),
@@ -221,6 +253,9 @@ async fn main() {
             }
             // Unreachable by construction (BeginLevel always creates a game).
             (Screen::Playing | Screen::Paused, None) => screens::draw_title(),
+        }
+        if let Some(text) = audio.toast() {
+            screens::draw_toast(&text);
         }
         next_frame().await;
     }

@@ -5,8 +5,8 @@ use crate::{
     boss::Boss,
     camera::Camera,
     collide::{touches_pit, Aabb},
-    enemies::Enemy,
-    events::{Event, Events},
+    enemies::{Enemy, EnemyState},
+    events::{Event, Events, Source},
     hero::Hero,
     input::Input,
     items::{CrateState, Item, ItemKind},
@@ -472,7 +472,7 @@ impl World {
             // Already at the top of what this item can give: bonus beans.
             ItemKind::Durpin | ItemKind::Milk => self.beans += BONUS_BEANS,
         }
-        events.push(Event::PowerUp);
+        events.push(Event::PowerUp(kind));
     }
 
     /// Die, to respawn after `frames` steps.
@@ -487,9 +487,19 @@ impl World {
     fn step_enemies(&mut self, prev_bottom: f32, input: &Input, events: &mut Events) {
         let body = self.player.aabb();
         for e in &mut self.enemies {
+            let telegraphing = |e: &Enemy| {
+                matches!(
+                    e.state,
+                    EnemyState::Windup(_) | EnemyState::Shake(_) | EnemyState::Wake(_)
+                )
+            };
+            let was = telegraphing(e);
             if let Some(p) = e.step(&self.map, body) {
                 self.projectiles.push(p);
-                events.push(Event::Burp);
+                events.push(Event::Burp(Source::Enemy(e.kind)));
+            }
+            if !was && telegraphing(e) {
+                events.push(Event::Tell(Source::Enemy(e.kind)));
             }
         }
         let mut spawned = Vec::new();
@@ -722,9 +732,13 @@ impl World {
         let Some(boss) = self.boss.as_mut() else {
             return;
         };
+        let was_winding = matches!(boss.state, crate::BossState::Windup(_));
         let tick = boss.step(body);
+        if !was_winding && matches!(boss.state, crate::BossState::Windup(_)) {
+            events.push(Event::Tell(Source::Boss));
+        }
         if !tick.burp.is_empty() {
-            events.push(Event::Burp);
+            events.push(Event::Burp(Source::Boss));
             self.projectiles.extend(tick.burp);
         }
         if let Some(phase) = tick.new_phase {
@@ -1176,10 +1190,97 @@ mod tests {
         let mut w = durpin_world(Tier::Small);
         assert_eq!(w.items().len(), 1);
         let ev = step_until_events(&mut w, &RIGHT, 100);
-        assert!(ev.contains(&Event::PowerUp));
+        assert!(ev.iter().any(|e| matches!(e, Event::PowerUp(_))));
         assert_eq!(w.player().tier, Tier::Big);
         assert!(w.items().is_empty(), "consumed");
         assert_eq!(w.beans(), 0);
+    }
+
+    #[test]
+    fn a_power_up_event_says_which_item_it_was() {
+        let mut w = durpin_world(Tier::Small);
+        let ev = step_until_events(&mut w, &RIGHT, 100);
+        assert!(ev.contains(&Event::PowerUp(ItemKind::Durpin)));
+    }
+
+    #[test]
+    fn a_crab_telegraphs_then_burps_and_both_events_name_the_crab() {
+        // Start out of sight, then walk into its range.
+        let mut top: Vec<char> = ".".repeat(30).chars().collect();
+        top[1] = 'S';
+        top[16] = 'C'; // 15 tiles away, beyond its 10-tile sight
+        let top: String = top.into_iter().collect();
+        let mut w = settled(world_from(&[&top, &"#".repeat(30)]));
+        let crab = Source::Enemy(crate::EnemyKind::Crab);
+        let (mut tell_at, mut burp_at) = (None, None);
+        for i in 0..300 {
+            let ev = w.step(&if i < 60 { RIGHT } else { Input::default() });
+            if ev.contains(&Event::Tell(crab)) && tell_at.is_none() {
+                tell_at = Some(i);
+            }
+            if ev.contains(&Event::Burp(crab)) && burp_at.is_none() {
+                burp_at = Some(i);
+            }
+            if burp_at.is_some() {
+                break;
+            }
+        }
+        let (tell, burp) = (tell_at.expect("a tell"), burp_at.expect("a burp"));
+        assert!(tell < burp, "the warning comes first ({tell} < {burp})");
+        // The windup is half a second: the tell leads the burp by about that long.
+        assert!((25..=35).contains(&(burp - tell)), "{}", burp - tell);
+    }
+
+    #[test]
+    fn the_music_follows_the_game() {
+        use crate::{music_for, Music};
+        let mut w = durpin_world(Tier::Small);
+        assert_eq!(music_for(&w), Music::Level);
+        w.player_mut_for_test().start_binky(600);
+        assert_eq!(
+            music_for(&w),
+            Music::LevelFast,
+            "Binky lifts the tempo and pitch"
+        );
+        let mut arena = arena();
+        assert_eq!(
+            music_for(&arena),
+            Music::Level,
+            "the boss sleeps behind its door"
+        );
+        start_fight(&mut arena);
+        assert_eq!(music_for(&arena), Music::Boss);
+        arena.player_mut_for_test().start_binky(600);
+        assert_eq!(
+            music_for(&arena),
+            Music::Boss,
+            "the boss track wins over Binky"
+        );
+    }
+
+    #[test]
+    fn the_boss_tells_before_each_burp() {
+        let mut w = arena();
+        start_fight(&mut w);
+        let (mut tell_at, mut burp_at) = (None, None);
+        for i in 0..400 {
+            let ev = w.step(&Input::default());
+            if ev.contains(&Event::Tell(Source::Boss)) && tell_at.is_none() {
+                tell_at = Some(i);
+            }
+            if ev.contains(&Event::Burp(Source::Boss)) && burp_at.is_none() {
+                burp_at = Some(i);
+            }
+            if burp_at.is_some() {
+                break;
+            }
+        }
+        let (tell, burp) = (tell_at.expect("a tell"), burp_at.expect("a burp"));
+        assert_eq!(
+            burp - tell,
+            usize::from(crate::boss::WINDUP),
+            "the whole windup"
+        );
     }
 
     #[test]
@@ -1187,7 +1288,7 @@ mod tests {
         for tier in [Tier::Big, Tier::Powered] {
             let mut w = durpin_world(tier);
             let ev = step_until_events(&mut w, &RIGHT, 100);
-            assert!(ev.contains(&Event::PowerUp));
+            assert!(ev.iter().any(|e| matches!(e, Event::PowerUp(_))));
             assert_eq!(w.player().tier, tier, "no change");
             assert_eq!(w.beans(), BONUS_BEANS);
             assert!(w.items().is_empty());
@@ -1198,7 +1299,7 @@ mod tests {
     fn step_until_events(w: &mut World, input: &Input, max: usize) -> Events {
         for _ in 0..max {
             let ev = w.step(input);
-            if ev.contains(&Event::PowerUp) {
+            if ev.iter().any(|e| matches!(e, Event::PowerUp(_))) {
                 return ev;
             }
         }
@@ -1221,7 +1322,7 @@ mod tests {
         }
         assert_eq!(w.items().len(), 1);
         let ev = step_until_events(&mut w, &RIGHT, 600);
-        assert!(ev.contains(&Event::PowerUp));
+        assert!(ev.iter().any(|e| matches!(e, Event::PowerUp(_))));
         assert_eq!(w.player().tier, Tier::Big);
     }
 
@@ -1238,7 +1339,7 @@ mod tests {
         for (from, to) in [(Tier::Small, Tier::Big), (Tier::Big, Tier::Powered)] {
             let mut w = milk_world(from);
             let ev = step_until_events(&mut w, &RIGHT, 100);
-            assert!(ev.contains(&Event::PowerUp));
+            assert!(ev.iter().any(|e| matches!(e, Event::PowerUp(_))));
             assert_eq!(w.player().tier, to, "from {from:?}");
             assert_eq!(w.beans(), 0);
         }
@@ -1475,7 +1576,7 @@ mod tests {
         // Stand still: the bubble drifts to the player and pops them.
         for _ in 0..400 {
             let ev = w.step(&Input::default());
-            burped |= ev.contains(&Event::Burp);
+            burped |= ev.iter().any(|e| matches!(e, Event::Burp(_)));
             if ev.contains(&Event::Hurt) {
                 hurt = true;
                 break;
@@ -1525,7 +1626,10 @@ mod tests {
     fn an_octopus_glob_reaches_a_player_who_stands_still_and_hurts() {
         let mut w = octopus_world(8); // 10 tiles: out of sight range (8 tiles)
         for _ in 0..120 {
-            assert!(!w.step(&Input::default()).contains(&Event::Burp));
+            assert!(!w
+                .step(&Input::default())
+                .iter()
+                .any(|e| matches!(e, Event::Burp(_))));
         }
         let mut w = octopus_world(12); // 6 tiles: in range
         w.set_player_tier(Tier::Big);
@@ -1533,7 +1637,7 @@ mod tests {
         let mut hurt = false;
         for _ in 0..200 {
             let ev = w.step(&Input::default());
-            burped |= ev.contains(&Event::Burp);
+            burped |= ev.iter().any(|e| matches!(e, Event::Burp(_)));
             if ev.contains(&Event::Hurt) {
                 hurt = true;
                 break;
@@ -2832,7 +2936,7 @@ mod tests {
         let mut burped = false;
         for _ in 0..(crate::boss::IDLE + crate::boss::WINDUP + 2) {
             let ev = w.step(&Input::default());
-            burped |= ev.contains(&Event::Burp);
+            burped |= ev.iter().any(|e| matches!(e, Event::Burp(_)));
         }
         assert!(burped);
         assert!(

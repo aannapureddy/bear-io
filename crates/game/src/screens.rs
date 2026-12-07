@@ -161,6 +161,22 @@ pub fn draw_results(hero: Hero, s: RunStats) {
     centered("Enter: play again     Esc: title", h * 0.96, u * 0.035, DIM);
 }
 
+/// A short message in the top-middle of the window (volume changes).
+pub fn draw_toast(text: &str) {
+    let u = unit();
+    let size = u * 0.04;
+    let m = measure_text(text, None, size as u16, 1.0);
+    let (x, y) = ((screen_width() - m.width) / 2.0, u * 0.09);
+    draw_rectangle(
+        x - size * 0.6,
+        y - size * 1.1,
+        m.width + size * 1.2,
+        size * 1.7,
+        Color::new(0.0, 0.0, 0.0, 0.65),
+    );
+    draw_text(text, x, y, size, WHITE);
+}
+
 /// Dim the frozen game and show the pause hints (call after the world is blitted).
 pub fn draw_pause_overlay() {
     let (w, h) = (screen_width(), screen_height());

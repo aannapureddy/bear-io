@@ -9,4 +9,4 @@ publish.workspace = true
 [dependencies]
 bear-core = { path = "../core" }
 # Pinned to match the vendored web/mq_js_bundle.js (taken from the v0.4.14 tag).
-macroquad = "=0.4.14"
+macroquad = { version = "=0.4.14", features = ["audio"] }

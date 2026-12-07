@@ -22,6 +22,7 @@ pub mod player;
 mod playthrough;
 pub mod projectiles;
 pub mod rules;
+pub mod sound;
 pub mod stepper;
 pub mod world;
 
@@ -34,7 +35,7 @@ pub use anim::{
 pub use boss::{Boss, BossState};
 pub use camera::Camera;
 pub use enemies::{Enemy, EnemyKind, EnemyState};
-pub use events::{Event, Events};
+pub use events::{Event, Events, Source};
 pub use flow::{format_time, Flow, FlowEvent, Screen, UiInput};
 pub use hero::Hero;
 pub use input::Input;
@@ -44,6 +45,7 @@ pub use math::Vec2;
 pub use player::{Hurt, Player, Tier, Tuning};
 pub use projectiles::{Effect, ProjKind, Projectile};
 pub use rules::{Attack, Contact, EnemyClass, Stance, Target, TargetEffect};
+pub use sound::{cue_for, music_for, Cue, Music, Volume};
 pub use stepper::FixedStepper;
 pub use world::{RunStats, World};
 

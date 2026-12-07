@@ -2,7 +2,7 @@
 WASM_TARGET := wasm32-unknown-unknown
 PORT ?= 8080
 
-.PHONY: run run-greybox playthrough sprites dist web test fmt lint check clean
+.PHONY: run run-greybox playthrough sprites audio dist web test fmt lint check clean
 
 run: ## Native window (fastest dev loop)
 	cargo run -p bear-io
@@ -12,6 +12,9 @@ playthrough: ## Slow bot playthroughs: prove each part of Level 1 is beatable (r
 
 sprites: ## Regenerate assets/sprites/ (PNG sheets + manifest) from tools/spritelib
 	python3 tools/gen_sprites.py
+
+audio: ## Regenerate assets/audio/*.wav (sound effects and music) from tools/gen_audio.py
+	python3 tools/gen_audio.py
 
 run-greybox: ## Native window on the greybox test level instead of Level 1
 	BEARIO_LEVEL=greybox cargo run -p bear-io
@@ -29,7 +32,7 @@ web: dist ## Build wasm and serve at http://localhost:$(PORT)
 
 test: ## Run unit tests (Rust and the Python art checks)
 	cargo test --workspace
-	python3 tools/test_sprites.py
+	python3 tools/test_sprites.py && python3 tools/test_audio.py
 
 fmt:
 	cargo fmt --all
