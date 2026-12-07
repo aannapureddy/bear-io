@@ -618,20 +618,15 @@ pub fn draw_hud(world: &World) {
         draw_rectangle(x + 62.0 + i as f32 * 6.0, y + 4.0, 4.0, 6.0, c);
     }
     // Beans: icon and count, top right.
-    let text = format!("{}", world.beans());
-    let m = measure_text(&text, None, 10, 1.0);
+    let text = world.beans().to_string();
+    let width = text.len() as f32 * 4.0 - 1.0;
     let right = 320.0 - 8.0;
-    draw_text(&text, right - m.width, y + 10.0, 10.0, WHITE);
+    draw_digits(&text, right - width, y + 3.0, WHITE);
+    let icon_x = right - width - 9.0;
+    draw_rectangle(icon_x, y + 1.0, 6.0, 9.0, Color::new(0.42, 0.26, 0.14, 1.0));
     draw_rectangle(
-        right - m.width - 9.0,
+        icon_x + 2.0,
         y + 2.0,
-        6.0,
-        9.0,
-        Color::new(0.42, 0.26, 0.14, 1.0),
-    );
-    draw_rectangle(
-        right - m.width - 7.0,
-        y + 3.0,
         1.0,
         7.0,
         Color::new(0.80, 0.62, 0.40, 1.0),
@@ -671,4 +666,38 @@ pub fn draw_hud(world: &World) {
         2.0,
         fill,
     );
+}
+
+/// 3x5 pixel digits (crisp at 320x180, unlike the default font). Each row of a
+/// glyph is three bits, most significant on the left.
+const DIGITS: [[u8; 5]; 10] = [
+    [0b111, 0b101, 0b101, 0b101, 0b111],
+    [0b010, 0b110, 0b010, 0b010, 0b111],
+    [0b111, 0b001, 0b111, 0b100, 0b111],
+    [0b111, 0b001, 0b111, 0b001, 0b111],
+    [0b101, 0b101, 0b111, 0b001, 0b001],
+    [0b111, 0b100, 0b111, 0b001, 0b111],
+    [0b111, 0b100, 0b111, 0b101, 0b111],
+    [0b111, 0b001, 0b010, 0b010, 0b010],
+    [0b111, 0b101, 0b111, 0b101, 0b111],
+    [0b111, 0b101, 0b111, 0b001, 0b111],
+];
+
+/// Draw a string of digits with its top-left at (x, y); 4 px per digit.
+fn draw_digits(text: &str, x: f32, y: f32, color: Color) {
+    for (i, ch) in text.chars().filter_map(|c| c.to_digit(10)).enumerate() {
+        for (row, bits) in DIGITS[ch as usize].iter().enumerate() {
+            for col in 0..3 {
+                if bits >> (2 - col) & 1 == 1 {
+                    draw_rectangle(
+                        x + i as f32 * 4.0 + col as f32,
+                        y + row as f32,
+                        1.0,
+                        1.0,
+                        color,
+                    );
+                }
+            }
+        }
+    }
 }

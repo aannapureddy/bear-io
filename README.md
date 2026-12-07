@@ -3,7 +3,7 @@
 A 2D Mario-style sidescroller set in **Pike Place Market, Seattle**, written in Rust and compiled to WebAssembly.
 Pick **Murpin** (pink axolotl alien with a probe), **Spawn** (Sasquatch baby with a binky) or **Bear** (hipster brown bear with a coffee), stomp burping sea creatures, bonk Seattle pedestrians, and take down the Giant Burping Octopus.
 
-**Status:** Milestone 1 (playable greybox) is feature-complete and awaiting playtest feedback. See [ROADMAP.md](ROADMAP.md).
+**Status:** Milestone 2 (heroes, enemies, power-ups and abilities, still greybox) is feature-complete and awaiting playtest feedback. See [ROADMAP.md](ROADMAP.md).
 
 ## Play
 
@@ -15,7 +15,7 @@ Browser build (auto-deployed from `main`): https://aannapureddy.github.io/bear-i
 |---|---|
 | A / D or Left / Right | Move (and choose a hero on the select screen) |
 | Space | Jump (hold for height) |
-| X | Your hero's ability. The meter in the top-left corner fills as the cooldown ends |
+| X | Your hero's ability: Murpin zaps, Spawn tosses a binky, Bear dashes. The meter in the top-left corner fills as the cooldown ends |
 | Enter or click | Start / confirm |
 | Esc | Pause / resume, or back |
 | Backspace | Quit to title (from the pause screen) |
