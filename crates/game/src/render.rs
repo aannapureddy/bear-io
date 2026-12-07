@@ -229,6 +229,11 @@ pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
         let (bx, by) = (b.x + w / 2.0, b.y + 3.0);
         draw_line(ax, ay, bx, by, 1.0, Color::new(0.85, 0.9, 0.95, 0.18));
         let r = m.aabb(world.tick());
+        if let Some(clip) = art.mover {
+            if sprites.draw_tl(clip, 0, r.x.round(), r.y.round()) {
+                continue;
+            }
+        }
         draw_rectangle(r.x, r.y, r.w, r.h, Color::new(0.45, 0.30, 0.18, 1.0));
         draw_rectangle(r.x, r.y, r.w, 2.0, Color::new(0.70, 0.52, 0.32, 1.0));
         draw_rectangle(r.x, r.y + r.h - 1.0, r.w, 1.0, BLACK);

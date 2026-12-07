@@ -83,6 +83,18 @@ sheet bg_far bg_far.png 640 128
 anim bg.far bg_far 0 1 1 loop
 sheet bg_mid bg_mid.png 480 112
 anim bg.mid bg_mid 0 1 1 loop
+sheet docks_tiles docks_tiles.png 16 16
+anim docks.tile.solid_top docks_tiles 0 2 1 loop
+anim docks.tile.solid_mid docks_tiles 1 2 1 loop
+anim docks.tile.awning docks_tiles 2 2 1 loop
+anim docks.tile.water_top docks_tiles 3 4 4 loop
+anim docks.tile.water_deep docks_tiles 4 2 1 loop
+sheet docks_barge docks_barge.png 48 8
+anim docks.tile.mover docks_barge 0 1 1 loop
+sheet docks_far docks_far.png 640 128
+anim docks.bg.far docks_far 0 1 1 loop
+sheet docks_mid docks_mid.png 480 112
+anim docks.bg.mid docks_mid 0 1 1 loop
 sheet crab crab.png 24 20
 anim enemy.crab.walk crab 0 2 4 loop
 anim enemy.crab.windup crab 1 2 10 loop

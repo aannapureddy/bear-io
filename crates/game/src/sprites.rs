@@ -31,6 +31,10 @@ const SHEETS: &[(&str, &[u8])] = &[
     sheet!("flags.png"),
     sheet!("bg_far.png"),
     sheet!("bg_mid.png"),
+    sheet!("docks_tiles.png"),
+    sheet!("docks_barge.png"),
+    sheet!("docks_far.png"),
+    sheet!("docks_mid.png"),
     sheet!("crab.png"),
     sheet!("octopus.png"),
     sheet!("spider.png"),
@@ -64,6 +68,8 @@ pub struct WorldArt {
     pub flag_on: Option<usize>,
     pub bg_far: Option<usize>,
     pub bg_mid: Option<usize>,
+    /// The deck of a moving platform (barge or lift).
+    pub mover: Option<usize>,
 }
 
 impl WorldArt {
@@ -89,6 +95,7 @@ impl WorldArt {
             flag_on: find("flag.on"),
             bg_far: find("bg.far"),
             bg_mid: find("bg.mid"),
+            mover: find("tile.mover"),
         }
     }
 }
@@ -346,6 +353,28 @@ mod tests {
         assert_eq!(docks.awning, m.anim_index("docks.tile.awning"));
         assert_eq!(docks.solid_top, market.solid_top, "falls back per clip");
         assert_eq!(WorldArt::resolve(&m, Theme::Square).awning, market.awning);
+    }
+
+    #[test]
+    fn the_docks_have_their_own_tiles_backdrop_and_barge() {
+        let m = Manifest::parse(include_str!("../../../assets/sprites/manifest.txt")).unwrap();
+        let (docks, market) = (
+            WorldArt::resolve(&m, Theme::Docks),
+            WorldArt::resolve(&m, Theme::Market),
+        );
+        for (name, d, mk) in [
+            ("solid_top", docks.solid_top, market.solid_top),
+            ("solid_mid", docks.solid_mid, market.solid_mid),
+            ("awning", docks.awning, market.awning),
+            ("water_top", docks.water_top, market.water_top),
+            ("water_deep", docks.water_deep, market.water_deep),
+            ("bg_far", docks.bg_far, market.bg_far),
+            ("bg_mid", docks.bg_mid, market.bg_mid),
+        ] {
+            assert!(d.is_some() && d != mk, "docks {name} has its own art");
+        }
+        assert!(docks.mover.is_some(), "a barge to ride");
+        assert!(market.mover.is_none());
     }
 
     #[test]
