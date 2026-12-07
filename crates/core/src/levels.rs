@@ -265,6 +265,35 @@ mod tests {
     }
 
     #[test]
+    fn the_buried_city_has_spiders_packs_a_cistern_and_the_rat_kings_door() {
+        let map = Tilemap::parse(LevelId::Square.source()).unwrap();
+        let under = Theme::Square.underground_row().unwrap();
+        let below = |k: SpawnKind| {
+            map.spawns()
+                .iter()
+                .filter(|s| s.kind == k && s.row >= under)
+                .count()
+        };
+        assert!(below(SpawnKind::Spider) >= 2, "ceiling spiders");
+        assert!(below(SpawnKind::RatPack) >= 3, "rat packs");
+        assert!(below(SpawnKind::Rat) >= 6);
+        assert!(below(SpawnKind::Checkpoint) >= 3);
+        assert!(
+            below(SpawnKind::BossDoor) == 1
+                && below(SpawnKind::Boss(crate::BossKind::RatKing)) == 1
+        );
+        // The cistern: open room two floors under the street hall.
+        assert!(
+            !map.is_solid(310, 28) && map.is_solid(310, 24),
+            "a sub-basement under the hall"
+        );
+        assert!(
+            map.is_solid(300, 31) && map.is_solid(325, 30),
+            "with a floor of its own"
+        );
+    }
+
+    #[test]
     fn falling_down_the_hatch_lands_you_safe_in_the_buried_city() {
         use crate::{Hero, Input, Tier, World};
         let map = Tilemap::parse(LevelId::Square.source()).unwrap();
