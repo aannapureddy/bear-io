@@ -175,7 +175,7 @@ pub fn draw_pause_overlay() {
         DIM,
     );
     centered(
-        "M: sound on/off     - and =: volume     R: rain",
+        "M: sound     - and =: volume     R: rain     E: effects",
         h * 0.62,
         u * 0.032,
         DIM,

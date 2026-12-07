@@ -40,6 +40,30 @@ fn draw_parallax(sprites: &Sprites, cam_x: f32) {
     }
 }
 
+/// Particles from [`bear_core::Juice`], in world space (call inside the world view).
+pub fn draw_particles(juice: &bear_core::Juice) {
+    use bear_core::Spark;
+    for p in juice.particles() {
+        let (rgb, size) = match p.kind {
+            Spark::Dust => ((0.78, 0.72, 0.64), 3.0),
+            Spark::Star => ((1.0, 0.86, 0.25), 3.0),
+            Spark::Glint => ((1.0, 0.95, 0.55), 2.0),
+            Spark::Ouch => ((1.0, 0.38, 0.27), 3.0),
+            Spark::Burp => ((0.55, 0.85, 0.45), 4.0),
+        };
+        let fade = p.fade();
+        // Shrink as they fade so a dying particle is a speck, not a smear.
+        let s = (size * (0.5 + 0.5 * fade)).max(1.0).round();
+        draw_rectangle(
+            p.pos.x.round(),
+            p.pos.y.round(),
+            s,
+            s,
+            Color::new(rgb.0, rgb.1, rgb.2, fade.min(1.0)),
+        );
+    }
+}
+
 /// Seattle gags that do nothing but look good: the bronze pigs and the gull.
 fn draw_gags(world: &World, sprites: &Sprites) {
     let t = TILE as f32;

@@ -16,6 +16,7 @@ pub mod gags;
 pub mod hero;
 pub mod input;
 pub mod items;
+pub mod juice;
 pub mod level;
 pub mod math;
 pub mod player;
@@ -42,6 +43,7 @@ pub use gags::{death_line, gull, loading_line, Gull, DEATH_LINES, LOADING_LINES,
 pub use hero::Hero;
 pub use input::Input;
 pub use items::{CrateState, Item, ItemKind};
+pub use juice::{Juice, Particle, Spark};
 pub use level::{LevelError, Spawn, SpawnKind, Tile, Tilemap};
 pub use math::Vec2;
 pub use player::{Hurt, Player, Tier, Tuning};

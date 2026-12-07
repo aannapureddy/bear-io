@@ -7,7 +7,7 @@ mod view;
 
 use bear_core::{
     cue_for, hero_pose, music_for, Animator, Cue, FixedStepper, Flow, FlowEvent, Hero, HeroPose,
-    Input, Music, Screen, Tilemap, UiInput, World,
+    Input, Juice, Music, Screen, Tilemap, UiInput, World,
 };
 use macroquad::prelude::*;
 use view::PixelView;
@@ -75,6 +75,8 @@ struct Game {
     hero_anim: Animator<HeroPose>,
     /// Rain streaks on/off (R).
     rain: bool,
+    /// Particles and hit-stop (E turns them all off).
+    juice: Juice,
 }
 
 impl Game {
@@ -86,6 +88,7 @@ impl Game {
             latch: read_input(),
             hero_anim: Animator::default(),
             rain: true,
+            juice: Juice::new(),
         }
     }
 
@@ -140,7 +143,14 @@ impl Game {
         let steps = self.stepper.advance(get_frame_time() as f64);
         for i in 0..steps {
             let input = if i == 0 { self.latch } else { now };
-            events.extend(self.world.step(&input));
+            // A heavy hit freezes the world for a few frames.
+            if self.juice.frozen() {
+                continue;
+            }
+            let step_events = self.world.step(&input);
+            self.juice.react(&step_events, &self.world);
+            self.juice.step();
+            events.extend(step_events);
         }
         if steps > 0 {
             self.latch = now;
@@ -159,6 +169,8 @@ async fn main() {
     let mut audio = audio::Audio::new();
     // Counts returns to the title, so its line changes each visit.
     let mut visits: u32 = 0;
+    // A short on-screen message (the effects switch) and the frames left to show it.
+    let mut notice: (String, u16) = (String::new(), 0);
 
     loop {
         if is_key_pressed(KeyCode::F1) || is_key_pressed(KeyCode::GraveAccent) {
@@ -207,6 +219,19 @@ async fn main() {
                 if is_key_pressed(KeyCode::R) {
                     g.rain = !g.rain;
                 }
+                if is_key_pressed(KeyCode::E) {
+                    let on = !g.juice.enabled();
+                    g.juice.set_enabled(on);
+                    notice = (
+                        if on {
+                            "EFFECTS ON  (E)"
+                        } else {
+                            "EFFECTS OFF  (E)"
+                        }
+                        .to_string(),
+                        90,
+                    );
+                }
                 for event in g.update() {
                     if let Some(cue) = cue_for(&event) {
                         audio.play(cue);
@@ -233,11 +258,16 @@ async fn main() {
             (Screen::Playing | Screen::Paused, Some(g)) => {
                 let cam = g.world.camera();
                 // A boss hit rattles the whole screen.
-                let rattle = g.world.shake();
+                let rattle = if g.juice.enabled() {
+                    g.world.shake()
+                } else {
+                    0.0
+                };
                 let wob = if g.world.tick() % 2 == 0 { 1.0 } else { -1.0 };
                 view.begin_world(cam.x + wob * rattle, cam.y - wob * rattle * 0.5);
                 let look = g.hero_look(&sprites);
                 render::draw_world(&g.world, &sprites, look);
+                render::draw_particles(&g.juice);
                 if g.rain {
                     render::draw_rain(g.world.camera(), g.world.tick());
                 }
@@ -259,7 +289,10 @@ async fn main() {
             // Unreachable by construction (BeginLevel always creates a game).
             (Screen::Playing | Screen::Paused, None) => screens::draw_title(visits),
         }
-        if let Some(text) = audio.toast() {
+        if notice.1 > 0 {
+            notice.1 -= 1;
+            screens::draw_toast(&notice.0);
+        } else if let Some(text) = audio.toast() {
             screens::draw_toast(&text);
         }
         next_frame().await;
