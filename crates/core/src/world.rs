@@ -77,7 +77,8 @@ impl World {
                 SpawnKind::Fishmonger => enemies.push(Enemy::fishmonger(s.col, s.row)),
                 SpawnKind::Milk => items.push(Item::placed(ItemKind::Milk, s.col, s.row)),
                 SpawnKind::Binky => items.push(Item::placed(ItemKind::Binky, s.col, s.row)),
-                _ => {}
+                SpawnKind::Bean => items.push(Item::placed(ItemKind::Bean, s.col, s.row)),
+                SpawnKind::Player | SpawnKind::Checkpoint => {}
             }
         }
         Self {
@@ -2261,6 +2262,61 @@ mod tests {
         advance(&mut w, 120, &right);
         assert_eq!(w.map().tile_at(2, 0), Tile::Fragile);
         assert!(w.player().aabb().right() <= 2.0 * 16.0 + 0.01);
+    }
+
+    // ---- Placed coffee beans
+
+    fn bean_row(row: &str) -> World {
+        let row = format!("{row:.<30}");
+        settled(World::new(
+            Tilemap::parse(&format!("{row}\n{}", "#".repeat(30))).unwrap(),
+            Hero::Murpin,
+        ))
+    }
+
+    #[test]
+    fn beans_in_the_level_legend_become_collectible_items() {
+        let w = bean_row("S.***");
+        let beans = w
+            .items()
+            .iter()
+            .filter(|i| i.kind == ItemKind::Bean)
+            .count();
+        assert_eq!(beans, 3);
+        assert_eq!(w.beans(), 0);
+    }
+
+    #[test]
+    fn walking_through_beans_collects_each_once_with_an_event() {
+        let mut w = bean_row("S.***");
+        let right = Input {
+            right: true,
+            ..Input::default()
+        };
+        let mut got = 0;
+        for _ in 0..120 {
+            got += count(&w.step(&right), Event::Bean);
+        }
+        assert_eq!(got, 3);
+        assert_eq!(w.beans(), 3);
+        assert!(w.items().iter().all(|i| i.kind != ItemKind::Bean));
+    }
+
+    #[test]
+    fn beans_stay_collected_across_a_respawn() {
+        let mut w = bean_row("S.*...........");
+        let right = Input {
+            right: true,
+            ..Input::default()
+        };
+        for _ in 0..40 {
+            w.step(&right);
+        }
+        assert_eq!(w.beans(), 1);
+        w.hurt_player();
+        step_until(&mut w, &Input::default(), Event::Respawn, 100);
+        assert_eq!(w.beans(), 1, "score is kept");
+        assert!(w.items().iter().all(|i| i.kind != ItemKind::Bean));
     }
 
     #[test]

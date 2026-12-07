@@ -84,9 +84,9 @@ pub fn draw_world(world: &World) {
             | SpawnKind::CrateBinky
             | SpawnKind::Durpin
             | SpawnKind::Milk
-            | SpawnKind::Binky => continue,
+            | SpawnKind::Binky
+            | SpawnKind::Bean => continue,
             SpawnKind::Checkpoint => GREEN,
-            SpawnKind::Bean => GOLD,
         };
         let (x, y) = (s.col as f32 * t, s.row as f32 * t);
         draw_rectangle(x + 4.0, y + 4.0, 8.0, 8.0, color);
@@ -602,6 +602,40 @@ pub fn draw_hud(world: &World) {
     draw_rectangle(x, y + 13.0, 14.0, 1.0, accent);
     draw_rectangle(x, y, 1.0, 14.0, accent);
     draw_rectangle(x + 13.0, y, 1.0, 14.0, accent);
+    // Power tier: three pips (Small, Big, Powered).
+    let tier = world.player().tier;
+    for (i, lit) in [true, tier != Tier::Small, tier == Tier::Powered]
+        .into_iter()
+        .enumerate()
+    {
+        let c = if !lit {
+            Color::new(0.25, 0.27, 0.35, 1.0)
+        } else if tier == Tier::Powered {
+            GOLD
+        } else {
+            GREEN
+        };
+        draw_rectangle(x + 62.0 + i as f32 * 6.0, y + 4.0, 4.0, 6.0, c);
+    }
+    // Beans: icon and count, top right.
+    let text = format!("{}", world.beans());
+    let m = measure_text(&text, None, 10, 1.0);
+    let right = 320.0 - 8.0;
+    draw_text(&text, right - m.width, y + 10.0, 10.0, WHITE);
+    draw_rectangle(
+        right - m.width - 9.0,
+        y + 2.0,
+        6.0,
+        9.0,
+        Color::new(0.42, 0.26, 0.14, 1.0),
+    );
+    draw_rectangle(
+        right - m.width - 7.0,
+        y + 3.0,
+        1.0,
+        7.0,
+        Color::new(0.80, 0.62, 0.40, 1.0),
+    );
     // An "X" built from two diagonals of 2px dots.
     let ink = if ready {
         WHITE
