@@ -150,6 +150,12 @@ anim enemy.seagull.drop seagull 2 1 1 loop
 anim enemy.seagull.rest seagull 3 1 1 loop
 anim enemy.seagull.climb seagull 4 2 8 loop
 anim enemy.seagull.squashed seagull 5 1 1 loop
+sheet rat rat.png 24 14
+anim enemy.rat.walk rat 0 2 5 loop
+anim enemy.rat.windup rat 1 2 10 loop
+anim enemy.rat.lunge rat 2 2 4 loop
+anim enemy.rat.rest rat 3 1 1 loop
+anim enemy.rat.squashed rat 4 1 1 loop
 sheet boss boss.png 72 64
 anim boss.dormant boss 0 1 1 loop
 anim boss.intro boss 1 2 6 loop

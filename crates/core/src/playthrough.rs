@@ -525,6 +525,33 @@ mod tests {
         assert!(worst.as_micros() < 3000, "worst step {worst:?}");
     }
 
+    /// Rats are dodgeable: a corridor with a lone rat and a pack, crossed by every hero with
+    /// no hits (a hit while Small ends the line, so the search only keeps clean runs).
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn rats_and_rat_packs_are_dodgeable_by_every_hero() {
+        let width = 90;
+        let mut top: Vec<char> = ".".repeat(width).chars().collect();
+        top[2] = 'S';
+        top[30] = 'r';
+        top[60] = 'Z';
+        let top: String = top.into_iter().collect();
+        let rows = [
+            ".".repeat(width),
+            ".".repeat(width),
+            ".".repeat(width),
+            top,
+            "#".repeat(width),
+        ];
+        let map = Tilemap::parse(&rows.join("\n")).unwrap();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 2, 3, Tier::Small);
+            let run = find_run(start, reached_col(86), &Search::default())
+                .unwrap_or_else(|| panic!("{hero:?} cannot get past the rats"));
+            println!("Rats, {hero:?}: {:.1} s", secs(run.frames));
+        }
+    }
+
     // ---- Level 2: The Docks
 
     fn docks() -> Tilemap {

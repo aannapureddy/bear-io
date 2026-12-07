@@ -134,6 +134,8 @@ impl World {
                 SpawnKind::Spider => enemies.push(Enemy::spider(s.col, s.row)),
                 SpawnKind::Seagull => enemies.push(Enemy::seagull(s.col, s.row)),
                 SpawnKind::Sailor => enemies.push(Enemy::sailor(s.col, s.row)),
+                SpawnKind::Rat => enemies.push(Enemy::rat(s.col, s.row)),
+                SpawnKind::RatPack => enemies.extend(Enemy::rat_pack(s.col, s.row)),
                 SpawnKind::Junkie => enemies.push(Enemy::junkie(s.col, s.row)),
                 SpawnKind::TechBro => enemies.push(Enemy::techbro(s.col, s.row)),
                 SpawnKind::Barista => enemies.push(Enemy::barista(s.col, s.row)),
@@ -1249,6 +1251,23 @@ mod tests {
         let mut w = durpin_world(Tier::Small);
         let ev = step_until_events(&mut w, &RIGHT, 100);
         assert!(ev.contains(&Event::PowerUp(ItemKind::Durpin)));
+    }
+
+    #[test]
+    fn a_rat_squeaks_as_it_hears_you() {
+        let mut top: Vec<char> = ".".repeat(30).chars().collect();
+        top[1] = 'S';
+        top[8] = 'r';
+        let top: String = top.into_iter().collect();
+        // Not `settled`: the squeak can come within the first few steps.
+        let mut w = world_from(&[&top, &"#".repeat(30)]);
+        let rat = Source::Enemy(crate::EnemyKind::Rat);
+        let mut squeaked = false;
+        for _ in 0..30 {
+            squeaked |= w.step(&Input::default()).contains(&Event::Tell(rat));
+        }
+        assert!(squeaked, "the rat squeaks when it hears you");
+        assert_eq!(crate::cue_for(&Event::Tell(rat)), Some(crate::Cue::TellRat));
     }
 
     #[test]
