@@ -552,6 +552,45 @@ mod tests {
         }
     }
 
+    // ---- Level 3: Pioneer Square
+
+    fn square() -> Tilemap {
+        Tilemap::parse(crate::LevelId::Square.source()).expect("level3")
+    }
+
+    /// One stretch of Pioneer Square, by every hero, with no hits. The street's walk row is 13.
+    fn square_stretch(name: &str, from: i32, row: i32, to: i32) {
+        let map = square();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, from, row, Tier::Small);
+            let run = find_run(start, reached_col(to), &Search::default())
+                .unwrap_or_else(|| panic!("{hero:?} cannot clear the Square {name}"));
+            println!(
+                "Square {name}, {hero:?}: {:.1} s, {} beans",
+                secs(run.frames),
+                run.beans
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_street_act_one_is_beatable_by_every_hero() {
+        square_stretch("street 1", 3, 13, 56);
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_street_act_two_is_beatable_by_every_hero() {
+        square_stretch("street 2", 56, 13, 111);
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_street_act_three_reaches_the_hatch_for_every_hero() {
+        square_stretch("street 3", 110, 13, 148);
+    }
+
     // ---- Level 2: The Docks
 
     fn docks() -> Tilemap {
