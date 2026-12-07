@@ -398,6 +398,9 @@ impl World {
                 self.camera.set_left_limit(door.col as f32 * TILE as f32);
                 if let Some(boss) = &mut self.boss {
                     boss.start();
+                    if boss.kind() == crate::BossKind::RatKing {
+                        events.push(Event::Roar);
+                    }
                 }
             }
         }
@@ -768,6 +771,13 @@ impl World {
             events.push(Event::Burp(Source::Boss));
             if tick.burp.iter().any(|p| p.kind == crate::ProjKind::Spout) {
                 events.push(Event::Spout);
+            }
+            if tick
+                .burp
+                .iter()
+                .any(|p| p.kind == crate::ProjKind::Scurrier)
+            {
+                events.push(Event::Scurry);
             }
             self.projectiles.extend(tick.burp);
         }
@@ -1251,6 +1261,76 @@ mod tests {
         let mut w = durpin_world(Tier::Small);
         let ev = step_until_events(&mut w, &RIGHT, 100);
         assert!(ev.contains(&Event::PowerUp(ItemKind::Durpin)));
+    }
+
+    /// The shipped Square, with the player standing at tile (`col`, `row`).
+    fn square_at(col: i32, row: i32) -> World {
+        let map = Tilemap::parse(crate::LevelId::Square.source()).unwrap();
+        let mut w = World::new(map, Hero::Bear);
+        w.debug_warp(col, row);
+        for _ in 0..30 {
+            w.step(&Input::default());
+        }
+        w
+    }
+
+    #[test]
+    fn the_square_music_drops_to_something_eerie_below_the_street() {
+        use crate::{music_for, Music, Theme};
+        let street = square_at(5, 13);
+        assert_eq!(music_for(&street, Theme::Square), Music::SquareStreet);
+        let mut below = square_at(160, 23);
+        assert_eq!(music_for(&below, Theme::Square), Music::SquareUnder);
+        below.player_mut_for_test().start_binky(600);
+        assert_eq!(music_for(&below, Theme::Square), Music::SquareFast);
+    }
+
+    #[test]
+    fn the_rat_king_roars_as_the_door_shuts_and_looses_its_scurriers() {
+        use crate::{music_for, Music, Theme};
+        let mut w = square_at(349, 23);
+        let right = Input {
+            right: true,
+            ..Input::default()
+        };
+        let mut roared = false;
+        let mut scurried = false;
+        for i in 0..400 {
+            let ev = w.step(&if i < 40 { right } else { Input::default() });
+            roared |= ev.contains(&Event::Roar);
+            scurried |= ev.contains(&Event::Scurry);
+        }
+        assert!(roared, "a roar when the door shuts");
+        assert!(scurried, "and the first scurriers are loosed");
+        assert_eq!(music_for(&w, Theme::Square), Music::SquareBoss);
+    }
+
+    #[test]
+    fn below_the_street_the_place_drips_and_clinks_and_above_it_is_quiet() {
+        use crate::{ambient_cue, Cue, Theme};
+        let mut street = square_at(5, 13);
+        let mut hall = square_at(147, 23); // under a hanging lamp
+                                           // The rats of the hall would find a player standing still for a minute: star power.
+        hall.player_mut_for_test().start_binky(10_000);
+        let (mut street_cues, mut drips, mut clinks) = (0, 0, 0);
+        for _ in 0..3600 {
+            street.step(&Input::default());
+            hall.step(&Input::default());
+            street_cues += usize::from(ambient_cue(&street, Theme::Square).is_some());
+            match ambient_cue(&hall, Theme::Square) {
+                Some(Cue::Drip) => drips += 1,
+                Some(Cue::Clink) => clinks += 1,
+                _ => {}
+            }
+        }
+        assert_eq!(street_cues, 0, "nothing drips on the street");
+        assert!((10..=40).contains(&drips), "{drips} drips in a minute");
+        assert!(clinks >= 20, "{clinks} lantern clinks near a lamp");
+        // And it is deterministic.
+        assert_eq!(
+            ambient_cue(&hall, Theme::Square),
+            ambient_cue(&hall.clone(), Theme::Square)
+        );
     }
 
     #[test]

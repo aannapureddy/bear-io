@@ -54,7 +54,9 @@ pub use player::{Hurt, Player, Tier, Tuning};
 pub use projectiles::{Effect, ProjKind, Projectile};
 pub use rules::{Attack, Contact, EnemyClass, Stance, Target, TargetEffect};
 pub use save::Save;
-pub use sound::{cue_for, music_for, Cue, Music, Volume};
+pub use sound::{
+    ambient_cue, cue_for, in_the_underground, music_for, Cue, Music, Volume, AUDIO_BUDGET,
+};
 pub use stepper::FixedStepper;
 pub use world::{RunStats, World};
 

@@ -7,8 +7,8 @@ mod storage;
 mod view;
 
 use bear_core::{
-    cue_for, hero_pose, music_for, Animator, Cue, FixedStepper, Flow, FlowEvent, Hero, HeroPose,
-    Input, Juice, LevelId, Music, Screen, Tilemap, UiInput, World,
+    ambient_cue, cue_for, hero_pose, music_for, Animator, Cue, FixedStepper, Flow, FlowEvent, Hero,
+    HeroPose, Input, Juice, LevelId, Music, Screen, Tilemap, UiInput, World,
 };
 use macroquad::prelude::*;
 use view::PixelView;
@@ -184,6 +184,7 @@ async fn main() {
     let mut game: Option<Game> = None;
     let mut show_debug = false;
     let mut audio = audio::Audio::new();
+    let mut last_ambient: Option<u64> = None;
     // Counts returns to the title, so its line changes each visit.
     let mut visits: u32 = 0;
     // A short on-screen message (the effects switch) and the frames left to show it.
@@ -254,6 +255,13 @@ async fn main() {
                 }
                 for event in g.update() {
                     if let Some(cue) = cue_for(&event) {
+                        audio.play(cue);
+                    }
+                }
+                // The place's own sounds, once per tick even when frames outrun the sim.
+                if last_ambient != Some(g.world.tick()) {
+                    last_ambient = Some(g.world.tick());
+                    if let Some(cue) = ambient_cue(&g.world, g.level.theme()) {
                         audio.play(cue);
                     }
                 }
