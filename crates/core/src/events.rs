@@ -13,6 +13,11 @@ pub enum Event {
     Defeat,
     /// A coffee bean was collected.
     Bean,
+    /// The hero used their X ability (`powered` after a Milk Bottle).
+    Ability {
+        hero: crate::Hero,
+        powered: bool,
+    },
     /// A web stuck to the player (slowed).
     Webbed,
     Burp,

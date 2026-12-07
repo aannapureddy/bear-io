@@ -521,3 +521,53 @@ pub fn draw_world(world: &World) {
     let eye_y = py + 3.0 + if powered { 2.0 } else { 0.0 };
     draw_rectangle(eye_x, eye_y, 2.0, 2.0, WHITE);
 }
+
+/// Heads-up display, in 320x180 screen space.
+pub fn draw_hud(world: &World) {
+    // X ability meter: a keycap with a bar that fills as the cooldown ends.
+    let hero = world.hero();
+    let ability = world.ability();
+    let ready = ability.is_ready();
+    let (x, y) = (6.0, 6.0);
+    let accent = hero_color(hero);
+    draw_rectangle(x, y, 14.0, 14.0, Color::new(0.05, 0.06, 0.12, 0.85));
+    draw_rectangle(x, y, 14.0, 1.0, accent);
+    draw_rectangle(x, y + 13.0, 14.0, 1.0, accent);
+    draw_rectangle(x, y, 1.0, 14.0, accent);
+    draw_rectangle(x + 13.0, y, 1.0, 14.0, accent);
+    // An "X" built from two diagonals of 2px dots.
+    let ink = if ready {
+        WHITE
+    } else {
+        Color::new(0.5, 0.5, 0.6, 1.0)
+    };
+    for k in 0..8 {
+        let k = k as f32;
+        draw_rectangle(x + 3.0 + k, y + 3.0 + k, 1.0, 1.0, ink);
+        draw_rectangle(x + 10.0 - k, y + 3.0 + k, 1.0, 1.0, ink);
+    }
+    let bar_w = 40.0;
+    draw_rectangle(
+        x + 17.0,
+        y + 5.0,
+        bar_w,
+        4.0,
+        Color::new(0.05, 0.06, 0.12, 0.85),
+    );
+    let fill = if ready {
+        if world.player().is_powered() {
+            GOLD
+        } else {
+            GREEN
+        }
+    } else {
+        Color::new(0.55, 0.55, 0.65, 1.0)
+    };
+    draw_rectangle(
+        x + 18.0,
+        y + 6.0,
+        (bar_w - 2.0) * ability.charge(hero),
+        2.0,
+        fill,
+    );
+}

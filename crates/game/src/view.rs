@@ -24,6 +24,11 @@ impl PixelView {
         set_camera(&cam);
     }
 
+    /// Draw in fixed 320x180 screen space on top of the world (HUD).
+    pub fn begin_hud(&self) {
+        self.begin_world(0.0, 0.0);
+    }
+
     /// Finish the internal view and blit it to the window.
     pub fn end(&self) {
         set_default_camera();

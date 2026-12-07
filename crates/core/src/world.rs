@@ -1,6 +1,7 @@
 //! The deterministic game world.
 
 use crate::{
+    abilities::AbilityState,
     camera::Camera,
     collide::touches_pit,
     enemies::Enemy,
@@ -37,6 +38,7 @@ pub struct World {
     items: Vec<Item>,
     enemies: Vec<Enemy>,
     projectiles: Vec<Projectile>,
+    ability: AbilityState,
     beans: u32,
 }
 
@@ -89,6 +91,7 @@ impl World {
             items,
             enemies,
             projectiles: Vec::new(),
+            ability: AbilityState::new(),
             beans: 0,
             map,
         }
@@ -146,6 +149,24 @@ impl World {
 
     pub fn projectiles(&self) -> &[Projectile] {
         &self.projectiles
+    }
+
+    /// The X ability's cooldown clock (HUD meter, tests).
+    pub fn ability(&self) -> &AbilityState {
+        &self.ability
+    }
+
+    /// Use the hero's X ability if its cooldown is over.
+    fn use_ability(&mut self, events: &mut Events) {
+        if !self.ability.try_start(self.hero) {
+            return;
+        }
+        let powered = self.player.is_powered();
+        events.push(Event::Ability {
+            hero: self.hero,
+            powered,
+        });
+        // The effects (beam, thrown binky, dash) arrive with #23, #24 and #25.
     }
 
     /// Beans collected (score).
@@ -402,6 +423,7 @@ impl World {
 
     fn respawn(&mut self, events: &mut Events) {
         self.projectiles.clear();
+        self.ability.reset();
         let (col, row) = self.checkpoint;
         self.player = Player::at_tile(col, row);
         self.camera = Camera::centered_on(self.player.center(), self.map.pixel_size());
@@ -423,12 +445,16 @@ impl World {
                 self.dead_timer = Some(left - 1);
             }
         } else {
+            self.ability.tick();
             let prev_bottom = self.player.aabb().bottom();
             let player = self
                 .player
                 .step(&self.map, input, &self.prev_input, &self.tuning);
             if player.jumped {
                 events.push(Event::Jump);
+            }
+            if input.x && !self.prev_input.x {
+                self.use_ability(&mut events);
             }
             if player.bumped_head {
                 self.bump_crate(&mut events);
@@ -1607,6 +1633,121 @@ mod tests {
                 crate::enemies::pedestrian::BEANS
             );
         }
+    }
+
+    // ---- X ability framework
+
+    const X: Input = Input {
+        left: false,
+        right: false,
+        jump: false,
+        x: true,
+    };
+
+    fn ability_events(ev: &Events) -> Vec<(Hero, bool)> {
+        ev.iter()
+            .filter_map(|e| match e {
+                Event::Ability { hero, powered } => Some((*hero, *powered)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn hero_world(hero: Hero) -> World {
+        settled(World::new(
+            Tilemap::parse(&["S.......", "########"].join("\n")).unwrap(),
+            hero,
+        ))
+    }
+
+    #[test]
+    fn pressing_x_fires_the_heros_ability_once_per_press() {
+        for hero in Hero::ALL {
+            let mut w = hero_world(hero);
+            let ev = w.step(&X);
+            assert_eq!(ability_events(&ev), vec![(hero, false)], "{hero:?}");
+            // Holding X does not repeat it.
+            for _ in 0..200 {
+                assert!(ability_events(&w.step(&X)).is_empty(), "held X repeated");
+            }
+        }
+    }
+
+    #[test]
+    fn the_cooldown_blocks_presses_for_exactly_its_length() {
+        for hero in Hero::ALL {
+            let n = crate::cooldown_frames(hero) as usize;
+            let mut w = hero_world(hero);
+            w.step(&X);
+            // Tap again every step until it fires; count the steps in between.
+            let mut gap = 0;
+            loop {
+                w.step(&Input::default()); // release
+                gap += 1;
+                let ev = w.step(&X); // press
+                gap += 1;
+                if !ability_events(&ev).is_empty() {
+                    break;
+                }
+                assert!(gap < 4 * n, "never became ready");
+            }
+            // The successful press happened on step `n` after the first.
+            assert!(
+                gap >= n && gap <= n + 1,
+                "{hero:?}: ready after {gap} steps, cooldown {n}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_press_on_the_last_cooling_step_is_ignored_and_the_next_one_fires() {
+        let hero = Hero::Spawn;
+        let n = crate::cooldown_frames(hero) as usize;
+        let mut w = hero_world(hero);
+        w.step(&X); // fires; cooldown starts
+        for _ in 0..n - 2 {
+            w.step(&Input::default());
+        }
+        assert!(ability_events(&w.step(&X)).is_empty(), "one step early");
+        w.step(&Input::default());
+        // Ready now: this press fires.
+        assert_eq!(ability_events(&w.step(&X)).len(), 1);
+    }
+
+    #[test]
+    fn powered_is_reported_with_the_event() {
+        let mut w = hero_world(Hero::Murpin);
+        w.set_player_tier(Tier::Powered);
+        let ev = w.step(&X);
+        assert_eq!(ability_events(&ev), vec![(Hero::Murpin, true)]);
+    }
+
+    #[test]
+    fn the_hud_charge_follows_the_cooldown() {
+        let mut w = hero_world(Hero::Bear);
+        assert!(w.ability().is_ready());
+        w.step(&X);
+        assert!(!w.ability().is_ready());
+        assert!(w.ability().charge(Hero::Bear) < 0.05);
+        for _ in 0..30 {
+            w.step(&Input::default());
+        }
+        assert!((w.ability().charge(Hero::Bear) - 0.5).abs() < 0.05);
+    }
+
+    #[test]
+    fn no_abilities_while_dead_and_a_respawn_starts_ready() {
+        let mut w = hero_world(Hero::Bear);
+        w.step(&X);
+        w.hurt_player(); // Small: dies
+        for _ in 0..10 {
+            assert!(
+                ability_events(&w.step(&X)).is_empty(),
+                "dead players cannot use X"
+            );
+        }
+        step_until(&mut w, &Input::default(), Event::Respawn, 100);
+        assert!(w.ability().is_ready(), "fresh cooldown after respawning");
     }
 
     #[test]

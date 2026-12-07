@@ -15,7 +15,7 @@ Browser build (auto-deployed from `main`): https://aannapureddy.github.io/bear-i
 |---|---|
 | A / D or Left / Right | Move (and choose a hero on the select screen) |
 | Space | Jump (hold for height) |
-| X | Character ability (arrives in M2) |
+| X | Your hero's ability. The meter in the top-left corner fills as the cooldown ends |
 | Enter or click | Start / confirm |
 | Esc | Pause / resume, or back |
 | Backspace | Quit to title (from the pause screen) |

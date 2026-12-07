@@ -143,6 +143,8 @@ async fn main() {
                 if show_debug {
                     debug::draw_hitboxes(&g.world);
                 }
+                view.begin_hud();
+                render::draw_hud(&g.world);
                 view.end();
                 if show_debug {
                     debug::draw_hud(&g.world);

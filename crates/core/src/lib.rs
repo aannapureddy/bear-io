@@ -3,6 +3,7 @@
 //! This crate must never depend on macroquad (or any renderer/audio crate) so
 //! gameplay rules stay unit-testable headless. See `GDD.md` section 10.
 
+pub mod abilities;
 pub mod camera;
 pub mod collide;
 pub mod enemies;
@@ -20,6 +21,7 @@ pub mod rules;
 pub mod stepper;
 pub mod world;
 
+pub use abilities::{cooldown_frames, AbilityState};
 pub use camera::Camera;
 pub use enemies::{Enemy, EnemyKind, EnemyState};
 pub use events::{Event, Events};
