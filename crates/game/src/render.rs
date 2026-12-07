@@ -221,6 +221,19 @@ pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
         }
     }
 
+    // Moving platforms: a faint track line, then the deck (greybox until the theme draws it).
+    for m in world.movers() {
+        let (a, b) = m.ends();
+        let w = m.size().x;
+        let (ax, ay) = (a.x + w / 2.0, a.y + 3.0);
+        let (bx, by) = (b.x + w / 2.0, b.y + 3.0);
+        draw_line(ax, ay, bx, by, 1.0, Color::new(0.85, 0.9, 0.95, 0.18));
+        let r = m.aabb(world.tick());
+        draw_rectangle(r.x, r.y, r.w, r.h, Color::new(0.45, 0.30, 0.18, 1.0));
+        draw_rectangle(r.x, r.y, r.w, 2.0, Color::new(0.70, 0.52, 0.32, 1.0));
+        draw_rectangle(r.x, r.y + r.h - 1.0, r.w, 1.0, BLACK);
+    }
+
     // Checkpoint flags: a pole with a pennant that turns green once reached.
     for f in world.flags() {
         let (x, y) = (f.col as f32 * t, (f.row - 1) as f32 * t);

@@ -4,7 +4,7 @@ use crate::{
     abilities::{self, AbilityState, Beam, Shot},
     boss::Boss,
     camera::Camera,
-    collide::{touches_pit, Aabb},
+    collide::{move_and_collide, touches_pit, Aabb},
     enemies::{Enemy, EnemyState},
     events::{Event, Events, Source},
     hero::Hero,
@@ -12,6 +12,7 @@ use crate::{
     items::{CrateState, Item, ItemKind},
     level::{SpawnKind, Tile, Tilemap},
     math::Vec2,
+    movers::Mover,
     player::{Hurt, Player, Tier, Tuning},
     projectiles::{Effect, Projectile},
     rules::{self, Attack, Contact, EnemyClass, Stance, TargetEffect},
@@ -96,6 +97,8 @@ pub struct World {
     beam: Option<Beam>,
     shots: Vec<Shot>,
     beans: u32,
+    /// Moving platforms (barges, lifts), from the map's track markers.
+    movers: Vec<Mover>,
 }
 
 impl World {
@@ -150,8 +153,8 @@ impl World {
                 }
                 SpawnKind::Boss => boss = Some(Boss::new(s.col, s.row)),
                 SpawnKind::DurpinDrop => durpin_drop = Some((s.col, s.row)),
-                // Hints are drawn straight from the map.
-                SpawnKind::Player | SpawnKind::Hint => {}
+                // Hints are drawn straight from the map; tracks become movers below.
+                SpawnKind::Player | SpawnKind::Hint | SpawnKind::Track => {}
             }
         }
         Self {
@@ -181,6 +184,11 @@ impl World {
             beam: None,
             shots: Vec::new(),
             beans: 0,
+            movers: map
+                .tracks()
+                .iter()
+                .map(|&(a, b)| Mover::between(a, b))
+                .collect(),
             map,
         }
     }
@@ -205,6 +213,11 @@ impl World {
 
     pub fn player(&self) -> &Player {
         &self.player
+    }
+
+    /// The level's moving platforms; each one's place is `mover.pos(world.tick())`.
+    pub fn movers(&self) -> &[Mover] {
+        &self.movers
     }
 
     pub fn tuning(&self) -> &Tuning {
@@ -528,6 +541,16 @@ impl World {
             )
             .find(|b| falling && b.overlaps(&body) && prev_bottom <= b.y + 1.0)
             .map(|b| b.y);
+        // Moving platforms (where they are at the end of this step).
+        let landing = landing.or_else(|| {
+            let body = self.player.aabb();
+            let at = self.tick + 1;
+            self.movers
+                .iter()
+                .map(|m| m.aabb(at))
+                .find(|b| falling && b.overlaps(&body) && prev_bottom <= b.y + 1.0)
+                .map(|b| b.y)
+        });
         if let Some(top) = landing {
             self.player.land_on(top);
         }
@@ -812,6 +835,25 @@ impl World {
         }
     }
 
+    /// A player standing on a mover goes where it goes this step (walls still stop them).
+    fn carry_player(&mut self) {
+        if !self.player.on_ground {
+            return;
+        }
+        let body = self.player.aabb();
+        let rider = self.movers.iter().find(|m| {
+            let b = m.aabb(self.tick);
+            body.x < b.right() && body.right() > b.x && (body.bottom() - b.y).abs() <= 1.5
+        });
+        let Some(m) = rider else { return };
+        let (from, to) = (m.pos(self.tick), m.pos(self.tick + 1));
+        let delta = Vec2::new(to.x - from.x, to.y - from.y);
+        if delta.x != 0.0 || delta.y != 0.0 {
+            let moved = move_and_collide(&self.map, body, delta);
+            self.player.pos = Vec2::new(moved.aabb.x, moved.aabb.y);
+        }
+    }
+
     fn respawn(&mut self, events: &mut Events) {
         // Classic rule: dying resets the enemies, so nothing you bonked or
         // defeated stays gone (and a gap that needs its fishmonger never
@@ -860,6 +902,7 @@ impl World {
             if self.beam.is_some_and(|b| b.ttl == 0) {
                 self.beam = None;
             }
+            self.carry_player();
             let prev_bottom = self.player.aabb().bottom();
             self.break_fragile_ahead(&mut events);
             let player = self
@@ -3296,5 +3339,122 @@ mod tests {
     #[test]
     fn dt_is_one_sixtieth() {
         assert!((crate::DT * 60.0 - 1.0).abs() < 1e-6);
+    }
+
+    // ---- moving platforms
+
+    /// A floor, a pit with a barge across it, a floor again.
+    fn barge_world() -> World {
+        let level = "................\nS...............\n###[.......]####\n................\n~~~~~~~~~~~~~~~~\n";
+        World::new(Tilemap::parse(level).unwrap(), Hero::Bear)
+    }
+
+    /// Put the player standing on the barge's middle.
+    fn on_the_barge(w: &mut World) {
+        let b = w.movers()[0].aabb(w.tick());
+        w.player.pos = Vec2::new(
+            b.x + b.w / 2.0 - w.player.size.x / 2.0,
+            b.y - w.player.size.y,
+        );
+        w.player.on_ground = true;
+        w.player.vel = Vec2::new(0.0, 0.0);
+    }
+
+    #[test]
+    fn a_track_in_the_map_becomes_a_mover() {
+        let w = barge_world();
+        assert_eq!(w.movers().len(), 1);
+        assert_eq!(w.map().tracks(), &[((3, 2), (11, 2))]);
+    }
+
+    #[test]
+    fn a_barge_carries_the_player_across_the_water() {
+        let mut w = barge_world();
+        on_the_barge(&mut w);
+        let start = w.movers()[0].aabb(w.tick());
+        let x0 = w.player.pos.x - start.x;
+        let mut travelled: f32 = 0.0;
+        for _ in 0..600 {
+            let before = w.player.pos.x;
+            w.step(&Input::default());
+            travelled = travelled.max((w.player.pos.x - before).abs());
+            assert!(!w.is_dead(), "fell in at tick {}", w.tick());
+            let b = w.movers()[0].aabb(w.tick());
+            assert!(w.player.on_ground, "tick {}", w.tick());
+            assert!(
+                (w.player.pos.x - b.x - x0).abs() < 0.6,
+                "slid off at tick {}: {} vs {}",
+                w.tick(),
+                w.player.pos.x - b.x,
+                x0
+            );
+            assert!((w.player.aabb().bottom() - b.y).abs() < 0.6);
+        }
+        assert!(travelled > 0.1, "the barge actually moved them");
+    }
+
+    #[test]
+    fn you_can_jump_from_a_barge_and_land_back_on_it() {
+        let mut w = barge_world();
+        on_the_barge(&mut w);
+        w.step(&Input::default());
+        let jump = Input {
+            jump: true,
+            ..Input::default()
+        };
+        w.step(&jump);
+        assert!(w.player.vel.y < 0.0, "left the deck");
+        for _ in 0..90 {
+            w.step(&Input::default());
+        }
+        assert!(!w.is_dead());
+        assert!(w.player.on_ground, "came back down onto it");
+    }
+
+    #[test]
+    fn you_can_jump_up_through_a_barge_from_below() {
+        let mut w = barge_world();
+        let b = w.movers()[0].aabb(w.tick());
+        // Just under the deck, rising.
+        w.player.pos = Vec2::new(b.x + b.w / 2.0 - 7.0, b.y + b.h + 2.0 - w.player.size.y);
+        w.player.vel = Vec2::new(0.0, -200.0);
+        w.player.on_ground = false;
+        for _ in 0..6 {
+            w.step(&Input::default());
+        }
+        assert!(
+            w.player.pos.y + w.player.size.y < b.y + 2.0,
+            "passed up through"
+        );
+    }
+
+    #[test]
+    fn a_wall_stops_a_rider_instead_of_squashing_them() {
+        let level = ".........#\nS........#\n.[......]#\n..........\n";
+        let mut w = World::new(Tilemap::parse(level).unwrap(), Hero::Bear);
+        on_the_barge(&mut w);
+        for _ in 0..400 {
+            w.step(&Input::default());
+            assert!(
+                !crate::collide::overlaps_solid(&w.map, w.player.aabb()),
+                "squashed into the wall at tick {}",
+                w.tick()
+            );
+        }
+    }
+
+    #[test]
+    fn worlds_with_movers_stay_deterministic() {
+        let (mut a, mut b) = (barge_world(), barge_world());
+        for t in 0..500u32 {
+            let i = Input {
+                right: t % 70 < 40,
+                jump: t % 90 == 0,
+                ..Input::default()
+            };
+            a.step(&i);
+            b.step(&i);
+        }
+        assert_eq!(a, b);
     }
 }
