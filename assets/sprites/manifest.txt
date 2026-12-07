@@ -158,6 +158,14 @@ anim boss.windup boss 3 2 8 loop
 anim boss.recover boss 4 2 7 loop
 anim boss.hurt boss 5 2 12 loop
 anim boss.defeated boss 6 1 1 loop
+sheet geoduck geoduck.png 64 72
+anim boss.geoduck.dormant geoduck 0 1 1 loop
+anim boss.geoduck.intro geoduck 1 2 6 loop
+anim boss.geoduck.idle geoduck 2 2 3 loop
+anim boss.geoduck.windup geoduck 3 2 8 loop
+anim boss.geoduck.recover geoduck 4 2 7 loop
+anim boss.geoduck.hurt geoduck 5 2 12 loop
+anim boss.geoduck.defeated geoduck 6 1 1 loop
 sheet items items.png 16 16
 anim item.durpin items 0 1 1 loop
 anim item.milk items 1 1 1 loop
@@ -175,6 +183,8 @@ anim fx.flop fx 7 2 6 loop
 anim fx.webglob fx 8 1 1 loop
 anim fx.webpuddle fx 9 1 1 loop
 anim fx.anchor fx 10 1 1 loop
+sheet spout spout.png 16 40
+anim fx.spout spout 0 2 8 loop
 sheet decor decor.png 32 24
 anim decor.pig decor 0 2 1 loop
 anim decor.gull decor 1 2 8 loop

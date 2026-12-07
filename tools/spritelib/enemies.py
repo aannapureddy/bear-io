@@ -661,8 +661,119 @@ def seagull_sheet():
     return s
 
 
+# ---------------------------------------------------------------- the Geoduck (Docks boss)
+def geoduck(pose, f):
+    """Giant Burping Geoduck, 64x72; bottom-centre on its hitbox (40 wide, 56 tall; 32 slumped).
+
+    A clam the size of a bus with a very long neck: the shell sits on the deck and the siphon
+    rises from it. It stands tall to burp and flops its neck over, head low, when it is
+    stompable."""
+    c = Canvas(64, 72)
+    r = Rel(c)
+    shell, shell_lo, ridge = rgb("#d9c7a0"), rgb("#a8946a"), rgb("#8c7a52")
+    neck, neck_lo, neck_hi = rgb("#e0a98f"), rgb("#b9806a"), rgb("#f2c7ae")
+    if pose == "dormant":
+        shell, shell_lo, ridge = rgb("#7d7358"), rgb("#5f5640"), rgb("#4a4332")
+        neck, neck_lo, neck_hi = rgb("#7a5a50"), rgb("#5a4038"), rgb("#8a6a5e")
+    low = pose == "recover"
+    swell = {"windup": 2 + (f % 2) * 2, "intro": 3}.get(pose, 0)
+    # The shell: two ridged valves.
+    r.ellipse(0, -9, 20, 10, shell)
+    r.ellipse(0, -7, 20, 8, shell_lo)
+    r.ellipse(0, -10, 19, 9, shell)
+    r.vline(0, -19, 17, ridge)
+    for k in (-14, -9, -4, 4, 9, 14):
+        r.vline(k, -17 + abs(k) // 5, 12 - abs(k) // 4, ridge)
+    r.hline(-18, -3, 36, shell_lo)
+    # The neck, as a chain of discs along a path from the shell to the head.
+    if pose == "dormant":
+        path = [(0, -17), (1, -21)]
+        thick = 4
+    elif low:
+        path = [(0, -17), (2, -24), (7, -29), (14, -30), (19, -26), (21, -21)]
+        thick = 4
+    else:
+        top = 48 if pose != "hurt" else 46
+        path = [(0, -17 - k) for k in range(0, top - 17, 3)]
+        if pose == "hurt":
+            path = [(1 if (k // 3) % 2 else -1, y) for k, (_, y) in enumerate(path)]
+        thick = 4
+    for i, (x, y) in enumerate(path):
+        t = i / max(1, len(path) - 1)
+        bulge = swell * (1 - abs(t - 0.8) * 2.5) if pose in ("windup", "intro") and t > 0.4 else 0
+        w = thick + max(0, round(bulge)) + (1 if i % 3 == 0 else 0)
+        r.ellipse(x, y, w, 3, neck)
+        r.hline(x - w + 1, y + 1, 2 * w - 2, neck_lo)  # wrinkles
+        r.px(x - w + 2, y - 1, neck_hi)
+    hx, hy = path[-1]
+    if pose != "dormant":
+        # The head at the tip: googly eyes and the siphon mouth.
+        r.ellipse(hx, hy - 2, 7, 6, neck)
+        r.ellipse(hx - 1, hy - 4, 3, 2, neck_hi)
+        for sx in (-5, 1):
+            if pose == "hurt":
+                for k in range(4):
+                    r.px(hx + sx + k, hy - 6 + k, INK)
+                    r.px(hx + sx + 3 - k, hy - 6 + k, INK)
+            elif pose == "defeated":
+                r.rect(hx + sx, hy - 6, 4, 4, WHITE)
+                r.px(hx + sx + 1, hy - 5, INK)
+                r.px(hx + sx + 2, hy - 4, INK)
+            else:
+                lid = 2 if low else 0
+                r.rect(hx + sx, hy - 6 + lid, 4, 5 - lid, WHITE)
+                r.px(hx + sx + 2, hy - 4, INK)
+                if low:
+                    r.hline(hx + sx, hy - 6 + lid, 4, neck_lo)
+        mw, mh = {"windup": (8, 5 + (f % 2) * 2), "intro": (10, 7), "burp": (10, 8)}.get(pose, (6, 2) if not low else (5, 1))
+        r.rect(hx - mw // 2, hy + 1, mw, mh, rgb("#2a0620"))
+        if pose in ("windup", "intro"):
+            r.rect(hx - mw // 2 + 1, hy + mh - 1, mw - 2, 1, rgb("#ff6b8a"))
+    if low:
+        stars(r, path[-1][1] - 10, f, 3, cx=hx)
+    c.outline(INK)
+    if pose == "hurt" and f % 2 == 0:
+        c.tint(WHITE, 0.75)
+    return c
+
+
+def geoduck_sheet():
+    s = Sheet("geoduck", 64, 72)
+    s.add("boss.geoduck.dormant", [geoduck("dormant", 0)], 1, True)
+    s.add("boss.geoduck.intro", [geoduck("intro", i) for i in range(2)], 6, True)
+    s.add("boss.geoduck.idle", [geoduck("idle", i) for i in range(2)], 3, True)
+    s.add("boss.geoduck.windup", [geoduck("windup", i) for i in range(2)], 8, True)
+    s.add("boss.geoduck.recover", [geoduck("recover", i) for i in range(2)], 7, True)
+    s.add("boss.geoduck.hurt", [geoduck("hurt", i) for i in range(2)], 12, True)
+    s.add("boss.geoduck.defeated", [geoduck("defeated", 0)], 1, True)
+    return s
+
+
+def spout_frame(f):
+    """A burst of water 12 wide and 36 tall in a 16x40 frame, anchored bottom-centre."""
+    c = Canvas(16, 40)
+    r = Rel(c)
+    deep, mid, foam = rgb("#3f8fc4"), rgb("#7cc4e8"), rgb("#e8f6ff")
+    top = 34 - 2 * (f % 2)
+    r.rect(-5, -top, 10, top, mid)
+    r.rect(-5, -top, 3, top, deep)
+    r.rect(3, -top, 2, top, foam)
+    r.ellipse(0, -top, 6, 3, foam)
+    for k, y in enumerate((8, 15, 22, 29)):
+        r.px(-2 + (k + f) % 4, -y, foam)
+    r.rect(-7, -3, 14, 3, foam)  # splash at the foot
+    c.outline(rgb("#1f4f78"))
+    return c
+
+
+def spout_sheet():
+    s = Sheet("spout", 16, 40)
+    s.add("fx.spout", [spout_frame(i) for i in range(2)], 8, True)
+    return s
+
+
 def sheets():
     return [
         crab_sheet(), octopus_sheet(), spider_sheet(), junkie_sheet(), techbro_sheet(),
-        thrower_sheet("barista"), thrower_sheet("fishmonger"), thrower_sheet("sailor"), seagull_sheet(), boss_sheet(), item_sheet(), fx_sheet(),
+        thrower_sheet("barista"), thrower_sheet("fishmonger"), thrower_sheet("sailor"), seagull_sheet(), boss_sheet(), geoduck_sheet(), item_sheet(), fx_sheet(), spout_sheet(),
     ]

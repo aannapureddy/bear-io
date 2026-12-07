@@ -345,10 +345,11 @@ pub fn proj_key(kind: ProjKind) -> &'static str {
         ProjKind::WebGlob => "webglob",
         ProjKind::WebPuddle => "webpuddle",
         ProjKind::Anchor => "anchor",
+        ProjKind::Spout => "spout",
     }
 }
 
-pub const PROJ_KINDS: [ProjKind; 11] = [
+pub const PROJ_KINDS: [ProjKind; 12] = [
     ProjKind::Bubble,
     ProjKind::Ink,
     ProjKind::Web,
@@ -360,6 +361,7 @@ pub const PROJ_KINDS: [ProjKind; 11] = [
     ProjKind::WebGlob,
     ProjKind::WebPuddle,
     ProjKind::Anchor,
+    ProjKind::Spout,
 ];
 
 /// The tier part of a clip name.
@@ -572,6 +574,13 @@ anim murpin.big.rise murpin 1 3 12 once
         }
         for k in PROJ_KINDS {
             assert!(m.anim_index(&format!("fx.{}", proj_key(k))).is_some());
+        }
+        // The geoduck has a full set of its own.
+        for k in BOSS_POSE_KEYS {
+            assert!(
+                m.anim_index(&format!("boss.geoduck.{k}")).is_some(),
+                "boss.geoduck.{k}"
+            );
         }
     }
 

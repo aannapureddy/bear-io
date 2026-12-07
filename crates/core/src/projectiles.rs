@@ -29,6 +29,8 @@ pub enum ProjKind {
     WebGlob,
     /// A sticky puddle on the floor that slows whoever walks through it.
     WebPuddle,
+    /// The Geoduck's water spout: a column that bursts up from the deck and hurts for a moment.
+    Spout,
     /// A sailor's anchor: lobbed fast and heavy; it hurts, and bites into the deck where it lands.
     Anchor,
 }
@@ -63,6 +65,7 @@ impl ProjKind {
             ProjKind::WebGlob => Vec2::new(8.0, 8.0),
             ProjKind::WebPuddle => Vec2::new(24.0, 4.0),
             ProjKind::Anchor => Vec2::new(10.0, 10.0),
+            ProjKind::Spout => Vec2::new(12.0, 36.0),
         }
     }
 
@@ -70,7 +73,7 @@ impl ProjKind {
         match self {
             ProjKind::Bubble | ProjKind::Ink => Effect::Hurt,
             ProjKind::Web | ProjKind::WebGlob | ProjKind::WebPuddle => Effect::Slow,
-            ProjKind::Latte | ProjKind::Puddle | ProjKind::Anchor => Effect::Hurt,
+            ProjKind::Latte | ProjKind::Puddle | ProjKind::Anchor | ProjKind::Spout => Effect::Hurt,
             ProjKind::Scooter | ProjKind::Fish | ProjKind::FishFlop => Effect::None,
         }
     }
@@ -85,7 +88,7 @@ impl ProjKind {
             | ProjKind::Fish
             | ProjKind::Anchor
             | ProjKind::WebGlob => 400.0,
-            ProjKind::Puddle | ProjKind::FishFlop | ProjKind::WebPuddle => 0.0,
+            ProjKind::Puddle | ProjKind::FishFlop | ProjKind::WebPuddle | ProjKind::Spout => 0.0,
         }
     }
 
@@ -99,6 +102,7 @@ impl ProjKind {
             ProjKind::Latte | ProjKind::Fish | ProjKind::WebGlob | ProjKind::Anchor => 300,
             ProjKind::WebPuddle => 300, // 5 s
             ProjKind::Puddle => 180,    // 3 s
+            ProjKind::Spout => 50,      // a little under a second
             ProjKind::FishFlop => 120,  // 2 s
         }
     }
@@ -153,7 +157,10 @@ impl Projectile {
 
     /// Touching it uses it up (a puddle stays put and keeps hurting).
     pub fn is_consumed_on_touch(&self) -> bool {
-        !matches!(self.kind, ProjKind::Puddle | ProjKind::WebPuddle)
+        !matches!(
+            self.kind,
+            ProjKind::Puddle | ProjKind::WebPuddle | ProjKind::Spout
+        )
     }
 
     /// Can the player stand on this (a flopping fish)?
@@ -175,7 +182,7 @@ impl Projectile {
         self.ttl = self.ttl.saturating_sub(1);
         match self.kind {
             // Stationary: they only wait out their life.
-            ProjKind::Puddle | ProjKind::FishFlop | ProjKind::WebPuddle => None,
+            ProjKind::Puddle | ProjKind::FishFlop | ProjKind::WebPuddle | ProjKind::Spout => None,
             // Lobbed things that turn into something where they land.
             ProjKind::Latte | ProjKind::Fish | ProjKind::WebGlob | ProjKind::Anchor => {
                 self.vel.y += self.kind.gravity() * DT;
@@ -247,6 +254,22 @@ mod tests {
 
     fn open_map() -> Tilemap {
         Tilemap::parse(&["S.........", "##########"].join("\n")).unwrap()
+    }
+
+    #[test]
+    fn a_spout_stands_where_it_is_hurts_and_lasts_under_a_second() {
+        let m = open_map();
+        let mut s = Projectile::new(ProjKind::Spout, Vec2::new(100.0, 100.0), Vec2::default());
+        let at = s.pos;
+        assert_eq!(s.effect(), Effect::Hurt);
+        assert!(!s.is_consumed_on_touch(), "it keeps hurting while it lasts");
+        for _ in 0..49 {
+            s.step(&m);
+            assert!(!s.is_expired());
+        }
+        s.step(&m);
+        assert!(s.is_expired());
+        assert_eq!(s.pos, at);
     }
 
     #[test]
