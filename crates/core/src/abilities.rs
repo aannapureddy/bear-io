@@ -166,7 +166,15 @@ pub fn fire_zap(
         powered,
         ttl: BEAM_FRAMES,
     };
-    let area = beam.rect();
+    // The beam is drawn along the probe, but what it hits is the whole band from the probe
+    // down to the hero's feet: a Big or Powered hero is tall, and a beam through their chest
+    // would otherwise sail over a rat, a crab or anything else that scuttles along the floor.
+    let area = Aabb::new(
+        beam.rect().x,
+        y - BEAM_THICKNESS / 2.0,
+        beam.rect().w,
+        (body.bottom() - y + BEAM_THICKNESS / 2.0).max(BEAM_THICKNESS),
+    );
     let mut hits: Vec<(usize, f32)> = enemies
         .iter()
         .enumerate()
@@ -322,6 +330,22 @@ mod tests {
 
     fn crab_at(col: i32) -> Enemy {
         Enemy::crab(col, 0)
+    }
+
+    #[test]
+    fn a_tall_hero_zaps_what_scuttles_along_the_floor() {
+        let m = flat();
+        // A Big hero: 24 tall, so the probe is 12 up while a rat is only 8 high.
+        let tall = Aabb::new(16.0, -8.0, 14.0, 24.0);
+        for powered in [false, true] {
+            for e in [Enemy::rat(4, 0), Enemy::crab(4, 0)] {
+                let (_, hits) = fire_zap(&m, tall, 1, powered, &[e]);
+                assert_eq!(hits, vec![0], "powered {powered}");
+            }
+        }
+        // But it still does not reach what hangs above the hero's head.
+        let overhead = Enemy::spider(4, -4);
+        assert!(fire_zap(&m, tall, 1, true, &[overhead]).1.is_empty());
     }
 
     #[test]

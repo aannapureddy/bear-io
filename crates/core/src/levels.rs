@@ -165,7 +165,7 @@ impl LevelId {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{level::SpawnKind, Tilemap};
+    use crate::{level::SpawnKind, Tile, Tilemap};
 
     #[test]
     fn only_the_square_has_an_underground_and_it_lies_below_the_street() {
@@ -192,6 +192,65 @@ mod tests {
         for t in Theme::ALL {
             assert!(t.sky().iter().all(|c| (0.0..=1.0).contains(c)));
             assert!(t.rain().iter().all(|c| (0.0..=1.0).contains(c)));
+        }
+    }
+
+    /// A conservative jump: a little under the 3.5 tiles the heroes really manage.
+    const SURE_JUMP: f32 = 3.0;
+
+    /// Can a small hero standing somewhere within four tiles of column `col` get their body
+    /// into the tile at (`col`, `row`) by jumping from a floor?
+    fn can_touch(map: &Tilemap, col: i32, row: i32) -> bool {
+        let h = map.height() as i32;
+        (col - 4..=col + 4).any(|x| {
+            (row - 1..h).any(|f| {
+                // Crates do not count: you cannot stand on one before you have reached it.
+                let floor = matches!(map.tile_at(x, f), Tile::Solid | Tile::OneWay)
+                    && !map.is_solid(x, f - 1);
+                // Feet at the top of the floor; the apex puts them SURE_JUMP higher, and the
+                // body must overlap the tile by at least half of it.
+                floor && (f as f32 - SURE_JUMP) <= row as f32 + 1.5
+            })
+        })
+    }
+
+    #[test]
+    fn every_crate_can_be_hit_and_every_pickup_can_be_reached() {
+        for id in LevelId::ALL {
+            let map = Tilemap::parse(id.source()).unwrap();
+            for sp in map.spawns() {
+                match sp.kind {
+                    SpawnKind::CrateDurpin | SpawnKind::CrateMilk | SpawnKind::CrateBinky => {
+                        // Hit from below: the head (one tile above the feet) meets its underside.
+                        let hit = (sp.col - 4..=sp.col + 4).any(|x| {
+                            (sp.row..map.height() as i32).any(|f| {
+                                matches!(map.tile_at(x, f), Tile::Solid | Tile::OneWay)
+                                    && !map.is_solid(x, f - 1)
+                                    && (f as f32 - SURE_JUMP - 1.0) <= (sp.row + 1) as f32
+                            })
+                        });
+                        assert!(
+                            hit,
+                            "{id:?}: crate at ({}, {}) cannot be hit",
+                            sp.col, sp.row
+                        );
+                        // The item comes out on top of it.
+                        assert!(
+                            can_touch(&map, sp.col, sp.row - 1),
+                            "{id:?}: the item from the crate at ({}, {}) is out of reach",
+                            sp.col,
+                            sp.row
+                        );
+                    }
+                    SpawnKind::Durpin | SpawnKind::Milk | SpawnKind::Binky => assert!(
+                        can_touch(&map, sp.col, sp.row),
+                        "{id:?}: pickup at ({}, {}) is out of reach",
+                        sp.col,
+                        sp.row
+                    ),
+                    _ => {}
+                }
+            }
         }
     }
 
