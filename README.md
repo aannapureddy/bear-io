@@ -5,7 +5,7 @@ Pick **Murpin** (pink axolotl alien with a probe), **Spawn** (Sasquatch baby wit
 
 ![Act 2: the fish stalls, a fishmonger mid-throw, and a gull making off with lunch](docs/screenshots/act2-fish-stalls.png)
 
-**Status:** Milestone 4 (pixel art, chiptune sound and polish) is feature-complete and awaiting playtest feedback; Level 1 is playable from the first awning to the Giant Burping Octopus. See [ROADMAP.md](ROADMAP.md) and [TUNING.md](TUNING.md).
+**Status:** v0.1.0, the first release: Level 1 is playable from the first awning to the Giant Burping Octopus, with pixel art, chiptune sound and polish. See [ROADMAP.md](ROADMAP.md) and [TUNING.md](TUNING.md).
 
 ## Play
 

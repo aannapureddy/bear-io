@@ -52,7 +52,7 @@ Fixed **60 Hz** simulation (accumulator; render independent, since ProMotion may
 - **Spider** — `Ceiling hang → (player below) Shake 0.4s → Drop on thread → Burp (web puff; slows player 50% for 2s) → Climb back`
 
 **Pedestrians** (3 state machines for 4 types):
-- **Junkie** (internal name; display name TBD, softened) — `Patrol (slow, ~30px/s) → Nod off (3s, harmless, walkable/standable) → Wake (0.5s jolt telegraph) → Lunge (~120px/s, 0.6s) → Patrol`
+- **Junkie** (internal name; shown in game as **Sleepy**) — `Patrol (slow, ~30px/s) → Nod off (3s, harmless, walkable/standable) → Wake (0.5s jolt telegraph) → Lunge (~120px/s, 0.6s) → Patrol`
 - **Tech-bro on scooter** — `Idle until on screen → Charge (~140px/s, straight) → Skid at wall → Charge back`; bonk flips the scooter away.
 - **Thrower** (shared machine, 2 skins): `Idle at stand → Windup 0.5s → Throw → Cooldown 2.5s`
   - **Barista**: lobs hot latte in an arc; leaves a short puddle hazard.
@@ -103,7 +103,7 @@ Labels: `area:{core,render,audio,enemy,boss,level,art,infra}`, `type:{feature,ch
 
 ## 12. Decisions and Open Items
 1. **Repo:** `aannapureddy/bear-io`, **public** (free GitHub Pages hosting for playtests), **MIT** license. Created from this local repo (currently one "Initial commit", clean), pushed to `main`.
-2. **Junkie display name:** keep as an internal id; pick a softer in-game name later (M4).
+2. **Junkie display name:** the internal id stays `Junkie`; the in-game name is **Sleepy** (decided at the M4 playtest).
 3. **Powered X variants and all numeric values** in §4–§8 are drafts to tune at the M1/M2 playtests.
 4. **Art:** hero sprites likely need your hand or an Aseprite/Pixelorama pass; I'll do code-defined sprites for simple things.
 

@@ -13,8 +13,8 @@ use crate::{
 
 /// The in-game name of the pedestrian whose internal id is `Junkie`. This is the one place
 /// to change it: the pause screen and everything else reads it from here.
-/// PROVISIONAL: the owner picks the final name (issue #43).
-pub const JUNKIE_NAME: &str = "Sleepy Commuter";
+/// Chosen by the owner (issue #43).
+pub const JUNKIE_NAME: &str = "Sleepy";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EnemyKind {
