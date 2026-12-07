@@ -42,6 +42,7 @@ const SHEETS: &[(&str, &[u8])] = &[
     sheet!("techbro.png"),
     sheet!("barista.png"),
     sheet!("fishmonger.png"),
+    sheet!("seagull.png"),
     sheet!("boss.png"),
     sheet!("items.png"),
     sheet!("fx.png"),
@@ -108,7 +109,7 @@ pub struct Sprites {
     textures: Vec<Option<Texture2D>>,
     /// `hero_clips[hero][tier][pose]`, resolved once.
     hero_clips: [[[Option<usize>; 7]; 3]; 3],
-    enemy_clips: [[Option<usize>; 14]; 7],
+    enemy_clips: [[Option<usize>; 14]; 8],
     /// Per boss kind (octopus, geoduck, Rat King), per pose; a kind with no art of its
     /// own uses the octopus's.
     boss_clips: [[Option<usize>; 7]; 3],
@@ -151,7 +152,7 @@ impl Sprites {
                 }
             }
         }
-        let mut enemy_clips = [[None; 14]; 7];
+        let mut enemy_clips = [[None; 14]; 8];
         for (ki, kind) in ENEMY_KINDS.iter().enumerate() {
             for (pi, pose) in EnemyPose::ALL.iter().enumerate() {
                 let name = format!("enemy.{}.{}", enemy_key(*kind), pose.key());

@@ -137,6 +137,13 @@ anim enemy.fishmonger.windup fishmonger 1 2 8 loop
 anim enemy.fishmonger.rest fishmonger 2 1 1 loop
 anim enemy.fishmonger.bonked fishmonger 3 2 8 loop
 anim enemy.fishmonger.shuffle fishmonger 4 2 4 loop
+sheet seagull seagull.png 30 24
+anim enemy.seagull.walk seagull 0 2 6 loop
+anim enemy.seagull.shake seagull 1 2 20 loop
+anim enemy.seagull.drop seagull 2 1 1 loop
+anim enemy.seagull.rest seagull 3 1 1 loop
+anim enemy.seagull.climb seagull 4 2 8 loop
+anim enemy.seagull.squashed seagull 5 1 1 loop
 sheet boss boss.png 72 64
 anim boss.dormant boss 0 1 1 loop
 anim boss.intro boss 1 2 6 loop

@@ -26,6 +26,7 @@
 //! | `[` `]` | the two ends of a barge's track on one row (see [`crate::movers`]) |
 //! | `^` `v` | the top and bottom of a lift's track in one column |
 //! | `C` `O` `W` | crab, octopus, spider (web) |
+//! | `Y`  | a seagull, hovering in the middle of its tile (dive-bombs from above) |
 //! | `J` `T` `B` `M` | junkie, tech-bro, barista, fishmonger (monger) |
 //!
 //! Outside the grid: left/right are solid walls, above is open sky, below is open
@@ -56,6 +57,7 @@ pub enum SpawnKind {
     Crab,
     Octopus,
     Spider,
+    Seagull,
     Junkie,
     TechBro,
     Barista,
@@ -222,6 +224,7 @@ impl Tilemap {
                             'C' => SpawnKind::Crab,
                             'O' => SpawnKind::Octopus,
                             'W' => SpawnKind::Spider,
+                            'Y' => SpawnKind::Seagull,
                             'J' => SpawnKind::Junkie,
                             'T' => SpawnKind::TechBro,
                             'B' => SpawnKind::Barista,
@@ -500,6 +503,16 @@ mod tests {
                 "{bad:?} gave {e:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_y_is_a_seagull_in_the_air() {
+        let m = Tilemap::parse("S.Y.\n####").unwrap();
+        assert!(m
+            .spawns()
+            .iter()
+            .any(|s| s.kind == SpawnKind::Seagull && (s.col, s.row) == (2, 0)));
+        assert!(!m.is_solid(2, 0));
     }
 
     #[test]
