@@ -8,22 +8,21 @@ mod view;
 
 use bear_core::{
     cue_for, hero_pose, music_for, Animator, Cue, FixedStepper, Flow, FlowEvent, Hero, HeroPose,
-    Input, Juice, Music, Screen, Tilemap, UiInput, World,
+    Input, Juice, LevelId, Music, Screen, Tilemap, UiInput, World,
 };
 use macroquad::prelude::*;
 use view::PixelView;
 
-const LEVEL1: &str = include_str!("../../../assets/levels/level1.txt");
 #[cfg(not(target_arch = "wasm32"))]
 const GREYBOX: &str = include_str!("../../../assets/levels/greybox.txt");
 
-/// Level 1, or (native only) the greybox test level with `BEARIO_LEVEL=greybox`.
-fn level_source() -> &'static str {
+/// The level's map, or (native only) the greybox test level with `BEARIO_LEVEL=greybox`.
+fn level_source(level: LevelId) -> &'static str {
     #[cfg(not(target_arch = "wasm32"))]
     if std::env::var("BEARIO_LEVEL").as_deref() == Ok("greybox") {
         return GREYBOX;
     }
-    LEVEL1
+    level.source()
 }
 
 fn window_conf() -> Conf {
@@ -59,6 +58,9 @@ fn read_ui() -> UiInput {
         confirm: is_key_pressed(KeyCode::Enter) || is_mouse_button_pressed(MouseButton::Left),
         left: is_key_pressed(KeyCode::A) || is_key_pressed(KeyCode::Left),
         right: is_key_pressed(KeyCode::D) || is_key_pressed(KeyCode::Right),
+        up: is_key_pressed(KeyCode::W) || is_key_pressed(KeyCode::Up),
+        down: is_key_pressed(KeyCode::S) || is_key_pressed(KeyCode::Down),
+        replay: is_key_pressed(KeyCode::R),
         cancel: is_key_pressed(KeyCode::Escape),
         quit: is_key_pressed(KeyCode::Backspace),
     }
@@ -78,13 +80,18 @@ struct Game {
     rain: bool,
     /// Particles and hit-stop (E turns them all off).
     juice: Juice,
+    level: LevelId,
+    /// Frames left to show the level's title card.
+    card: u16,
 }
 
 impl Game {
-    fn new(hero: Hero) -> Self {
-        let level = Tilemap::parse(level_source()).expect("the level file is valid");
+    fn new(hero: Hero, level: LevelId) -> Self {
+        let map = Tilemap::parse(level_source(level)).expect("the level file is valid");
         Self {
-            world: World::new(level, hero),
+            level,
+            card: 150,
+            world: World::new(map, hero),
             stepper: FixedStepper::new(),
             latch: read_input(),
             hero_anim: Animator::default(),
@@ -192,13 +199,13 @@ async fn main() {
                 audio.unlock().await;
                 audio.play(Cue::UiConfirm);
             }
-            Some(FlowEvent::BeginLevel(hero)) => {
+            Some(FlowEvent::BeginLevel(hero, level)) => {
                 if save.set_hero(hero) {
                     storage::store(&save);
                 }
                 audio.unlock().await; // in case the title press was skipped
                 audio.play(Cue::UiConfirm);
-                game = Some(Game::new(hero));
+                game = Some(Game::new(hero, level));
             }
             Some(FlowEvent::ReturnedToTitle) => {
                 game = None;
@@ -248,7 +255,10 @@ async fn main() {
                     }
                 }
                 if g.world.is_won() && flow.screen == Screen::Playing {
-                    new_best = save.record_win(g.world.stats().frames);
+                    // Best times are per level once the save learns them (the next change);
+                    // until then only the market's time is recorded.
+                    new_best =
+                        g.level == LevelId::Market && save.record_win(g.world.stats().frames);
                     if new_best {
                         storage::store(&save);
                     }
@@ -268,13 +278,14 @@ async fn main() {
             (Screen::Title, _) => screens::draw_title(visits),
             (Screen::Results, Some(g)) => screens::draw_results(
                 flow.hero,
+                flow.level,
                 g.world.stats(),
                 save.best_frames,
                 new_best,
                 &sprites,
             ),
             (Screen::Results, None) => screens::draw_title(visits),
-            (Screen::CharSelect, _) => screens::draw_char_select(flow.hero, &sprites),
+            (Screen::CharSelect, _) => screens::draw_char_select(flow.hero, flow.level, &sprites),
             (Screen::Playing | Screen::Paused, Some(g)) => {
                 let cam = g.world.camera();
                 // A boss hit rattles the whole screen.
@@ -304,6 +315,10 @@ async fn main() {
                     screens::draw_pause_overlay();
                 } else if g.world.is_dead() {
                     screens::draw_death_line(g.world.stats().deaths);
+                }
+                if g.card > 0 && flow.screen == Screen::Playing {
+                    g.card -= 1;
+                    screens::draw_level_card(g.level, g.card);
                 }
             }
             // Unreachable by construction (BeginLevel always creates a game).
