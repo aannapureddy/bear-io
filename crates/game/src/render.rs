@@ -611,6 +611,9 @@ pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
             draw_rectangle(x, y + 1.0, b.w, b.h - 1.0, WHITE);
             draw_rectangle(x, y, b.w, 2.0, brown);
             draw_rectangle(x + 2.0, y - 3.0, 1.0, 2.0, Color::new(1.0, 1.0, 1.0, 0.6));
+        } else if p.kind == ProjKind::Spout {
+            draw_rectangle(x, y, b.w, b.h, Color::new(0.45, 0.75, 0.92, 0.9));
+            draw_rectangle(x + 8.0, y, 2.0, b.h, Color::new(0.9, 0.97, 1.0, 0.9));
         } else if p.kind == ProjKind::Anchor {
             let steel = Color::new(0.30, 0.34, 0.40, 1.0);
             draw_rectangle(x + 4.0, y, 2.0, b.h, steel);

@@ -345,38 +345,35 @@ impl Boss {
         }
     }
 
-    /// The geoduck spits a line of bubbles along the dock, plus ink at where you stood;
-    /// later phases add webs. (Placeholder pattern: it gets its own water spouts in #57.)
+    /// The geoduck's burp bursts water spouts up through the deck where you were standing:
+    /// three in a row, then bubbles too, then a wall of five with narrow gaps between. Stand
+    /// in a gap, or jump: a spout is 36 px tall and a full jump clears 56.
     fn burp_geoduck(&self) -> Vec<Projectile> {
         let from = self.mouth();
-        let floor_y = self.foot.y - 6.0;
         let dir = f32::from(self.facing);
-        let mut out = vec![Projectile::new(
-            ProjKind::Bubble,
-            from,
-            Vec2::new(dir * 40.0, -6.0),
-        )];
-        let to = Vec2::new(self.aim.x, floor_y);
-        out.push(Projectile::lob(
-            ProjKind::Ink,
-            from,
-            to,
-            lob_steps(to.x - from.x),
-        ));
+        let offsets: &[f32] = if self.phase() >= 3 {
+            &[-72.0, -36.0, 0.0, 36.0, 72.0]
+        } else {
+            &[-36.0, 0.0, 36.0]
+        };
+        let h = ProjKind::Spout.size().y;
+        let mut out: Vec<Projectile> = offsets
+            .iter()
+            .map(|dx| {
+                let at = Vec2::new(self.aim.x + dx, self.foot.y - h / 2.0);
+                Projectile::new(ProjKind::Spout, at, Vec2::default())
+            })
+            .collect();
         if self.phase() >= 2 {
             out.push(Projectile::new(
                 ProjKind::Bubble,
-                Vec2::new(from.x, from.y + 18.0),
-                Vec2::new(dir * 30.0, 0.0),
-            ));
-        }
-        if self.phase() >= 3 {
-            let to = Vec2::new(self.aim.x + 30.0, floor_y);
-            out.push(Projectile::lob(
-                ProjKind::WebGlob,
                 from,
-                to,
-                lob_steps(to.x - from.x),
+                Vec2::new(dir * 44.0, -8.0),
+            ));
+            out.push(Projectile::new(
+                ProjKind::Bubble,
+                Vec2::new(from.x, from.y + 18.0),
+                Vec2::new(dir * 32.0, 0.0),
             ));
         }
         out
@@ -478,6 +475,42 @@ mod tests {
             assert!(b.is_defeated(), "{kind:?}");
             assert_eq!(burps, 3, "{kind:?} burped once per round");
         }
+    }
+
+    #[test]
+    fn the_geoducks_spouts_rise_from_the_deck_around_where_you_stood_and_leave_gaps() {
+        let mut b = Boss::of(BossKind::Geoduck, 20, 9);
+        b.aim = Vec2::new(200.0, 144.0);
+        let floor = 10.0 * TILE as f32;
+        for (hits, count) in [(0, 3), (1, 3), (2, 5)] {
+            b.hits = hits;
+            let spouts: Vec<_> = b
+                .burp()
+                .into_iter()
+                .filter(|p| p.kind == ProjKind::Spout)
+                .collect();
+            assert_eq!(spouts.len(), count, "{hits} hits taken");
+            for s in &spouts {
+                assert_eq!(s.aabb().bottom(), floor, "standing on the deck");
+            }
+            let mut xs: Vec<f32> = spouts.iter().map(|s| s.aabb().x).collect();
+            xs.sort_by(f32::total_cmp);
+            for pair in xs.windows(2) {
+                let gap = pair[1] - (pair[0] + ProjKind::Spout.size().x);
+                assert!(gap >= 16.0, "a hero (14 px) fits between spouts: {gap}");
+            }
+            assert!(
+                (xs.iter().sum::<f32>() / xs.len() as f32 + 6.0 - 200.0).abs() < 0.01,
+                "centred on where the player stood"
+            );
+        }
+        b.hits = 1;
+        let bubbles = b
+            .burp()
+            .iter()
+            .filter(|p| p.kind == ProjKind::Bubble)
+            .count();
+        assert_eq!(bubbles, 2, "bubbles join from phase 2");
     }
 
     #[test]
