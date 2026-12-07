@@ -27,6 +27,7 @@
 //! | `^` `v` | the top and bottom of a lift's track in one column |
 //! | `C` `O` `W` | crab, octopus, spider (web) |
 //! | `N`  | a sailor, who lobs anchors (like the barista, a pedestrian: bonk, don't stomp) |
+//! | `L`  | a hanging lamp (lights the underground; no collision) |
 //! | `Y`  | a seagull, hovering in the middle of its tile (dive-bombs from above) |
 //! | `J` `T` `B` `M` | junkie, tech-bro, barista, fishmonger (monger) |
 //!
@@ -60,6 +61,8 @@ pub enum SpawnKind {
     Spider,
     Seagull,
     Sailor,
+    /// A hanging lamp: a light source underground.
+    Lamp,
     Junkie,
     TechBro,
     Barista,
@@ -227,6 +230,7 @@ impl Tilemap {
                             'O' => SpawnKind::Octopus,
                             'W' => SpawnKind::Spider,
                             'Y' => SpawnKind::Seagull,
+                            'L' => SpawnKind::Lamp,
                             'N' => SpawnKind::Sailor,
                             'J' => SpawnKind::Junkie,
                             'T' => SpawnKind::TechBro,
@@ -379,6 +383,19 @@ mod tests {
 
     fn parse(s: &str) -> Result<Tilemap, LevelError> {
         Tilemap::parse(s)
+    }
+
+    #[test]
+    fn a_lamp_is_a_spawn_with_no_collision() {
+        let map = parse("...\n.L.\nS..\n###").unwrap();
+        let lamps: Vec<_> = map
+            .spawns()
+            .iter()
+            .filter(|s| s.kind == SpawnKind::Lamp)
+            .collect();
+        assert_eq!(lamps.len(), 1);
+        assert_eq!((lamps[0].col, lamps[0].row), (1, 1));
+        assert!(!map.is_solid(1, 1));
     }
 
     /// Level 1 is the shipped level: it must always parse, with one spawn.

@@ -86,6 +86,38 @@ mod tests {
     const WORLD: Vec2 = Vec2::new(1000.0, 192.0);
 
     #[test]
+    fn it_follows_a_fall_down_a_deep_shaft_and_stops_at_the_bottom_of_a_tall_level() {
+        // 32 rows: 512 px tall.
+        let tall = Vec2::new(1600.0, 512.0);
+        let mut c = Camera::centered_on(Vec2::new(300.0, 208.0), tall);
+        assert_eq!(c.y, 118.0);
+        let mut y = 208.0;
+        let mut last = c.y;
+        while y < 520.0 {
+            y += 5.0; // terminal velocity, 300 px/s
+            c.follow(Vec2::new(300.0, y), tall);
+            assert!(c.y >= last, "never jerks back up");
+            if c.y < 332.0 {
+                assert!(
+                    (y - (c.y + 90.0)).abs() <= DEAD_Y + 0.01,
+                    "keeps the faller in view"
+                );
+            }
+            last = c.y;
+        }
+        assert_eq!(c.y, 512.0 - 180.0, "clamped to the bottom edge");
+        // And back up the way it came.
+        for _ in 0..200 {
+            c.follow(Vec2::new(300.0, 200.0), tall);
+        }
+        assert_eq!(
+            c.y,
+            200.0 - 90.0 + DEAD_Y,
+            "rests with the player at the top of the dead zone"
+        );
+    }
+
+    #[test]
     fn a_left_limit_stops_scrolling_back_and_eases_in() {
         let mut c = Camera::centered_on(Vec2::new(500.0, 100.0), WORLD);
         assert_eq!(c.x, 340.0);
