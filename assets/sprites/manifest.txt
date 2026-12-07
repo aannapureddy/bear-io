@@ -185,6 +185,14 @@ anim boss.geoduck.windup geoduck 3 2 8 loop
 anim boss.geoduck.recover geoduck 4 2 7 loop
 anim boss.geoduck.hurt geoduck 5 2 12 loop
 anim boss.geoduck.defeated geoduck 6 1 1 loop
+sheet ratking ratking.png 72 56
+anim boss.ratking.dormant ratking 0 1 1 loop
+anim boss.ratking.intro ratking 1 2 6 loop
+anim boss.ratking.idle ratking 2 2 3 loop
+anim boss.ratking.windup ratking 3 2 8 loop
+anim boss.ratking.recover ratking 4 2 7 loop
+anim boss.ratking.hurt ratking 5 2 12 loop
+anim boss.ratking.defeated ratking 6 1 1 loop
 sheet items items.png 16 16
 anim item.durpin items 0 1 1 loop
 anim item.milk items 1 1 1 loop
@@ -202,6 +210,8 @@ anim fx.flop fx 7 2 6 loop
 anim fx.webglob fx 8 1 1 loop
 anim fx.webpuddle fx 9 1 1 loop
 anim fx.anchor fx 10 1 1 loop
+anim fx.scurrier fx 11 2 10 loop
+anim fx.stink fx 12 2 5 loop
 sheet spout spout.png 16 40
 anim fx.spout spout 0 2 8 loop
 sheet decor decor.png 32 24

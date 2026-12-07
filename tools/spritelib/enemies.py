@@ -572,6 +572,34 @@ def fx(kind, f):
         r.rect(-4, -2, 9, 1, steel)
         c.outline(INK)
         return c
+    if kind == "scurrier":
+        # A rat in full flight, facing right: stretched out, tail streaming, legs a blur.
+        fur, shade, pink = rgb("#7d6b60"), rgb("#54463f"), rgb("#e8909a")
+        r.ellipse(-1, -3, 5, 2.5, fur)
+        r.ellipse(4, -3, 2.5, 2, fur)
+        r.px(6, -3, pink)
+        r.px(5, -4, INK)
+        r.rect(3, -6, 2, 2, fur)
+        r.rect(-9 + (f % 2), -2, 4, 1, pink)
+        r.rect(-3 + (f % 2) * 3, -1, 3, 1, shade)
+        r.rect(2 - (f % 2) * 3, -1, 2, 1, shade)
+        c.outline(INK)
+        return c
+    if kind == "stink":
+        # A fat green cloud with wavy fumes and a sour face.
+        gas, gas_lo, gas_hi = rgb("#8bbd3c"), rgb("#5f8a28"), rgb("#c3e66e")
+        wob = f % 2
+        for dx, dy, rad in ((-4, -7, 5), (3, -8, 5), (0, -5, 6), (-6, -4, 3.5), (6, -4, 3.5)):
+            r.ellipse(dx, dy - wob * (1 if dx > 0 else 0), rad, rad - 1, gas)
+        r.ellipse(-2, -9, 3, 2, gas_hi)
+        r.hline(-7, -2, 14, gas_lo)
+        r.px(-2, -7, INK)
+        r.px(2, -7, INK)
+        r.hline(-2, -4, 4, INK)
+        for k in (-5, 0, 5):
+            r.px(k, -12 - ((k + f) % 3), gas_hi)
+        c.outline(rgb("#2f4a14"))
+        return c
     if kind == "webglob":
         r.ellipse(0, -4, 4, 4, rgb("#f0f2ff"))
         r.rect(-1, -5, 3, 3, rgb("#a8b0f0"))
@@ -590,7 +618,7 @@ def fx_sheet():
     s = Sheet("fx", 32, 24)
     for name, n, fps in (("bubble", 1, 1), ("ink", 1, 1), ("web", 1, 1), ("scooter", 2, 10), ("latte", 2, 6),
                          ("puddle", 1, 1), ("fish", 1, 1), ("flop", 2, 6), ("webglob", 1, 1), ("webpuddle", 1, 1),
-                         ("anchor", 1, 1)):
+                         ("anchor", 1, 1), ("scurrier", 2, 10), ("stink", 2, 5)):
         s.add(f"fx.{name}", [fx(name, i) for i in range(n)], fps, True)
     return s
 
@@ -812,6 +840,98 @@ def geoduck_sheet():
     return s
 
 
+def ratking(pose, f):
+    """The Rat King, 72x56; bottom-centre on its hitbox (52 wide, 40 tall; 26 slumped).
+
+    A heap of rats under a crooked gold crown, tails hanging off it like a skirt. It rears up
+    to burp and slumps its crown low (stars) when it can be stomped."""
+    c = Canvas(72, 56)
+    r = Rel(c)
+    fur, fur_lo, fur_hi = rgb("#7d6b60"), rgb("#54463f"), rgb("#9d8b7e")
+    pink, belly = rgb("#e8909a"), rgb("#b9a79a")
+    gold, gold_lo = rgb("#f2c23a"), rgb("#b8861c")
+    if pose == "dormant":
+        fur, fur_lo, fur_hi = rgb("#5e5149"), rgb("#403632"), rgb("#6e6159")
+        pink = rgb("#8a5a60")
+    low = pose == "recover"
+    swell = {"windup": 2 + (f % 2) * 2, "intro": 3}.get(pose, 0)
+    top = 25 if low else 38
+    # The heap: overlapping rat bodies, big at the bottom.
+    r.ellipse(0, -12, 25, 12, fur)
+    r.ellipse(0, -top // 2 - 2, 20 + swell, top // 2 - 2 + swell // 2, fur)
+    for dx, dy, rx, ry in ((-17, -10, 8, 5), (16, -9, 9, 5), (-7, -5, 9, 4), (9, -4, 8, 4)):
+        r.ellipse(dx, dy, rx, ry, fur_hi if (dx + dy) % 2 else fur)
+    r.ellipse(0, -8, 22, 3, fur_lo)  # the shaded underside
+    for dx in (-22, -14, -5, 6, 15, 23):  # tails hanging off the heap
+        sway = 1 if (f + dx) % 2 else 0
+        r.rect(dx + sway, -5, 1, 5, pink)
+    # Snouts and ears poking out of the heap.
+    for dx, dy in ((-20, -16), (19, -15), (-12, -22), (13, -24)):
+        if dy < -top + 6:
+            continue
+        r.ellipse(dx, dy, 3, 2.5, fur_hi)
+        r.px(dx + (2 if dx > 0 else -3), dy, pink)
+        r.px(dx, dy - 1, INK)
+        r.rect(dx - 1, dy - 5, 2, 2, fur_hi)
+    # The face: two glowing red eyes, big front teeth.
+    ey = -top + 12 - (3 if low else 0)
+    if pose in ("dormant",):
+        r.hline(-9, ey + 1, 5, INK)
+        r.hline(4, ey + 1, 5, INK)
+    elif pose == "hurt":
+        for sx in (-8, 4):
+            for k in range(4):
+                r.px(sx + k, ey - 1 + k, INK)
+                r.px(sx + 3 - k, ey - 1 + k, INK)
+    elif pose == "defeated":
+        for sx in (-8, 4):
+            r.rect(sx, ey - 1, 4, 4, WHITE)
+            r.px(sx + 1, ey, INK)
+            r.px(sx + 2, ey + 1, INK)
+    else:
+        eye = rgb("#ff3b3b") if pose in ("windup", "intro") else rgb("#e0463a")
+        lid = 2 if low else 0
+        for sx in (-8, 4):
+            r.rect(sx, ey - 1 + lid, 5, 4 - lid, eye)
+            r.px(sx + 2, ey + lid, rgb("#ffe0a0"))
+            if low:
+                r.hline(sx, ey - 1 + lid, 5, fur_lo)
+    mw, mh = {"windup": (10, 5 + (f % 2) * 2), "intro": (12, 7)}.get(pose, (8, 3) if not low else (6, 2))
+    if pose != "dormant":
+        r.rect(-mw // 2, ey + 6, mw, mh, rgb("#2a0620"))
+        r.rect(-3, ey + 6, 2, 3, WHITE)  # the front teeth
+        r.rect(1, ey + 6, 2, 3, WHITE)
+        if pose in ("windup", "intro"):
+            r.rect(-mw // 2 + 1, ey + 6 + mh - 1, mw - 2, 1, rgb("#ff6b8a"))
+    # The crown, crooked and a size too small.
+    cy = -top - 1 + (3 if low else 0)
+    r.rect(-8, cy, 16, 4, gold)
+    r.hline(-8, cy + 3, 16, gold_lo)
+    for k, h in ((-8, 4), (-4, 6), (0, 5), (4, 6), (7, 4)):
+        r.rect(k, cy - h, 2, h, gold)
+        r.px(k, cy - h, rgb("#fff0a0"))
+    r.px(-3, cy + 1, rgb("#e0463a"))
+    r.px(2, cy + 1, rgb("#2f9aa0"))
+    if low:
+        stars(r, cy - 8, f, 3, cx=0)
+    c.outline(INK)
+    if pose == "hurt" and f % 2 == 0:
+        c.tint(WHITE, 0.75)
+    return c
+
+
+def ratking_sheet():
+    s = Sheet("ratking", 72, 56)
+    s.add("boss.ratking.dormant", [ratking("dormant", 0)], 1, True)
+    s.add("boss.ratking.intro", [ratking("intro", i) for i in range(2)], 6, True)
+    s.add("boss.ratking.idle", [ratking("idle", i) for i in range(2)], 3, True)
+    s.add("boss.ratking.windup", [ratking("windup", i) for i in range(2)], 8, True)
+    s.add("boss.ratking.recover", [ratking("recover", i) for i in range(2)], 7, True)
+    s.add("boss.ratking.hurt", [ratking("hurt", i) for i in range(2)], 12, True)
+    s.add("boss.ratking.defeated", [ratking("defeated", 0)], 1, True)
+    return s
+
+
 def spout_frame(f):
     """A burst of water 12 wide and 36 tall in a 16x40 frame, anchored bottom-centre."""
     c = Canvas(16, 40)
@@ -838,5 +958,5 @@ def spout_sheet():
 def sheets():
     return [
         crab_sheet(), octopus_sheet(), spider_sheet(), junkie_sheet(), techbro_sheet(),
-        thrower_sheet("barista"), thrower_sheet("fishmonger"), thrower_sheet("sailor"), seagull_sheet(), rat_sheet(), boss_sheet(), geoduck_sheet(), item_sheet(), fx_sheet(), spout_sheet(),
+        thrower_sheet("barista"), thrower_sheet("fishmonger"), thrower_sheet("sailor"), seagull_sheet(), rat_sheet(), boss_sheet(), geoduck_sheet(), ratking_sheet(), item_sheet(), fx_sheet(), spout_sheet(),
     ]

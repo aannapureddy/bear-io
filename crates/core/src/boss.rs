@@ -379,23 +379,45 @@ impl Boss {
         out
     }
 
-    /// The Rat King flings ink-black muck in a fan. (Placeholder: its rat packs arrive
-    /// with #64.)
+    /// The Rat King sends its subjects: a train of scurriers racing along the floor at you
+    /// (jump them), then stink clouds drifting at head height (do not jump those), then a
+    /// stampede: five rats, much faster. A scurrier is 6 px tall, a full jump clears 56.
     fn burp_ratking(&self) -> Vec<Projectile> {
-        let from = self.mouth();
-        let floor_y = self.foot.y - 6.0;
-        let spread: &[f32] = match self.phase() {
-            1 => &[-30.0, 30.0],
-            2 => &[-50.0, 0.0, 50.0],
-            _ => &[-60.0, -20.0, 20.0, 60.0],
+        let dir = f32::from(self.facing);
+        let half = self.kind.size_up().x / 2.0;
+        let (speed, count, gap) = match self.phase() {
+            1 => (80.0, 3, 28.0),
+            2 => (90.0, 3, 28.0),
+            _ => (130.0, 5, 24.0),
         };
-        spread
-            .iter()
-            .map(|dx| {
-                let to = Vec2::new(self.aim.x + dx, floor_y);
-                Projectile::lob(ProjKind::Ink, from, to, lob_steps(to.x - from.x))
+        // Half a pixel over the floor, so they race along without catching on it.
+        let y = self.foot.y - 3.5;
+        let mut out: Vec<Projectile> = (0..count)
+            .map(|i| {
+                let x = self.foot.x + dir * (half + 6.0 + gap * i as f32);
+                Projectile::new(
+                    ProjKind::Scurrier,
+                    Vec2::new(x, y),
+                    Vec2::new(dir * speed, 0.0),
+                )
             })
-            .collect()
+            .collect();
+        if self.phase() >= 2 {
+            let from = self.mouth();
+            out.push(Projectile::new(
+                ProjKind::Stink,
+                Vec2::new(from.x, self.foot.y - 38.0),
+                Vec2::new(dir * 36.0, -4.0),
+            ));
+        }
+        if self.phase() >= 3 {
+            out.push(Projectile::new(
+                ProjKind::Stink,
+                Vec2::new(self.foot.x + dir * (half + 40.0), self.foot.y - 44.0),
+                Vec2::new(dir * 30.0, 0.0),
+            ));
+        }
+        out
     }
 
     /// The octopus's burp for the current phase: each phase adds a new kind on top.
@@ -553,6 +575,103 @@ mod tests {
             counts.insert(kind, per_phase);
         }
         assert_ne!(counts[&BossKind::Octopus], counts[&BossKind::RatKing]);
+    }
+
+    /// The Rat King's burp at `hits` hits taken, with the player to its left.
+    fn rat_burp(hits: u8) -> (Boss, Vec<Projectile>) {
+        let mut b = Boss::of(BossKind::RatKing, 20, 9);
+        b.hits = hits;
+        b.facing = -1;
+        let burp = b.burp();
+        (b, burp)
+    }
+
+    #[test]
+    fn the_rat_kings_scurriers_race_along_the_floor_at_you_and_a_jump_clears_them() {
+        let (b, burp) = rat_burp(0);
+        let rats: Vec<&Projectile> = burp
+            .iter()
+            .filter(|p| p.kind == ProjKind::Scurrier)
+            .collect();
+        assert_eq!(rats.len(), 3);
+        for r in &rats {
+            assert!(r.velocity().x < 0.0, "towards the player on its left");
+            assert_eq!(r.velocity().y, 0.0, "along the floor");
+            assert!(
+                r.aabb().bottom() < b.aabb().bottom()
+                    && r.aabb().bottom() > b.aabb().bottom() - 1.0,
+                "skimming just above the boards"
+            );
+        }
+        // A staggered line streaming left: each starts behind the one in front.
+        assert!(rats[2].pos.x < rats[1].pos.x && rats[1].pos.x < rats[0].pos.x);
+        // A hero standing on the floor is in their path; one a hop up is not.
+        let floor = b.aabb().bottom();
+        let standing = Aabb::new(rats[0].pos.x - 20.0, floor - 16.0, 14.0, 16.0);
+        let jumping = Aabb::new(rats[0].pos.x - 20.0, floor - 16.0 - 14.0, 14.0, 16.0);
+        let mut hit_standing = false;
+        let mut hit_jumping = false;
+        let mut rats: Vec<Projectile> = rats.into_iter().cloned().collect();
+        let rows = [
+            format!("S{}", ".".repeat(39)),
+            ".".repeat(40),
+            ".".repeat(40),
+            ".".repeat(40),
+            ".".repeat(40),
+            ".".repeat(40),
+            ".".repeat(40),
+            ".".repeat(40),
+            ".".repeat(40),
+            ".".repeat(40),
+            "#".repeat(40),
+            "#".repeat(40),
+        ];
+        let map = crate::Tilemap::parse(&rows.join("\n")).unwrap();
+        for _ in 0..60 {
+            for r in &mut rats {
+                r.step(&map);
+                hit_standing |= r.aabb().overlaps(&standing);
+                hit_jumping |= r.aabb().overlaps(&jumping);
+            }
+        }
+        assert!(hit_standing && !hit_jumping);
+        assert!(
+            rats.iter().all(|r| !r.is_expired()),
+            "racing along, not popping on the floor"
+        );
+    }
+
+    #[test]
+    fn the_rat_kings_stink_clouds_ride_above_a_standing_hero_and_the_stampede_is_faster() {
+        let (b, p1) = rat_burp(0);
+        let (_, p2) = rat_burp(1);
+        let (_, p3) = rat_burp(2);
+        let clouds = |v: &[Projectile]| v.iter().filter(|p| p.kind == ProjKind::Stink).count();
+        assert_eq!((clouds(&p1), clouds(&p2), clouds(&p3)), (0, 1, 2));
+        // Clouds clear the head of a Big hero (24 px) standing on the boards.
+        for c in p2
+            .iter()
+            .chain(p3.iter())
+            .filter(|p| p.kind == ProjKind::Stink)
+        {
+            assert!(
+                c.aabb().bottom() < b.aabb().bottom() - 24.0,
+                "a cloud at {} would hit a standing hero",
+                c.aabb().bottom()
+            );
+        }
+        let speed = |v: &[Projectile]| {
+            v.iter()
+                .filter(|p| p.kind == ProjKind::Scurrier)
+                .map(|p| p.velocity().x.abs())
+                .fold(0.0, f32::max)
+        };
+        let count = |v: &[Projectile]| v.iter().filter(|p| p.kind == ProjKind::Scurrier).count();
+        assert!(
+            speed(&p3) > speed(&p1) + 30.0,
+            "the stampede is much faster"
+        );
+        assert_eq!((count(&p1), count(&p3)), (3, 5));
     }
 
     fn player_at(x: f32) -> Aabb {

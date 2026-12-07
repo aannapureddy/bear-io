@@ -53,6 +53,7 @@ const SHEETS: &[(&str, &[u8])] = &[
     sheet!("fx.png"),
     sheet!("spout.png"),
     sheet!("geoduck.png"),
+    sheet!("ratking.png"),
     sheet!("decor.png"),
 ];
 
@@ -130,7 +131,7 @@ pub struct Sprites {
     boss_clips: [[Option<usize>; 7]; 3],
     boss_own_art: [bool; 3],
     item_clips: [Option<usize>; 4],
-    fx_clips: [Option<usize>; 12],
+    fx_clips: [Option<usize>; 14],
     pub pig: Option<usize>,
     pub gull: Option<usize>,
     pub gull_fish: Option<usize>,
@@ -190,7 +191,7 @@ impl Sprites {
         for (i, k) in ITEM_KINDS.iter().enumerate() {
             item_clips[i] = manifest.anim_index(&format!("item.{}", item_key(*k)));
         }
-        let mut fx_clips = [None; 12];
+        let mut fx_clips = [None; 14];
         for (i, k) in PROJ_KINDS.iter().enumerate() {
             fx_clips[i] = manifest.anim_index(&format!("fx.{}", proj_key(*k)));
         }
