@@ -66,6 +66,7 @@ impl World {
                 SpawnKind::Durpin => items.push(Item::placed(ItemKind::Durpin, s.col, s.row)),
                 SpawnKind::Crab => enemies.push(Enemy::crab(s.col, s.row)),
                 SpawnKind::Octopus => enemies.push(Enemy::octopus(s.col, s.row)),
+                SpawnKind::Spider => enemies.push(Enemy::spider(s.col, s.row)),
                 SpawnKind::Milk => items.push(Item::placed(ItemKind::Milk, s.col, s.row)),
                 SpawnKind::Binky => items.push(Item::placed(ItemKind::Binky, s.col, s.row)),
                 _ => {}
@@ -308,11 +309,21 @@ impl World {
         while i < self.projectiles.len() {
             if self.projectiles[i].aabb().overlaps(&body) {
                 let p = self.projectiles.remove(i);
-                if p.effect() == Effect::Hurt {
-                    events.extend(self.hurt_player());
-                    if self.is_dead() {
-                        return;
+                match p.effect() {
+                    Effect::Hurt => {
+                        events.extend(self.hurt_player());
+                        if self.is_dead() {
+                            return;
+                        }
                     }
+                    Effect::Slow => {
+                        // A Baby Binky shrugs webs off like everything else.
+                        if !self.player.is_starred() {
+                            self.player.slow_for(self.tuning.slow_frames);
+                            events.push(Event::Webbed);
+                        }
+                    }
+                    Effect::None => {}
                 }
             } else {
                 i += 1;
@@ -1060,6 +1071,94 @@ mod tests {
         }
         assert!(all.contains(&Event::Defeat));
         assert!(w.enemies()[0].is_defeated());
+    }
+
+    // ---- spider
+
+    /// Ceiling over a floor, spider hanging at col 8, player below it.
+    fn spider_world(player_col: usize) -> World {
+        let mut ceil: Vec<char> = ".".repeat(20).chars().collect();
+        ceil[8] = 'W';
+        let ceil: String = ceil.into_iter().collect();
+        let mut floor_row: Vec<char> = ".".repeat(20).chars().collect();
+        floor_row[player_col] = 'S';
+        let floor_row: String = floor_row.into_iter().collect();
+        let blank = ".".repeat(20);
+        settled(world_from(&[
+            &"#".repeat(20),
+            &ceil,
+            &blank,
+            &blank,
+            &floor_row,
+            &"#".repeat(20),
+        ]))
+    }
+
+    #[test]
+    fn standing_under_a_spider_gets_you_webbed_and_slowed_not_hurt() {
+        let mut w = spider_world(8);
+        w.set_player_tier(Tier::Big);
+        let mut webbed = false;
+        for _ in 0..300 {
+            let ev = w.step(&Input::default());
+            assert!(!ev.contains(&Event::Hurt), "a web never hurts");
+            if ev.contains(&Event::Webbed) {
+                webbed = true;
+                break;
+            }
+        }
+        assert!(webbed);
+        assert_eq!(w.player().slow_frames(), w.tuning().slow_frames);
+        assert!(w.projectiles().is_empty(), "web consumed on contact");
+    }
+
+    #[test]
+    fn webs_wear_off_and_do_not_stack() {
+        let mut w = spider_world(8);
+        let mut hits = 0;
+        for _ in 0..900 {
+            let ev = w.step(&Input::default());
+            hits += count(&ev, Event::Webbed);
+            assert!(
+                w.player().slow_frames() <= w.tuning().slow_frames,
+                "never stacks"
+            );
+        }
+        assert!(hits >= 1);
+    }
+
+    #[test]
+    fn a_starred_player_ignores_webs() {
+        let mut w = spider_world(8);
+        w.player_mut_for_test().start_binky(900);
+        for _ in 0..300 {
+            let ev = w.step(&Input::default());
+            assert!(!ev.contains(&Event::Webbed));
+            assert!(!ev.contains(&Event::Hurt));
+        }
+        assert_eq!(w.player().slow_frames(), 0);
+    }
+
+    #[test]
+    fn dodging_sideways_during_the_shake_avoids_the_web() {
+        let mut w = spider_world(8);
+        let left = Input {
+            left: true,
+            ..Input::default()
+        };
+        for _ in 0..300 {
+            let ev = w.step(&left);
+            assert!(!ev.contains(&Event::Webbed));
+        }
+    }
+
+    #[test]
+    fn respawning_removes_the_slow() {
+        let mut w = spider_world(8);
+        w.player_mut_for_test().slow_for(100);
+        w.hurt_player(); // Small: dies
+        step_until(&mut w, &Input::default(), Event::Respawn, 100);
+        assert_eq!(w.player().slow_frames(), 0);
     }
 
     #[test]

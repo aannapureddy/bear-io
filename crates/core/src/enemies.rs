@@ -15,6 +15,28 @@ use crate::{
 pub enum EnemyKind {
     Crab,
     Octopus,
+    Spider,
+}
+
+/// Spider tuning (GDD section 7). Frames are 60 Hz.
+pub mod spider {
+    pub const SIZE: (f32, f32) = (12.0, 10.0);
+    /// Triggers when the player is within this far sideways...
+    pub const TRIGGER_X: f32 = 20.0;
+    /// ...and between 0 and this far below it (6 tiles).
+    pub const TRIGGER_DOWN: f32 = 96.0;
+    pub const SHAKE: u16 = 24; // 0.4 s
+    /// Speed down the thread, px/s.
+    pub const DROP_SPEED: f32 = 150.0;
+    pub const WINDUP: u16 = 18; // mouth opens at the bottom
+    pub const COOLDOWN: u16 = 30;
+    /// Speed back up the thread, px/s.
+    pub const CLIMB_SPEED: f32 = 60.0;
+    /// Web puff drift speed (px/s): sideways toward the player, and down.
+    pub const WEB_SPEED: f32 = 40.0;
+    pub const WEB_FALL: f32 = 60.0;
+    /// The spider hangs this far above the player's head (never on top of them).
+    pub const HOVER_GAP: f32 = 8.0;
 }
 
 /// Small octopus tuning (GDD section 7). Frames are 60 Hz.
@@ -55,6 +77,12 @@ pub enum EnemyState {
     Windup(u16),
     /// Resting after a burp; frames left.
     Cooldown(u16),
+    /// Spider: trembling on its thread before it drops; frames left.
+    Shake(u16),
+    /// Spider: descending its thread.
+    Dropping,
+    /// Spider: climbing back to its anchor.
+    Climbing,
     /// Defeated and squashed; frames until it disappears.
     Squashed(u16),
 }
@@ -71,6 +99,8 @@ pub struct Enemy {
     pub state: EnemyState,
     /// Where an in-progress attack is aimed (captured when the windup starts).
     aim: Vec2,
+    /// Where a hanging enemy is anchored (top-left of its resting hitbox).
+    home: Vec2,
 }
 
 impl Enemy {
@@ -85,12 +115,26 @@ impl Enemy {
             facing: -1,
             state: EnemyState::Patrol,
             aim: Vec2::default(),
+            home: Vec2::default(),
         }
     }
 
     /// A crab standing on the floor of tile (`col`, `row`).
     pub fn crab(col: i32, row: i32) -> Self {
         Self::standing(EnemyKind::Crab, crab::SIZE, col, row)
+    }
+
+    /// A spider hanging from the top of tile (`col`, `row`).
+    pub fn spider(col: i32, row: i32) -> Self {
+        let mut e = Self::standing(EnemyKind::Spider, spider::SIZE, col, row);
+        e.pos.y = row as f32 * TILE as f32;
+        e.home = e.pos;
+        e
+    }
+
+    /// Where a hanging enemy is anchored.
+    pub fn home(&self) -> Vec2 {
+        self.home
     }
 
     /// A small octopus sitting on the floor of tile (`col`, `row`).
@@ -115,7 +159,7 @@ impl Enemy {
 
     pub fn class(&self) -> EnemyClass {
         match self.kind {
-            EnemyKind::Crab | EnemyKind::Octopus => EnemyClass::Burpin,
+            EnemyKind::Crab | EnemyKind::Octopus | EnemyKind::Spider => EnemyClass::Burpin,
         }
     }
 
@@ -154,6 +198,80 @@ impl Enemy {
         match self.kind {
             EnemyKind::Crab => self.step_crab(map, player),
             EnemyKind::Octopus => self.step_octopus(map, player),
+            EnemyKind::Spider => self.step_spider(map, player),
+        }
+    }
+
+    /// Hangs from the ceiling; when the player walks underneath it shakes, drops
+    /// down its thread, burps a slowing web puff, then climbs back up.
+    fn step_spider(&mut self, map: &Tilemap, player: Aabb) -> Option<Projectile> {
+        let p = Vec2::new(player.x + player.w / 2.0, player.y + player.h / 2.0);
+        match self.state {
+            EnemyState::Squashed(left) => {
+                self.state = EnemyState::Squashed(left.saturating_sub(1));
+                None
+            }
+            EnemyState::Patrol => {
+                let c = self.center();
+                let below = p.y - self.aabb().bottom();
+                if (p.x - c.x).abs() <= spider::TRIGGER_X
+                    && (0.0..=spider::TRIGGER_DOWN).contains(&below)
+                {
+                    // Remember the top of the player's head: the drop stops above it.
+                    self.aim = Vec2::new(p.x, player.y);
+                    self.state = EnemyState::Shake(spider::SHAKE);
+                }
+                None
+            }
+            EnemyState::Shake(left) => {
+                self.state = if left > 1 {
+                    EnemyState::Shake(left - 1)
+                } else {
+                    EnemyState::Dropping
+                };
+                None
+            }
+            EnemyState::Dropping => {
+                // Down the thread until just above where the player's head was,
+                // the floor, or the end of the thread.
+                let hover = self.aim.y - spider::HOVER_GAP - self.size.y / 2.0;
+                let stop_y = hover.min(self.home.y + spider::TRIGGER_DOWN + self.size.y);
+                let want = (spider::DROP_SPEED * DT).min((stop_y - self.center().y).max(0.0));
+                let moved = move_and_collide(map, self.aabb(), Vec2::new(0.0, want));
+                self.pos = Vec2::new(moved.aabb.x, moved.aabb.y);
+                if moved.hits.down || self.center().y >= stop_y - 0.001 {
+                    self.face_player(player);
+                    self.state = EnemyState::Windup(spider::WINDUP);
+                }
+                None
+            }
+            EnemyState::Windup(left) => {
+                if left > 1 {
+                    self.state = EnemyState::Windup(left - 1);
+                    return None;
+                }
+                self.state = EnemyState::Cooldown(spider::COOLDOWN);
+                Some(Projectile::new(
+                    ProjKind::Web,
+                    self.center(),
+                    Vec2::new(spider::WEB_SPEED * f32::from(self.facing), spider::WEB_FALL),
+                ))
+            }
+            EnemyState::Cooldown(left) => {
+                self.state = if left > 1 {
+                    EnemyState::Cooldown(left - 1)
+                } else {
+                    EnemyState::Climbing
+                };
+                None
+            }
+            EnemyState::Climbing => {
+                self.pos.y = (self.pos.y - spider::CLIMB_SPEED * DT).max(self.home.y);
+                if self.pos.y <= self.home.y {
+                    self.state = EnemyState::Patrol;
+                }
+                None
+            }
         }
     }
 
@@ -197,6 +315,8 @@ impl Enemy {
                 };
                 None
             }
+            // Spider-only states: never entered by this enemy.
+            EnemyState::Shake(_) | EnemyState::Dropping | EnemyState::Climbing => None,
         }
     }
 
@@ -242,6 +362,8 @@ impl Enemy {
                 };
                 None
             }
+            // Spider-only states: never entered by this enemy.
+            EnemyState::Shake(_) | EnemyState::Dropping | EnemyState::Climbing => None,
         }
     }
 
@@ -471,6 +593,188 @@ mod tests {
     #[test]
     fn a_crab_is_a_burpin() {
         assert_eq!(Enemy::crab(0, 0).class(), EnemyClass::Burpin);
+    }
+
+    // ---- spider
+
+    /// A ceiling over a floor: spider hangs at col 8; the player area is open.
+    fn spider_map() -> Tilemap {
+        map(&[
+            "################",
+            "................",
+            "................",
+            "................",
+            "................",
+            "...S............",
+            "################",
+        ])
+    }
+
+    fn hanging_spider() -> (Tilemap, Enemy) {
+        (spider_map(), Enemy::spider(8, 1))
+    }
+
+    /// Player box centered at (cx, cy).
+    fn at(cx: f32, cy: f32) -> Aabb {
+        player_at(Vec2::new(cx, cy))
+    }
+
+    #[test]
+    fn a_spider_hangs_from_the_top_of_its_tile() {
+        let (_, e) = hanging_spider();
+        assert_eq!(e.pos, Vec2::new(8.0 * 16.0 + 2.0, 16.0));
+        assert_eq!(e.home(), e.pos);
+        assert_eq!(e.class(), EnemyClass::Burpin);
+    }
+
+    #[test]
+    fn a_spider_stays_put_unless_the_player_is_below_it() {
+        let (m, mut e) = hanging_spider();
+        let c = e.center();
+        let below = c.y + 40.0;
+        for (label, p) in [
+            ("same height beside it", at(c.x + 10.0, c.y)),
+            ("above it", at(c.x, c.y - 30.0)),
+            ("too far sideways", at(c.x + 21.0, below)),
+            ("too far down", at(c.x, c.y + 5.0 + 96.0 + 20.0)),
+        ] {
+            e.step(&m, p);
+            assert_eq!(e.state, EnemyState::Patrol, "{label}");
+        }
+        e.step(&m, at(c.x + 20.0, below));
+        assert!(
+            matches!(e.state, EnemyState::Shake(_)),
+            "20 px sideways triggers"
+        );
+    }
+
+    #[test]
+    fn full_cycle_shake_drop_burp_climb_back_to_the_anchor() {
+        let (m, mut e) = hanging_spider();
+        let c = e.center();
+        let player = at(c.x, c.y + 50.0);
+        let home = e.pos;
+        let mut web_at = None;
+        let mut states = Vec::new();
+        for i in 0..600 {
+            let fired = e.step(&m, player);
+            if fired.is_some() {
+                web_at = Some(i);
+            }
+            if states.last() != Some(&e.state)
+                && !matches!(
+                    e.state,
+                    EnemyState::Windup(_) | EnemyState::Cooldown(_) | EnemyState::Shake(_)
+                )
+            {
+                states.push(e.state);
+            }
+            if i > 10 && e.state == EnemyState::Patrol && web_at.is_some() {
+                break;
+            }
+        }
+        assert!(web_at.is_some(), "burped");
+        assert_eq!(e.pos, home, "back exactly at its anchor");
+        assert_eq!(e.state, EnemyState::Patrol);
+        // It must have gone through Dropping and Climbing.
+        assert!(states.contains(&EnemyState::Dropping) && states.contains(&EnemyState::Climbing));
+    }
+
+    #[test]
+    fn shake_lasts_0_4_seconds_then_it_drops_at_150_px_per_second() {
+        let (m, mut e) = hanging_spider();
+        let c = e.center();
+        let player = at(c.x, c.y + 70.0);
+        e.step(&m, player); // trigger
+        assert_eq!(e.state, EnemyState::Shake(spider::SHAKE));
+        for _ in 0..spider::SHAKE - 1 {
+            e.step(&m, player);
+            assert!(matches!(e.state, EnemyState::Shake(_)));
+        }
+        e.step(&m, player);
+        assert_eq!(e.state, EnemyState::Dropping);
+        let y0 = e.pos.y;
+        assert_eq!(y0, e.home().y, "no movement while shaking");
+        for _ in 0..6 {
+            e.step(&m, player);
+        }
+        assert!(
+            (e.pos.y - y0 - 15.0).abs() < 0.001,
+            "6 steps x 2.5 px: {}",
+            e.pos.y - y0
+        );
+    }
+
+    #[test]
+    fn it_drops_to_just_above_the_players_head_and_no_further() {
+        let (m, mut e) = hanging_spider();
+        let c = e.center();
+        let player = at(c.x, c.y + 48.0);
+        let head = player.y;
+        for _ in 0..200 {
+            e.step(&m, player);
+            if matches!(e.state, EnemyState::Windup(_)) {
+                break;
+            }
+        }
+        assert!(matches!(e.state, EnemyState::Windup(_)));
+        assert!(
+            (e.aabb().bottom() - (head - spider::HOVER_GAP)).abs() < 0.01,
+            "hovers {} px over the head: bottom {} head {head}",
+            spider::HOVER_GAP,
+            e.aabb().bottom()
+        );
+        assert!(!e.aabb().overlaps(&player), "never touches the player");
+    }
+
+    #[test]
+    fn the_thread_stops_the_drop_at_the_floor() {
+        // Floor just under the spider: only two rows of room.
+        let m = map(&[
+            "################",
+            "................",
+            "S...............",
+            "################",
+        ]);
+        let mut e = Enemy::spider(8, 1);
+        let c = e.center();
+        let player = at(c.x, c.y + 80.0); // "below" the floor in the player's eyes
+        let player = Aabb::new(player.x, 16.0 + 16.0 + 4.0, 14.0, 16.0);
+        for _ in 0..300 {
+            e.step(&m, player);
+            assert!(
+                e.aabb().bottom() <= 48.0 + 0.01,
+                "never through the floor: {}",
+                e.aabb().bottom()
+            );
+        }
+    }
+
+    #[test]
+    fn the_web_puff_drifts_toward_the_players_side() {
+        for (dx, sign) in [(10.0f32, 1.0f32), (-10.0, -1.0)] {
+            let (m, mut e) = hanging_spider();
+            let c = e.center();
+            let player = at(c.x + dx, c.y + 50.0);
+            let web = (0..600).find_map(|_| e.step(&m, player)).expect("web");
+            assert_eq!(web.kind, ProjKind::Web);
+            // Drift one step and compare with the spawn point.
+            let x0 = web.pos.x;
+            let mut w = web.clone();
+            w.step(&m);
+            assert!(((w.pos.x - x0) * sign) > 0.0, "drifts {sign}");
+        }
+    }
+
+    #[test]
+    fn a_stomped_spider_squashes_and_goes_away() {
+        let (m, mut e) = hanging_spider();
+        e.defeat();
+        assert_eq!(e.target().stance, Stance::Out);
+        for _ in 0..crab::SQUASH {
+            e.step(&m, FAR);
+        }
+        assert!(e.is_gone(&m));
     }
 
     // ---- octopus

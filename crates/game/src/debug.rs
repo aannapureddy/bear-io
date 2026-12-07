@@ -31,10 +31,11 @@ pub fn draw_hud(world: &World) {
             p.is_rising()
         ),
         format!(
-            "tier {:?}  invuln {}  binky {}  {}",
+            "tier {:?}  invuln {}  binky {}  slow {}  {}",
             p.tier,
             p.invuln_frames(),
             p.binky_frames(),
+            p.slow_frames(),
             if world.is_dead() { "DEAD" } else { "alive" }
         ),
         format!(
@@ -54,7 +55,12 @@ pub fn draw_hud(world: &World) {
     ];
     let (size, pad) = (18.0, 8.0);
     let line_h = size * 1.2;
-    let w = 300.0;
+    // Size the panel to the widest line so long rows never spill out of it.
+    let widest = lines
+        .iter()
+        .map(|l| measure_text(l, None, size as u16, 1.0).width)
+        .fold(0.0_f32, f32::max);
+    let w = widest + 8.0;
     draw_rectangle(
         pad - 4.0,
         pad - 4.0,

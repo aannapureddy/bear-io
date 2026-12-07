@@ -61,6 +61,7 @@ pub fn draw_world(world: &World) {
             SpawnKind::Player
             | SpawnKind::Crab
             | SpawnKind::Octopus
+            | SpawnKind::Spider
             | SpawnKind::CrateDurpin
             | SpawnKind::CrateMilk
             | SpawnKind::CrateBinky
@@ -69,7 +70,6 @@ pub fn draw_world(world: &World) {
             | SpawnKind::Binky => continue,
             SpawnKind::Checkpoint => GREEN,
             SpawnKind::Bean => GOLD,
-            SpawnKind::Spider => RED,
             SpawnKind::Junkie | SpawnKind::TechBro | SpawnKind::Barista | SpawnKind::Fishmonger => {
                 ORANGE
             }
@@ -83,6 +83,50 @@ pub fn draw_world(world: &World) {
         let (x, y) = (e.pos.x.round(), e.pos.y.round());
         let (w, h) = (e.size().x, e.size().y);
         match e.kind {
+            EnemyKind::Spider => {
+                // Thread from the anchor to the body, shaking before the drop.
+                let shake = match e.state {
+                    EnemyState::Shake(n) => (n as i32 % 2) as f32 * 2.0 - 1.0,
+                    _ => 0.0,
+                };
+                let x = x + shake;
+                let thread_x = (e.home().x + w / 2.0).round();
+                let top = e.home().y.round();
+                if y > top {
+                    draw_rectangle(
+                        thread_x,
+                        top,
+                        1.0,
+                        y - top,
+                        Color::new(0.85, 0.85, 0.9, 1.0),
+                    );
+                }
+                let winding = matches!(e.state, EnemyState::Windup(n) if (n / 3) % 2 == 0);
+                let body = if winding {
+                    Color::new(0.65, 0.65, 0.75, 1.0)
+                } else {
+                    Color::new(0.22, 0.20, 0.28, 1.0)
+                };
+                draw_rectangle(x + 2.0, y + 1.0, w - 4.0, h - 2.0, body);
+                if !e.is_defeated() {
+                    for k in 0..3 {
+                        let ly = y + 2.0 + k as f32 * 3.0;
+                        draw_rectangle(x, ly, 3.0, 1.0, body);
+                        draw_rectangle(x + w - 3.0, ly, 3.0, 1.0, body);
+                    }
+                    draw_rectangle(x + 4.0, y + 3.0, 2.0, 2.0, Color::new(0.9, 0.2, 0.2, 1.0));
+                    draw_rectangle(
+                        x + w - 6.0,
+                        y + 3.0,
+                        2.0,
+                        2.0,
+                        Color::new(0.9, 0.2, 0.2, 1.0),
+                    );
+                    if winding {
+                        draw_rectangle(x + 4.0, y + 6.0, w - 8.0, 2.0, WHITE);
+                    }
+                }
+            }
             EnemyKind::Octopus => {
                 let winding = matches!(e.state, EnemyState::Windup(n) if (n / 4) % 2 == 0);
                 let body = if winding {
@@ -138,7 +182,18 @@ pub fn draw_world(world: &World) {
     for p in world.projectiles() {
         let b = p.aabb();
         let (x, y) = (b.x.round(), b.y.round());
-        if p.kind == ProjKind::Ink {
+        if p.kind == ProjKind::Web {
+            let c = Color::new(0.95, 0.95, 1.0, 0.8);
+            draw_rectangle(x, y + 7.0, b.w, 2.0, c);
+            draw_rectangle(x + 7.0, y, 2.0, b.h, c);
+            draw_rectangle(
+                x + 3.0,
+                y + 3.0,
+                10.0,
+                10.0,
+                Color::new(0.95, 0.95, 1.0, 0.35),
+            );
+        } else if p.kind == ProjKind::Ink {
             draw_rectangle(x, y, b.w, b.h, Color::new(0.12, 0.05, 0.22, 1.0));
             draw_rectangle(
                 x + 1.0,
@@ -203,6 +258,7 @@ pub fn draw_world(world: &World) {
         return;
     }
     let (px, py) = (p.pos.x.round(), p.pos.y.round());
+    let webbed = p.slow_frames() > 0;
     let body = if p.is_starred() && (world.tick() / 3) % 2 == 0 {
         // Binky flash: rainbow-ish cycle between white and gold.
         if (world.tick() / 6) % 2 == 0 {
@@ -214,6 +270,12 @@ pub fn draw_world(world: &World) {
         hero_color(world.hero())
     };
     draw_rectangle(px, py, p.size.x, p.size.y, body);
+    if webbed {
+        // Sticky white cross-hatch while slowed.
+        let c = Color::new(0.95, 0.95, 1.0, 0.8);
+        draw_rectangle(px, py + p.size.y / 2.0, p.size.x, 1.0, c);
+        draw_rectangle(px + p.size.x / 2.0, py, 1.0, p.size.y, c);
+    }
     let powered = p.tier == Tier::Powered;
     if powered {
         // Milk-powered: a gold band across the top.

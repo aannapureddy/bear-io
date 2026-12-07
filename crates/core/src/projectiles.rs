@@ -13,6 +13,8 @@ pub enum ProjKind {
     Bubble,
     /// Octopus burp: an ink glob lobbed in an arc.
     Ink,
+    /// Spider burp: a sticky puff that drifts and slows whoever it touches.
+    Web,
 }
 
 /// What touching a projectile does to the player.
@@ -30,19 +32,21 @@ impl ProjKind {
         match self {
             ProjKind::Bubble => Vec2::new(10.0, 10.0),
             ProjKind::Ink => Vec2::new(8.0, 8.0),
+            ProjKind::Web => Vec2::new(16.0, 16.0),
         }
     }
 
     pub fn effect(self) -> Effect {
         match self {
             ProjKind::Bubble | ProjKind::Ink => Effect::Hurt,
+            ProjKind::Web => Effect::Slow,
         }
     }
 
     /// Downward acceleration, px/s^2 (0 = floats).
     pub fn gravity(self) -> f32 {
         match self {
-            ProjKind::Bubble => 0.0,
+            ProjKind::Bubble | ProjKind::Web => 0.0,
             ProjKind::Ink => 400.0,
         }
     }
@@ -52,6 +56,7 @@ impl ProjKind {
         match self {
             ProjKind::Bubble => 180, // pops after ~3 s
             ProjKind::Ink => 300,
+            ProjKind::Web => 45,
         }
     }
 }
@@ -111,7 +116,7 @@ impl Projectile {
     pub fn step(&mut self, map: &Tilemap) -> Option<Projectile> {
         self.ttl = self.ttl.saturating_sub(1);
         match self.kind {
-            ProjKind::Bubble | ProjKind::Ink => {
+            ProjKind::Bubble | ProjKind::Ink | ProjKind::Web => {
                 self.vel.y += self.kind.gravity() * DT;
                 self.pos.x += self.vel.x * DT;
                 self.pos.y += self.vel.y * DT;
@@ -206,6 +211,19 @@ mod tests {
         }
         assert!(g.is_expired());
         assert_eq!(ProjKind::Ink.effect(), Effect::Hurt);
+    }
+
+    #[test]
+    fn a_web_slows_instead_of_hurting_and_fades_after_three_quarters_of_a_second() {
+        assert_eq!(ProjKind::Web.effect(), Effect::Slow);
+        let m = open_map();
+        let mut w = Projectile::new(ProjKind::Web, Vec2::new(40.0, 0.0), Vec2::new(40.0, 0.0));
+        for _ in 0..44 {
+            w.step(&m);
+        }
+        assert!(!w.is_expired());
+        w.step(&m);
+        assert!(w.is_expired());
     }
 
     #[test]

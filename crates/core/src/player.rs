@@ -48,6 +48,10 @@ pub struct Tuning {
     pub death_frames: u16,
     /// Length of Baby Binky invincibility, frames (~10 s).
     pub binky_frames: u16,
+    /// How long a web slows the player, frames (2 s).
+    pub slow_frames: u16,
+    /// Walking speed multiplier while slowed.
+    pub slow_factor: f32,
 }
 
 impl Default for Tuning {
@@ -68,6 +72,8 @@ impl Default for Tuning {
             hurt_invuln_frames: 90,
             death_frames: 45,
             binky_frames: 600,
+            slow_frames: 120,
+            slow_factor: 0.5,
         }
     }
 }
@@ -156,6 +162,8 @@ pub struct Player {
     invuln: u16,
     /// Frames of Baby Binky invincibility left.
     binky: u16,
+    /// Frames of web slowdown left.
+    slow: u16,
     /// Velocity, px/s (y grows downward).
     pub vel: Vec2,
     /// Standing on solid ground or a one-way platform (as of the last step).
@@ -192,6 +200,7 @@ impl Player {
             tier: Tier::Small,
             invuln: 0,
             binky: 0,
+            slow: 0,
             vel: Vec2::default(),
             on_ground: false,
             facing: 1,
@@ -199,6 +208,16 @@ impl Player {
             since_press: NEVER,
             rising: false,
         }
+    }
+
+    /// Frames of web slowdown remaining.
+    pub fn slow_frames(&self) -> u16 {
+        self.slow
+    }
+
+    /// Slow the player for `frames`. A second web refreshes the timer; it never stacks.
+    pub fn slow_for(&mut self, frames: u16) {
+        self.slow = frames;
     }
 
     /// Frames of Baby Binky invincibility remaining.
@@ -323,7 +342,12 @@ impl Player {
         }
         let control = if self.on_ground { 1.0 } else { t.air_control };
         let rate = if dir != 0.0 { t.accel } else { t.friction } * control;
-        self.vel.x = approach(self.vel.x, dir * t.walk_speed, rate * DT);
+        let top_speed = if self.slow > 0 {
+            t.walk_speed * t.slow_factor
+        } else {
+            t.walk_speed
+        };
+        self.vel.x = approach(self.vel.x, dir * top_speed, rate * DT);
 
         // 2. Jump: buffered press + (grounded or within coyote time).
         if input.jump && !prev.jump {
@@ -376,6 +400,7 @@ impl Player {
         };
         self.since_press = self.since_press.saturating_add(1);
         self.invuln = self.invuln.saturating_sub(1);
+        self.slow = self.slow.saturating_sub(1);
         if self.binky > 0 {
             self.binky -= 1;
             events.binky_ended = self.binky == 0;
@@ -851,6 +876,74 @@ mod tests {
         assert_eq!(Tier::Powered.down(), Tier::Big);
         assert_eq!(Tier::Powered.cycle().cycle(), Tier::Big);
         assert!(Tier::Small < Tier::Big && Tier::Big < Tier::Powered);
+    }
+
+    // ---- web slow
+
+    fn top_speed_after(s: &mut Sim, frames: usize) -> f32 {
+        s.run(frames, RIGHT);
+        s.p.vel.x
+    }
+
+    #[test]
+    fn a_web_halves_walking_speed_and_expires_exactly_on_time() {
+        let mut s = Sim::flat(60);
+        s.settle();
+        let t = s.t;
+        s.p.slow_for(t.slow_frames);
+        let slowed = top_speed_after(&mut s, 30);
+        assert!(
+            (slowed - t.walk_speed * 0.5).abs() < 0.01,
+            "slowed to {slowed}"
+        );
+        // Hold right until the web wears off (30 frames already spent).
+        s.run(t.slow_frames as usize - 30 - 1, RIGHT);
+        assert!(s.p.slow_frames() > 0, "still webbed on the last frame");
+        s.step(RIGHT);
+        assert_eq!(s.p.slow_frames(), 0);
+        s.run(30, RIGHT);
+        assert!(
+            (s.p.vel.x - t.walk_speed).abs() < 0.01,
+            "full speed again: {}",
+            s.p.vel.x
+        );
+    }
+
+    #[test]
+    fn a_second_web_refreshes_instead_of_stacking() {
+        let mut s = Sim::flat(10);
+        s.settle();
+        let t = s.t;
+        s.p.slow_for(t.slow_frames);
+        s.run(100, NONE);
+        s.p.slow_for(t.slow_frames);
+        assert_eq!(
+            s.p.slow_frames(),
+            t.slow_frames,
+            "back to full, not 120 + 20"
+        );
+        s.run(t.slow_frames as usize, NONE);
+        assert_eq!(s.p.slow_frames(), 0);
+    }
+
+    #[test]
+    fn a_web_does_not_change_jump_height() {
+        let apex = |slowed: bool| {
+            let mut s = Sim::flat(10);
+            s.settle();
+            if slowed {
+                s.p.slow_for(120);
+            }
+            let ground = s.p.pos.y;
+            let mut top = ground;
+            s.step(JUMP);
+            for _ in 0..80 {
+                s.step(JUMP);
+                top = top.min(s.p.pos.y);
+            }
+            ground - top
+        };
+        assert_eq!(apex(true), apex(false));
     }
 
     // ---- one-way platforms
