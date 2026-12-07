@@ -245,6 +245,45 @@ mod tests {
     }
 
     #[test]
+    fn the_square_is_tall_with_a_street_a_hatch_and_a_buried_city() {
+        let map = Tilemap::parse(LevelId::Square.source()).unwrap();
+        let theme = Theme::Square;
+        assert!(map.height() as i32 > theme.underground_row().unwrap() + 6);
+        // The street floor is where the theme's backdrop expects it.
+        let ground = theme.ground_row();
+        assert!(map.is_solid(10, ground) && !map.is_solid(10, ground - 1));
+        let count = |k: SpawnKind| map.spawns().iter().filter(|s| s.kind == k).count();
+        assert!(count(SpawnKind::Rat) >= 3 && count(SpawnKind::RatPack) >= 1);
+        assert!(count(SpawnKind::Junkie) >= 2 && count(SpawnKind::TechBro) >= 2);
+        assert!(count(SpawnKind::Lamp) >= 3, "lanterns for the dark");
+        assert!(count(SpawnKind::Checkpoint) >= 2);
+        // A hatch: a column of open tiles from the street floor down into the hall.
+        let hatch = (0..map.width() as i32)
+            .find(|&c| (ground..ground + 6).all(|r| !map.is_solid(c, r)))
+            .expect("a hatch");
+        assert!(hatch > 100, "the street comes first");
+    }
+
+    #[test]
+    fn falling_down_the_hatch_lands_you_safe_in_the_buried_city() {
+        use crate::{Hero, Input, Tier, World};
+        let map = Tilemap::parse(LevelId::Square.source()).unwrap();
+        let mut w = World::new(map, Hero::Bear);
+        w.set_player_tier(Tier::Small);
+        w.debug_warp(151, 13);
+        for _ in 0..180 {
+            w.step(&Input::default());
+        }
+        assert!(!w.is_dead(), "a nine-tile drop is not a fall to death");
+        assert!(
+            w.player().pos.y > 23.0 * 16.0 - 20.0,
+            "down on the buried floor, y = {}",
+            w.player().pos.y
+        );
+        assert!(w.camera().y > 150.0, "the camera followed it down");
+    }
+
+    #[test]
     fn selection_wraps_both_ways() {
         let mut l = LevelId::Market;
         for _ in 0..3 {
