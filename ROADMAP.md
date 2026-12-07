@@ -77,6 +77,39 @@ Real sprites, generated chiptune SFX and music, Seattle gags, juice, perf pass, 
 | [#46](https://github.com/aannapureddy/bear-io/issues/46) | WASM size and performance pass | `infra` | [#34](https://github.com/aannapureddy/bear-io/issues/34) |
 | [#47](https://github.com/aannapureddy/bear-io/issues/47) | README polish and v0.1.0 release | `infra` | [#46](https://github.com/aannapureddy/bear-io/issues/46), [#42](https://github.com/aannapureddy/bear-io/issues/42), [#43](https://github.com/aannapureddy/bear-io/issues/43), [#45](https://github.com/aannapureddy/bear-io/issues/45), [#44](https://github.com/aannapureddy/bear-io/issues/44), [#41](https://github.com/aannapureddy/bear-io/issues/41), [#40](https://github.com/aannapureddy/bear-io/issues/40), [#37](https://github.com/aannapureddy/bear-io/issues/37), [#38](https://github.com/aannapureddy/bear-io/issues/38) |
 
+## M5: The Docks and the multi-level foundation
+
+A level registry with level select and per-level bests, themed art, moving platforms, a generalized boss, and Level 2: the Docks with seagulls, sailors, barges, a lift and the Giant Burping Geoduck.
+
+| # | Issue | Area | Blocked by |
+|---|---|---|---|
+| [#48](https://github.com/aannapureddy/bear-io/issues/48) | Level registry, level select and next-level flow | `core` | - |
+| [#49](https://github.com/aannapureddy/bear-io/issues/49) | Per-level best times in the save file | `core` | [#48](https://github.com/aannapureddy/bear-io/issues/48) |
+| [#50](https://github.com/aannapureddy/bear-io/issues/50) | Theme system: per-level tileset, parallax and palette | `render` `art` | [#48](https://github.com/aannapureddy/bear-io/issues/48) |
+| [#51](https://github.com/aannapureddy/bear-io/issues/51) | Moving platforms: barges, lifts and bobbing crates | `core` | [#48](https://github.com/aannapureddy/bear-io/issues/48) |
+| [#52](https://github.com/aannapureddy/bear-io/issues/52) | Generalize the boss: BossKind with per-kind patterns | `boss` | [#48](https://github.com/aannapureddy/bear-io/issues/48) |
+| [#53](https://github.com/aannapureddy/bear-io/issues/53) | Docks art: tileset, parallax and gags | `art` | [#50](https://github.com/aannapureddy/bear-io/issues/50) |
+| [#54](https://github.com/aannapureddy/bear-io/issues/54) | Seagull dive-bomber enemy | `audio` `enemy` `art` | [#48](https://github.com/aannapureddy/bear-io/issues/48) |
+| [#55](https://github.com/aannapureddy/bear-io/issues/55) | Sailor pedestrian: lobs anchors | `audio` `enemy` `art` | [#48](https://github.com/aannapureddy/bear-io/issues/48) |
+| [#56](https://github.com/aannapureddy/bear-io/issues/56) | Docks level layout (three acts) and bot proofs | `level` | [#51](https://github.com/aannapureddy/bear-io/issues/51), [#53](https://github.com/aannapureddy/bear-io/issues/53), [#54](https://github.com/aannapureddy/bear-io/issues/54), [#55](https://github.com/aannapureddy/bear-io/issues/55), [#50](https://github.com/aannapureddy/bear-io/issues/50) |
+| [#57](https://github.com/aannapureddy/bear-io/issues/57) | Giant Burping Geoduck boss, art and arena | `boss` `art` | [#52](https://github.com/aannapureddy/bear-io/issues/52), [#56](https://github.com/aannapureddy/bear-io/issues/56) |
+| [#58](https://github.com/aannapureddy/bear-io/issues/58) | Docks music and sound effects | `audio` | [#54](https://github.com/aannapureddy/bear-io/issues/54), [#55](https://github.com/aannapureddy/bear-io/issues/55), [#51](https://github.com/aannapureddy/bear-io/issues/51) |
+
+## M6: Pioneer Square, above and below ground
+
+Level 3: a tall map with a brick street and a buried city under it, darkness lit by lanterns, rats and rat packs, and the Rat King.
+
+| # | Issue | Area | Blocked by |
+|---|---|---|---|
+| [#59](https://github.com/aannapureddy/bear-io/issues/59) | Underground rendering: tall maps, backdrop split and darkness | `core` `render` | [#50](https://github.com/aannapureddy/bear-io/issues/50) |
+| [#60](https://github.com/aannapureddy/bear-io/issues/60) | Rat enemy and rat packs | `audio` `enemy` `art` | [#48](https://github.com/aannapureddy/bear-io/issues/48) |
+| [#61](https://github.com/aannapureddy/bear-io/issues/61) | Pioneer Square art: street and Underground tilesets and gags | `art` | [#50](https://github.com/aannapureddy/bear-io/issues/50), [#59](https://github.com/aannapureddy/bear-io/issues/59) |
+| [#62](https://github.com/aannapureddy/bear-io/issues/62) | Pioneer Square street level layout | `level` | [#61](https://github.com/aannapureddy/bear-io/issues/61), [#48](https://github.com/aannapureddy/bear-io/issues/48) |
+| [#63](https://github.com/aannapureddy/bear-io/issues/63) | The Underground layout: tunnels, shafts and rat runs | `level` | [#62](https://github.com/aannapureddy/bear-io/issues/62), [#60](https://github.com/aannapureddy/bear-io/issues/60), [#59](https://github.com/aannapureddy/bear-io/issues/59) |
+| [#64](https://github.com/aannapureddy/bear-io/issues/64) | Rat King boss, art and arena | `boss` `art` | [#52](https://github.com/aannapureddy/bear-io/issues/52), [#63](https://github.com/aannapureddy/bear-io/issues/63) |
+| [#65](https://github.com/aannapureddy/bear-io/issues/65) | Pioneer Square music and sound effects | `audio` | [#60](https://github.com/aannapureddy/bear-io/issues/60) |
+| [#66](https://github.com/aannapureddy/bear-io/issues/66) | Multi-level polish, docs and v0.2.0 notes | `infra` | [#64](https://github.com/aannapureddy/bear-io/issues/64), [#57](https://github.com/aannapureddy/bear-io/issues/57), [#58](https://github.com/aannapureddy/bear-io/issues/58), [#65](https://github.com/aannapureddy/bear-io/issues/65), [#49](https://github.com/aannapureddy/bear-io/issues/49) |
+
 ## Labels
 
 `area:*` (core, render, audio, enemy, boss, level, art, infra) and `type:*` (feature, chore).

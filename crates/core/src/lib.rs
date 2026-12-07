@@ -42,7 +42,10 @@ pub use camera::Camera;
 pub use enemies::{Enemy, EnemyKind, EnemyState, JUNKIE_NAME};
 pub use events::{Event, Events, Source};
 pub use flow::{format_time, Flow, FlowEvent, Screen, UiInput};
-pub use gags::{death_line, gull, loading_line, Gull, DEATH_LINES, LOADING_LINES, PIG_COLS};
+pub use gags::{
+    death_line, death_line_for, gull, loading_line, loading_line_for, Gull, DEATH_LINES,
+    LOADING_LINES, PIG_COLS,
+};
 pub use hero::Hero;
 pub use input::Input;
 pub use items::{CrateState, Item, ItemKind};
