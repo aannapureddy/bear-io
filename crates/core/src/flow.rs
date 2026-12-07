@@ -1,4 +1,4 @@
-//! Screen flow: Title -> Character Select -> Playing <-> Paused.
+//! Screen flow: Title -> Character Select -> Map -> Playing <-> Paused -> Results.
 //!
 //! Pure state machine so it is unit-tested; the frontend only feeds it key
 //! presses and draws whatever `screen` says.
@@ -10,6 +10,8 @@ use crate::levels::LevelId;
 pub enum Screen {
     Title,
     CharSelect,
+    /// The overworld: choose which unlocked level to play.
+    Map,
     Playing,
     Paused,
     /// The boss is beaten: time, beans and bonks.
@@ -23,9 +25,9 @@ pub struct UiInput {
     pub confirm: bool,
     pub left: bool,
     pub right: bool,
-    /// Up or W on the select screen: the previous level.
+    /// Up or W: on the map, the previous level.
     pub up: bool,
-    /// Down or S on the select screen: the next level.
+    /// Down or S: on the map, the next level.
     pub down: bool,
     /// R on the results screen: play the same level again.
     pub replay: bool,
@@ -33,7 +35,7 @@ pub struct UiInput {
     pub cancel: bool,
     /// Backspace: abandon the run and return to the title from the pause menu.
     pub quit: bool,
-    /// B on the select screen: watch the bot play the highlighted level.
+    /// B on the map: watch the bot play the highlighted level.
     pub watch: bool,
 }
 
@@ -59,6 +61,9 @@ pub struct Flow {
     pub level: LevelId,
     /// The bot is playing this run, not the player.
     pub demo: bool,
+    /// How many levels (from the first) are open to play; the frontend keeps this in step
+    /// with the save.
+    pub unlocked: usize,
 }
 
 impl Default for Flow {
@@ -68,6 +73,7 @@ impl Default for Flow {
             hero: Hero::Murpin,
             level: LevelId::Market,
             demo: false,
+            unlocked: 1,
         }
     }
 }
@@ -82,6 +88,16 @@ impl Flow {
         self.screen == Screen::Playing
     }
 
+    /// Tell the flow how many levels are open (at least the first).
+    pub fn set_unlocked(&mut self, count: usize) {
+        self.unlocked = count.clamp(1, LevelId::ALL.len());
+    }
+
+    /// Can the highlighted level be played?
+    pub fn level_is_open(&self) -> bool {
+        self.level.index() < self.unlocked
+    }
+
     /// Whether the bot has a recorded run of the highlighted level for the highlighted hero.
     pub fn can_watch(&self) -> bool {
         crate::demo_for(self.level, self.hero).is_some()
@@ -91,7 +107,7 @@ impl Flow {
     pub fn end_demo(&mut self) {
         if self.demo {
             self.demo = false;
-            self.screen = Screen::CharSelect;
+            self.screen = Screen::Map;
         }
     }
 
@@ -115,22 +131,31 @@ impl Flow {
                 if ui.right {
                     self.hero = self.hero.next();
                 }
-                if ui.up {
+                if ui.confirm {
+                    self.screen = Screen::Map;
+                } else if ui.cancel {
+                    self.screen = Screen::Title;
+                }
+                None
+            }
+            Screen::Map => {
+                // Up/left and down/right walk the path; the ends do not wrap.
+                if (ui.up || ui.left) && self.level != LevelId::Market {
                     self.level = self.level.cycle_prev();
                 }
-                if ui.down {
+                if (ui.down || ui.right) && self.level.next().is_some() {
                     self.level = self.level.cycle_next();
                 }
-                if ui.confirm {
+                if ui.confirm && self.level_is_open() {
                     self.screen = Screen::Playing;
                     self.demo = false;
                     Some(FlowEvent::BeginLevel(self.hero, self.level))
-                } else if ui.watch && self.can_watch() {
+                } else if ui.watch && self.level_is_open() && self.can_watch() {
                     self.screen = Screen::Playing;
                     self.demo = true;
                     Some(FlowEvent::BeginDemo(self.hero, self.level))
                 } else if ui.cancel {
-                    self.screen = Screen::Title;
+                    self.screen = Screen::CharSelect;
                     None
                 } else {
                     None
@@ -141,18 +166,27 @@ impl Flow {
                 None
             }
             Screen::Results => {
-                if ui.confirm || ui.replay {
-                    self.demo = false;
-                    // Enter goes on to the next level (the last one just replays);
-                    // R replays this one. Same hero either way.
-                    if ui.confirm {
-                        self.level = self.level.next().unwrap_or(self.level);
-                    }
+                self.demo = false;
+                if ui.replay {
                     self.screen = Screen::Playing;
                     Some(FlowEvent::BeginLevel(self.hero, self.level))
+                } else if ui.confirm {
+                    // Enter goes on to the next level, which the win has just opened; after
+                    // the last one it goes back to the map.
+                    match self.level.next() {
+                        Some(next) => {
+                            self.level = next;
+                            self.screen = Screen::Playing;
+                            Some(FlowEvent::BeginLevel(self.hero, self.level))
+                        }
+                        None => {
+                            self.screen = Screen::Map;
+                            None
+                        }
+                    }
                 } else if ui.cancel || ui.quit {
-                    self.screen = Screen::Title;
-                    Some(FlowEvent::ReturnedToTitle)
+                    self.screen = Screen::Map;
+                    None
                 } else {
                     None
                 }
@@ -184,6 +218,59 @@ pub fn format_time(frames: u64) -> String {
 mod tests {
     use super::*;
 
+    const NONE: UiInput = UiInput {
+        confirm: false,
+        left: false,
+        right: false,
+        up: false,
+        down: false,
+        replay: false,
+        cancel: false,
+        quit: false,
+        watch: false,
+    };
+    const CONFIRM: UiInput = UiInput {
+        confirm: true,
+        ..NONE
+    };
+    const LEFT: UiInput = UiInput { left: true, ..NONE };
+    const RIGHT: UiInput = UiInput {
+        right: true,
+        ..NONE
+    };
+    const UP: UiInput = UiInput { up: true, ..NONE };
+    const DOWN: UiInput = UiInput { down: true, ..NONE };
+    const REPLAY: UiInput = UiInput {
+        replay: true,
+        ..NONE
+    };
+    const CANCEL: UiInput = UiInput {
+        cancel: true,
+        ..NONE
+    };
+    const QUIT: UiInput = UiInput { quit: true, ..NONE };
+    const WATCH: UiInput = UiInput {
+        watch: true,
+        ..NONE
+    };
+
+    /// A flow on the map with every level open.
+    fn on_the_map() -> Flow {
+        let mut f = Flow::new();
+        f.set_unlocked(LevelId::ALL.len());
+        f.handle(CONFIRM);
+        f.handle(CONFIRM);
+        assert_eq!(f.screen, Screen::Map);
+        f
+    }
+
+    /// A flow in the first level, as the first hero.
+    fn playing() -> Flow {
+        let mut f = on_the_map();
+        assert!(matches!(f.handle(CONFIRM), Some(FlowEvent::BeginLevel(..))));
+        f
+    }
+
     #[test]
     fn times_are_minutes_seconds_tenths() {
         assert_eq!(format_time(0), "0:00.0");
@@ -195,34 +282,217 @@ mod tests {
     }
 
     #[test]
-    fn winning_opens_the_results_and_enter_goes_on_as_the_same_hero() {
+    fn starts_on_the_title_and_does_not_simulate() {
+        let f = Flow::new();
+        assert_eq!(f.screen, Screen::Title);
+        assert!(!f.is_simulating());
+        assert_eq!(f.unlocked, 1);
+    }
+
+    #[test]
+    fn start_press_goes_to_select_and_raises_the_audio_gesture_event() {
+        let mut f = Flow::new();
+        assert_eq!(f.handle(CONFIRM), Some(FlowEvent::StartPressed));
+        assert_eq!(f.screen, Screen::CharSelect);
+    }
+
+    #[test]
+    fn heroes_are_chosen_first_then_the_map_and_confirm_begins_the_level() {
+        let mut f = Flow::new();
+        f.handle(CONFIRM);
+        f.handle(RIGHT);
+        f.handle(RIGHT);
+        assert_eq!(f.hero, Hero::Bear);
+        // Up and down do nothing on the hero screen any more: the map picks the level.
+        f.handle(DOWN);
+        assert_eq!(f.level, LevelId::Market);
+        assert_eq!(f.handle(CONFIRM), None);
+        assert_eq!(f.screen, Screen::Map);
+        assert_eq!(
+            f.handle(CONFIRM),
+            Some(FlowEvent::BeginLevel(Hero::Bear, LevelId::Market))
+        );
+        assert_eq!(f.screen, Screen::Playing);
+    }
+
+    #[test]
+    fn cancel_walks_back_through_the_screens_keeping_the_choice() {
         let mut f = Flow::new();
         f.handle(CONFIRM);
         f.handle(RIGHT);
         f.handle(CONFIRM);
+        assert_eq!(f.screen, Screen::Map);
+        f.handle(CANCEL);
+        assert_eq!(f.screen, Screen::CharSelect);
+        f.handle(CANCEL);
+        assert_eq!(f.screen, Screen::Title);
+        assert_eq!(f.hero, Hero::Spawn);
+    }
+
+    #[test]
+    fn the_map_walks_the_path_without_wrapping_and_enter_plays_the_level() {
+        let mut f = on_the_map();
+        f.handle(UP);
+        f.handle(LEFT);
+        assert_eq!(
+            f.level,
+            LevelId::Market,
+            "no wrapping back past the first level"
+        );
+        f.handle(DOWN);
+        assert_eq!(f.level, LevelId::Docks);
+        f.handle(RIGHT);
+        assert_eq!(f.level, LevelId::Square);
+        for _ in 0..10 {
+            f.handle(DOWN);
+        }
+        assert_eq!(f.level, LevelId::Rainier, "and none past the last");
+        f.handle(UP);
+        assert_eq!(f.level, LevelId::Bellevue);
+        assert_eq!(
+            f.handle(CONFIRM),
+            Some(FlowEvent::BeginLevel(Hero::Murpin, LevelId::Bellevue))
+        );
+    }
+
+    #[test]
+    fn locked_levels_cannot_be_entered_or_watched() {
+        let mut f = Flow::new();
+        f.handle(CONFIRM);
+        f.handle(CONFIRM);
+        assert_eq!(f.unlocked, 1);
+        f.handle(DOWN);
+        assert_eq!(f.level, LevelId::Docks, "a locked level can be looked at");
+        assert!(!f.level_is_open());
+        assert_eq!(f.handle(CONFIRM), None);
+        assert_eq!(f.handle(WATCH), None);
+        assert_eq!(f.screen, Screen::Map);
+        f.set_unlocked(2);
+        assert!(f.level_is_open());
+        assert!(matches!(
+            f.handle(CONFIRM),
+            Some(FlowEvent::BeginLevel(_, LevelId::Docks))
+        ));
+        // The count is kept between 1 and the number of levels.
+        f.set_unlocked(0);
+        assert_eq!(f.unlocked, 1);
+        f.set_unlocked(99);
+        assert_eq!(f.unlocked, LevelId::ALL.len());
+    }
+
+    #[test]
+    fn b_on_the_map_watches_the_bot_and_it_never_reaches_the_results() {
+        let mut f = on_the_map();
+        assert!(f.can_watch());
+        assert_eq!(
+            f.handle(WATCH),
+            Some(FlowEvent::BeginDemo(f.hero, LevelId::Market))
+        );
+        assert!(f.demo && f.screen == Screen::Playing);
+        // Pausing and quitting out of a demo clears the flag.
+        f.handle(CANCEL);
+        assert_eq!(f.screen, Screen::Paused);
+        f.handle(QUIT);
+        assert!(!f.demo && f.screen == Screen::Title);
+        // When the bot finishes it hands back to the map.
+        let mut f = on_the_map();
+        f.handle(WATCH);
+        f.end_demo();
+        assert!(!f.demo && f.screen == Screen::Map);
+        // A normal start is not a demo.
+        f.handle(CONFIRM);
+        assert!(!f.demo);
+        // B does nothing on other screens.
+        let mut t = Flow::new();
+        assert_eq!(t.handle(WATCH), None);
+        // And no recorded run means no watching: the placeholder levels have none.
+        let mut p = on_the_map();
+        for _ in 0..3 {
+            p.handle(DOWN);
+        }
+        assert_eq!(p.level, LevelId::Hill);
+        assert!(!p.can_watch());
+        assert_eq!(p.handle(WATCH), None);
+    }
+
+    #[test]
+    fn esc_pauses_and_resumes_and_the_sim_stops_while_paused() {
+        let mut f = playing();
+        assert!(f.is_simulating());
+        f.handle(CANCEL);
+        assert_eq!(f.screen, Screen::Paused);
+        assert!(!f.is_simulating());
+        f.handle(CANCEL);
+        assert!(f.is_simulating());
+        f.handle(CANCEL);
+        f.handle(CONFIRM);
+        assert!(f.is_simulating(), "Enter also resumes");
+    }
+
+    #[test]
+    fn quit_from_pause_returns_to_title_and_drops_the_run() {
+        let mut f = playing();
+        f.handle(CANCEL);
+        assert_eq!(f.handle(QUIT), Some(FlowEvent::ReturnedToTitle));
+        assert_eq!(f.screen, Screen::Title);
+        let mut g = playing();
+        assert_eq!(
+            g.handle(QUIT),
+            None,
+            "Backspace only quits from the pause screen"
+        );
+        assert_eq!(g.screen, Screen::Playing);
+    }
+
+    #[test]
+    fn winning_opens_the_results_and_enter_goes_on_as_the_same_hero() {
+        let mut f = on_the_map();
+        f.handle(DOWN); // Pike Place -> the Docks
+        f.handle(CONFIRM);
         assert_eq!(f.screen, Screen::Playing);
-        let hero = f.hero;
+        f.hero = Hero::Spawn;
         f.win();
         assert_eq!(f.screen, Screen::Results);
         assert!(!f.is_simulating());
         assert_eq!(
             f.handle(CONFIRM),
-            Some(FlowEvent::BeginLevel(hero, LevelId::Docks)),
+            Some(FlowEvent::BeginLevel(Hero::Spawn, LevelId::Square)),
             "Enter goes on to the next level"
         );
         assert_eq!(f.screen, Screen::Playing);
     }
 
     #[test]
-    fn results_back_out_to_the_title_with_esc_or_backspace() {
+    fn r_replays_and_esc_goes_back_to_the_map_and_the_last_level_has_no_next() {
+        let mut f = playing();
+        f.win();
+        assert_eq!(
+            f.handle(REPLAY),
+            Some(FlowEvent::BeginLevel(Hero::Murpin, LevelId::Market))
+        );
         for key in [CANCEL, QUIT] {
-            let mut f = Flow::new();
-            f.handle(CONFIRM);
-            f.handle(CONFIRM);
             f.win();
-            assert_eq!(f.handle(key), Some(FlowEvent::ReturnedToTitle));
-            assert_eq!(f.screen, Screen::Title);
+            assert_eq!(f.handle(key), None);
+            assert_eq!(
+                f.screen,
+                Screen::Map,
+                "the map is where the results leave to"
+            );
+            f.handle(CONFIRM);
         }
+        // Enter walks on through every level and then back to the map.
+        for _ in 1..LevelId::ALL.len() {
+            f.win();
+            assert!(matches!(f.handle(CONFIRM), Some(FlowEvent::BeginLevel(..))));
+        }
+        assert_eq!(f.level, LevelId::Rainier);
+        f.win();
+        assert_eq!(f.handle(CONFIRM), None);
+        assert_eq!(
+            f.screen,
+            Screen::Map,
+            "there is nothing after the last level"
+        );
     }
 
     #[test]
@@ -235,210 +505,11 @@ mod tests {
         assert_eq!(f.screen, Screen::CharSelect, "not in a level yet");
     }
 
-    const CONFIRM_OFF: UiInput = UiInput {
-        confirm: false,
-        left: false,
-        right: false,
-        up: false,
-        down: false,
-        replay: false,
-        cancel: false,
-        quit: false,
-        watch: false,
-    };
-    const WATCH: UiInput = UiInput {
-        watch: true,
-        ..CONFIRM_OFF
-    };
-    const CONFIRM: UiInput = UiInput {
-        confirm: true,
-        ..CONFIRM_OFF
-    };
-    const LEFT: UiInput = UiInput {
-        left: true,
-        ..CONFIRM_OFF
-    };
-    const RIGHT: UiInput = UiInput {
-        right: true,
-        ..CONFIRM_OFF
-    };
-    const UP: UiInput = UiInput {
-        up: true,
-        ..CONFIRM_OFF
-    };
-    const DOWN: UiInput = UiInput {
-        down: true,
-        ..CONFIRM_OFF
-    };
-    const REPLAY: UiInput = UiInput {
-        replay: true,
-        ..CONFIRM_OFF
-    };
-    const CANCEL: UiInput = UiInput {
-        cancel: true,
-        ..CONFIRM_OFF
-    };
-    const QUIT: UiInput = UiInput {
-        quit: true,
-        ..CONFIRM_OFF
-    };
-
-    #[test]
-    fn b_on_the_select_screen_watches_the_bot_and_it_never_reaches_the_results() {
-        let mut f = Flow::new();
-        f.handle(CONFIRM);
-        assert!(f.can_watch());
-        assert_eq!(
-            f.handle(WATCH),
-            Some(FlowEvent::BeginDemo(f.hero, LevelId::Market))
-        );
-        assert!(f.demo && f.screen == Screen::Playing);
-        // Pausing and quitting out of a demo clears the flag.
-        f.handle(CANCEL);
-        assert_eq!(f.screen, Screen::Paused);
-        f.handle(QUIT);
-        assert!(!f.demo && f.screen == Screen::Title);
-        // When the bot finishes it hands back to the select screen.
-        f.handle(CONFIRM);
-        f.handle(WATCH);
-        f.end_demo();
-        assert!(!f.demo && f.screen == Screen::CharSelect);
-        // A normal start is not a demo.
-        f.handle(CONFIRM);
-        assert!(!f.demo);
-        // B does nothing on other screens.
-        let mut t = Flow::new();
-        assert_eq!(t.handle(WATCH), None);
-    }
-
-    #[test]
-    fn starts_on_the_title_and_does_not_simulate() {
-        let f = Flow::new();
-        assert_eq!(f.screen, Screen::Title);
-        assert!(!f.is_simulating());
-    }
-
-    #[test]
-    fn start_press_goes_to_select_and_raises_the_audio_gesture_event() {
-        let mut f = Flow::new();
-        assert_eq!(f.handle(CONFIRM_OFF), None);
-        assert_eq!(f.handle(LEFT), None, "arrows do nothing on the title");
-        assert_eq!(f.screen, Screen::Title);
-        assert_eq!(f.handle(CONFIRM), Some(FlowEvent::StartPressed));
-        assert_eq!(f.screen, Screen::CharSelect);
-    }
-
-    #[test]
-    fn select_cycles_heroes_and_confirm_begins_the_level() {
-        let mut f = Flow::new();
-        f.handle(CONFIRM);
-        f.handle(RIGHT);
-        assert_eq!(f.hero, Hero::Spawn);
-        f.handle(RIGHT);
-        f.handle(RIGHT);
-        assert_eq!(f.hero, Hero::Murpin, "wraps around");
-        f.handle(LEFT);
-        assert_eq!(f.hero, Hero::Bear);
-        assert_eq!(
-            f.handle(CONFIRM),
-            Some(FlowEvent::BeginLevel(Hero::Bear, LevelId::Market))
-        );
-        assert_eq!(f.screen, Screen::Playing);
-        assert!(f.is_simulating());
-    }
-
-    #[test]
-    fn cancel_on_select_returns_to_title_keeping_the_choice() {
-        let mut f = Flow::new();
-        f.handle(CONFIRM);
-        f.handle(RIGHT);
-        assert_eq!(f.handle(CANCEL), None);
-        assert_eq!(f.screen, Screen::Title);
-        assert_eq!(f.hero, Hero::Spawn);
-    }
-
-    #[test]
-    fn esc_pauses_and_resumes_and_the_sim_stops_while_paused() {
-        let mut f = Flow::new();
-        f.handle(CONFIRM);
-        f.handle(CONFIRM);
-        assert!(f.is_simulating());
-        f.handle(CANCEL);
-        assert_eq!(f.screen, Screen::Paused);
-        assert!(!f.is_simulating());
-        f.handle(CANCEL);
-        assert_eq!(f.screen, Screen::Playing);
-        f.handle(CANCEL);
-        f.handle(CONFIRM);
-        assert_eq!(f.screen, Screen::Playing, "confirm also resumes");
-    }
-
-    #[test]
-    fn quit_from_pause_returns_to_title_and_drops_the_run() {
-        let mut f = Flow::new();
-        f.handle(CONFIRM);
-        f.handle(CONFIRM);
-        f.handle(CANCEL);
-        assert_eq!(f.handle(QUIT), Some(FlowEvent::ReturnedToTitle));
-        assert_eq!(f.screen, Screen::Title);
-        // And a new run can start again.
-        f.handle(CONFIRM);
-        assert_eq!(
-            f.handle(CONFIRM),
-            Some(FlowEvent::BeginLevel(f.hero, f.level))
-        );
-    }
-
-    #[test]
-    fn up_and_down_choose_the_level_and_wrap() {
-        let mut f = Flow::new();
-        f.handle(CONFIRM);
-        assert_eq!(f.level, LevelId::Market);
-        f.handle(DOWN);
-        assert_eq!(f.level, LevelId::Docks);
-        for _ in 0..LevelId::ALL.len() - 1 {
-            f.handle(DOWN);
-        }
-        assert_eq!(f.level, LevelId::Market, "wraps");
-        f.handle(UP);
-        assert_eq!(f.level, LevelId::Rainier);
-        assert_eq!(
-            f.handle(CONFIRM),
-            Some(FlowEvent::BeginLevel(Hero::Murpin, LevelId::Rainier))
-        );
-    }
-
-    #[test]
-    fn r_replays_the_level_and_the_last_level_replays_on_enter() {
-        let mut f = Flow::new();
-        f.handle(CONFIRM);
-        f.handle(DOWN);
-        f.handle(CONFIRM);
-        f.win();
-        assert_eq!(
-            f.handle(REPLAY),
-            Some(FlowEvent::BeginLevel(Hero::Murpin, LevelId::Docks))
-        );
-        // Enter goes on through the levels, and stays on the last one.
-        for _ in 0..LevelId::ALL.len() {
-            f.win();
-            f.handle(CONFIRM);
-        }
-        f.win();
-        assert_eq!(
-            f.handle(CONFIRM),
-            Some(FlowEvent::BeginLevel(Hero::Murpin, LevelId::Rainier)),
-            "there is nothing after the last level"
-        );
-    }
-
     #[test]
     fn menu_keys_are_inert_while_playing() {
-        let mut f = Flow::new();
-        f.handle(CONFIRM);
-        f.handle(CONFIRM);
+        let mut f = playing();
         let hero = f.hero;
-        for ui in [CONFIRM, LEFT, RIGHT, UP, DOWN, REPLAY, QUIT] {
+        for ui in [CONFIRM, LEFT, RIGHT, UP, DOWN, REPLAY, QUIT, WATCH] {
             assert_eq!(f.handle(ui), None);
         }
         assert_eq!((f.screen, f.hero), (Screen::Playing, hero));

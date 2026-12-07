@@ -1,5 +1,6 @@
 mod audio;
 mod debug;
+mod map;
 mod render;
 mod screens;
 mod sprites;
@@ -207,6 +208,13 @@ async fn main() {
     let mut game: Option<Game> = None;
     let mut show_debug = false;
     let mut audio = audio::Audio::new();
+    // Debug: open every level on the map (F5 with the overlay on, or BEARIO_UNLOCK=1 natively).
+    #[cfg(not(target_arch = "wasm32"))]
+    let mut unlock_all = std::env::var("BEARIO_UNLOCK").is_ok();
+    #[cfg(target_arch = "wasm32")]
+    let mut unlock_all = false;
+    // Where the hero stands on the overworld; it glides toward the highlighted level.
+    let mut map_token = flow.level.map_pos();
     let mut last_ambient: Option<u64> = None;
     // Counts returns to the title, so its line changes each visit.
     let mut visits: u32 = 0;
@@ -218,8 +226,23 @@ async fn main() {
             show_debug = !show_debug;
         }
 
+        if show_debug && is_key_pressed(KeyCode::F5) {
+            unlock_all = !unlock_all;
+            notice = (
+                if unlock_all {
+                    "ALL LEVELS OPEN  (F5)"
+                } else {
+                    "LEVELS LOCKED AGAIN  (F5)"
+                }
+                .to_string(),
+                90,
+            );
+        }
+        flow.set_unlocked(save.unlocked_count(unlock_all));
+
         let before = flow.screen;
-        match flow.handle(read_ui()) {
+        let ui = read_ui();
+        match flow.handle(ui) {
             // A key press or click: the browser now allows audio, so decode the sounds.
             // Nothing plays or even loads before this.
             Some(FlowEvent::StartPressed) => {
@@ -245,6 +268,16 @@ async fn main() {
                 visits += 1;
             }
             None => {}
+        }
+        if before == Screen::Map
+            && flow.screen == Screen::Map
+            && ui.confirm
+            && !flow.level_is_open()
+        {
+            notice = ("LOCKED: CLEAR THE LEVEL BEFORE IT FIRST".to_string(), 90);
+        }
+        if before != Screen::Map && flow.screen == Screen::Map {
+            map_token = flow.level.map_pos();
         }
         if before == Screen::Playing && flow.screen == Screen::Paused {
             audio.play(Cue::UiPause);
@@ -340,8 +373,20 @@ async fn main() {
                 &sprites,
             ),
             (Screen::Results, None) => screens::draw_title(visits, flow.level),
-            (Screen::CharSelect, _) => {
-                screens::draw_char_select(flow.hero, flow.level, flow.can_watch(), &sprites)
+            (Screen::CharSelect, _) => screens::draw_char_select(flow.hero, &sprites),
+            (Screen::Map, _) => {
+                let goal = flow.level.map_pos();
+                map_token.0 += (goal.0 - map_token.0) * 0.12;
+                map_token.1 += (goal.1 - map_token.1) * 0.12;
+                map::draw_map(
+                    flow.level,
+                    flow.hero,
+                    map_token,
+                    &save,
+                    flow.unlocked,
+                    flow.can_watch(),
+                    &sprites,
+                );
             }
             (Screen::Playing | Screen::Paused, Some(g)) => {
                 let cam = g.world.camera();

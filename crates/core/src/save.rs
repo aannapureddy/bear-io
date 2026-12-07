@@ -169,6 +169,21 @@ impl Save {
         self.cleared.iter().filter(|c| **c).count()
     }
 
+    /// How many levels are open to play: the first, then each one after a cleared level.
+    /// `all` (the debug unlock) opens every level.
+    pub fn unlocked_count(&self, all: bool) -> usize {
+        if all {
+            return N;
+        }
+        let cleared_in_a_row = self.cleared.iter().take_while(|c| **c).count();
+        (cleared_in_a_row + 1).min(N)
+    }
+
+    /// Is `level` open to play?
+    pub fn is_unlocked(&self, level: LevelId, all: bool) -> bool {
+        level.index() < self.unlocked_count(all)
+    }
+
     /// Golden finds found in `level`.
     pub fn finds_for(&self, level: LevelId) -> u8 {
         self.finds[slot(level)]
@@ -364,6 +379,29 @@ mod tests {
         let v1 = Save::parse("bear-io save v1\nbest=12345\n");
         assert!(v1.is_cleared(LevelId::Market));
         assert!(v1.to_text().starts_with("bear-io save v3\n"));
+    }
+
+    #[test]
+    fn clearing_a_level_opens_the_next_and_the_debug_flag_opens_all() {
+        let mut s = Save::default();
+        assert_eq!(s.unlocked_count(false), 1);
+        assert!(s.is_unlocked(LevelId::Market, false));
+        assert!(!s.is_unlocked(LevelId::Docks, false));
+        s.record_run(LevelId::Market, 4_000, 10);
+        assert_eq!(s.unlocked_count(false), 2);
+        assert!(s.is_unlocked(LevelId::Docks, false));
+        // Beating a later level without the ones before it (an odd save) does not skip ahead.
+        s.record_run(LevelId::Square, 4_000, 10);
+        assert_eq!(s.unlocked_count(false), 2);
+        for level in LevelId::ALL {
+            s.record_run(level, 4_000, 10);
+        }
+        assert_eq!(
+            s.unlocked_count(false),
+            LevelId::ALL.len(),
+            "capped at the last level"
+        );
+        assert_eq!(Save::default().unlocked_count(true), LevelId::ALL.len());
     }
 
     #[test]
