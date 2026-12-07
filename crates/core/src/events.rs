@@ -34,6 +34,14 @@ pub enum Event {
     Died,
     /// The player is back at the last checkpoint.
     Respawn,
+    /// A head stomp landed on the boss during its slump.
+    BossHit,
+    /// The boss entered phase 2 or 3.
+    BossPhase(u8),
+    /// The boss took its last hit.
+    BossDefeated,
+    /// The fight is won (the boss has floated away).
+    Won,
     /// A checkpoint flag was touched for the first time.
     Checkpoint,
     /// The player crossed the boss door and the arena closed behind them.

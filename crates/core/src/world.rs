@@ -2,6 +2,7 @@
 
 use crate::{
     abilities::{self, AbilityState, Beam, Shot},
+    boss::Boss,
     camera::Camera,
     collide::{touches_pit, Aabb},
     enemies::Enemy,
@@ -10,6 +11,7 @@ use crate::{
     input::Input,
     items::{CrateState, Item, ItemKind},
     level::{SpawnKind, Tile, Tilemap},
+    math::Vec2,
     player::{Hurt, Player, Tier, Tuning},
     projectiles::{Effect, Projectile},
     rules::{self, Attack, Contact, EnemyClass, Stance, TargetEffect},
@@ -60,6 +62,13 @@ pub struct World {
     checkpoint: (i32, i32),
     flags: Vec<Flag>,
     door: Option<BossDoor>,
+    boss: Option<Boss>,
+    /// The boss as the level placed it: a restarted fight begins from this.
+    initial_boss: Option<Boss>,
+    /// Where phase 2's Durpin drops (tile column, row).
+    durpin_drop: Option<(i32, i32)>,
+    /// The boss is beaten.
+    won: bool,
     /// Frames until respawn while dead.
     dead_timer: Option<u16>,
     crates: Vec<CrateState>,
@@ -84,6 +93,8 @@ impl World {
         let mut enemies = Vec::new();
         let mut flags = Vec::new();
         let mut door = None;
+        let mut boss = None;
+        let mut durpin_drop = None;
         for s in map.spawns() {
             match s.kind {
                 SpawnKind::CrateDurpin | SpawnKind::CrateMilk | SpawnKind::CrateBinky => {
@@ -122,9 +133,10 @@ impl World {
                         crossed: false,
                     })
                 }
-                // Hints are drawn straight from the map; the boss arrives with
-                // #31 and #32.
-                SpawnKind::Player | SpawnKind::Hint | SpawnKind::Boss | SpawnKind::DurpinDrop => {}
+                SpawnKind::Boss => boss = Some(Boss::new(s.col, s.row)),
+                SpawnKind::DurpinDrop => durpin_drop = Some((s.col, s.row)),
+                // Hints are drawn straight from the map.
+                SpawnKind::Player | SpawnKind::Hint => {}
             }
         }
         Self {
@@ -137,6 +149,10 @@ impl World {
             checkpoint: (col, row),
             flags,
             door,
+            initial_boss: boss.clone(),
+            boss,
+            durpin_drop,
+            won: false,
             dead_timer: None,
             crates,
             items,
@@ -243,6 +259,11 @@ impl World {
 
     /// Tests nudge the player directly (positions, binky) without a long run-up.
     #[cfg(test)]
+    pub(crate) fn boss_mut_for_test(&mut self) -> &mut Boss {
+        self.boss.as_mut().expect("a boss")
+    }
+
+    #[cfg(test)]
     pub(crate) fn player_mut_for_test(&mut self) -> &mut Player {
         &mut self.player
     }
@@ -257,9 +278,35 @@ impl World {
         self.checkpoint
     }
 
+    /// Developer warp: stand the player on the floor of tile (`col`, `row`),
+    /// keeping their power tier. Does not move the respawn point, but crossing
+    /// the boss door afterwards works as usual.
+    pub fn debug_warp(&mut self, col: i32, row: i32) {
+        let tier = self.player.tier;
+        self.player = Player::at_tile(col, row);
+        self.player.set_tier(tier);
+        self.camera = Camera::centered_on(self.player.center(), self.map.pixel_size());
+        self.projectiles.clear();
+    }
+
     /// Checkpoint flags in the level.
     pub fn flags(&self) -> &[Flag] {
         &self.flags
+    }
+
+    /// The boss, if the level has one.
+    pub fn boss(&self) -> Option<&Boss> {
+        self.boss.as_ref()
+    }
+
+    /// Has the boss been beaten?
+    pub fn is_won(&self) -> bool {
+        self.won
+    }
+
+    /// How far to rattle the screen right now, in pixels (a boss hit).
+    pub fn shake(&self) -> f32 {
+        self.boss.as_ref().map_or(0.0, Boss::shake)
     }
 
     /// The boss door, if the level has one.
@@ -303,6 +350,10 @@ impl World {
                     }
                 }
                 events.push(Event::DoorClosed);
+                self.camera.set_left_limit(door.col as f32 * TILE as f32);
+                if let Some(boss) = &mut self.boss {
+                    boss.start();
+                }
             }
         }
     }
@@ -630,6 +681,84 @@ impl World {
     }
 
     /// Toss a few beans out of a bonked pedestrian's pockets.
+    /// Step the boss, then resolve the player touching it through [`rules`]:
+    /// only a head stomp during its slump hurts it; every other stomp just
+    /// bounces; touching it any other time hurts the player.
+    fn step_boss(&mut self, prev_bottom: f32, input: &Input, events: &mut Events) {
+        if self.is_dead() {
+            return;
+        }
+        let body = self.player.aabb();
+        let Some(boss) = self.boss.as_mut() else {
+            return;
+        };
+        let tick = boss.step(body);
+        if !tick.burp.is_empty() {
+            events.push(Event::Burp);
+            self.projectiles.extend(tick.burp);
+        }
+        if let Some(phase) = tick.new_phase {
+            events.push(Event::BossPhase(phase));
+            // Phase 2 brings a Durpin down from above, once.
+            if phase == 2 {
+                if let Some((col, row)) = self.durpin_drop {
+                    let t = TILE as f32;
+                    let at = Vec2::new((col as f32 + 0.5) * t, (row as f32 + 0.5) * t);
+                    self.items.push(Item::dropped(ItemKind::Durpin, at, 0.0));
+                }
+            }
+        }
+        if tick.won {
+            events.push(Event::Won);
+            self.won = true;
+        }
+
+        let (area, target) = (boss.aabb(), boss.target());
+        if !area.overlaps(&body) {
+            return;
+        }
+        let stomping = rules::is_stomp(prev_bottom, self.player.vel.y, &area);
+        // Landing on its head always bounces you (it is a solid thing to jump
+        // on) and counts as a stomp even while starred; only the slump hurts it.
+        let contact = if stomping && target.stance != Stance::Out {
+            Contact::Attack(Attack::Stomp)
+        } else {
+            rules::classify_contact(self.player.is_starred(), stomping, target)
+        };
+        match contact {
+            Contact::Ignore => {}
+            Contact::Attack(attack) => {
+                if attack == Attack::Stomp {
+                    events.push(Event::Stomp);
+                    self.player.stomp_bounce(input.jump, &self.tuning);
+                }
+                if rules::resolve_attack(attack, target) == TargetEffect::BossHit {
+                    let boss = self.boss.as_mut().expect("boss exists");
+                    if boss.hit() {
+                        events.push(Event::BossHit);
+                        if boss.is_defeated() {
+                            let at = boss.center();
+                            events.push(Event::BossDefeated);
+                            self.bean_shower(at);
+                        }
+                    }
+                }
+            }
+            Contact::HurtPlayer => {
+                events.extend(self.hurt_player());
+            }
+        }
+    }
+
+    /// The defeated boss showers the arena with beans.
+    fn bean_shower(&mut self, from: Vec2) {
+        const BEANS: usize = 30;
+        for k in 0..BEANS {
+            let spread = (k as f32 - (BEANS as f32 - 1.0) / 2.0) * 7.0;
+            self.items.push(Item::dropped(ItemKind::Bean, from, spread));
+        }
+    }
+
     fn drop_beans(&mut self, from: crate::Vec2) {
         let n = crate::enemies::pedestrian::BEANS;
         for k in 0..n {
@@ -643,6 +772,13 @@ impl World {
         // defeated stays gone (and a gap that needs its fishmonger never
         // soft-locks).
         self.enemies = self.initial_enemies.clone();
+        // Dying in the arena restarts the fight from the door, not the level.
+        self.boss = self.initial_boss.clone();
+        if self.door.is_some_and(|d| d.crossed) {
+            if let Some(boss) = &mut self.boss {
+                boss.start();
+            }
+        }
         self.projectiles.clear();
         self.beam = None;
         self.shots.clear();
@@ -650,6 +786,10 @@ impl World {
         let (col, row) = self.checkpoint;
         self.player = Player::at_tile(col, row);
         self.camera = Camera::centered_on(self.player.center(), self.map.pixel_size());
+        if let Some(door) = self.door.filter(|d| d.crossed) {
+            self.camera
+                .lock_left_now(door.col as f32 * TILE as f32, self.map.pixel_size());
+        }
         self.dead_timer = None;
         events.push(Event::Respawn);
     }
@@ -699,6 +839,7 @@ impl World {
             self.items.retain(|i| !i.is_lost(map));
             self.collect_items(&mut events);
             self.step_enemies(prev_bottom, input, &mut events);
+            self.step_boss(prev_bottom, input, &mut events);
             self.step_shots(&mut events);
             self.check_checkpoints(&mut events);
             self.camera
@@ -2369,6 +2510,284 @@ mod tests {
         advance(&mut w, 120, &right);
         assert_eq!(w.map().tile_at(2, 0), Tile::Fragile);
         assert!(w.player().aabb().right() <= 2.0 * 16.0 + 0.01);
+    }
+
+    // ---- The boss
+
+    /// A short arena: Murpin at col 2, the door at col 6, the boss at col 24,
+    /// a Durpin drop point at col 14, 30 columns wide.
+    fn arena() -> World {
+        let top = format!(
+            "..S...G{}d{}K{}",
+            ".".repeat(7),
+            ".".repeat(9),
+            ".".repeat(5)
+        );
+        let rows: Vec<String> = (0..9)
+            .map(|_| ".".repeat(30))
+            .chain([top, "#".repeat(30), "#".repeat(30)])
+            .collect();
+        settled(World::new(
+            Tilemap::parse(&rows.join("\n")).unwrap(),
+            Hero::Murpin,
+        ))
+    }
+
+    /// Cross the door so the fight begins, then wait out the intro.
+    fn start_fight(w: &mut World) {
+        *w.player_mut_for_test() = Player::at_tile(8, 9);
+        step_until(w, &Input::default(), Event::DoorClosed, 10);
+        for _ in 0..crate::boss::INTRO {
+            w.step(&Input::default());
+        }
+    }
+
+    /// Drop the player onto the boss's head from just above, falling.
+    fn land_on_boss(w: &mut World) -> Events {
+        let head = w.boss().unwrap().aabb();
+        let p = w.player_mut_for_test();
+        p.pos = Vec2::new(head.x + 16.0, head.y - 14.0);
+        p.vel = Vec2::new(0.0, 120.0);
+        w.step(&Input::default())
+    }
+
+    #[test]
+    fn the_boss_sleeps_until_the_door_closes() {
+        let mut w = arena();
+        assert_eq!(w.boss().unwrap().state, crate::BossState::Dormant);
+        for _ in 0..60 {
+            w.step(&Input::default());
+        }
+        assert_eq!(w.boss().unwrap().state, crate::BossState::Dormant);
+        *w.player_mut_for_test() = Player::at_tile(8, 9);
+        let ev = step_until(&mut w, &Input::default(), Event::DoorClosed, 10);
+        let _ = ev;
+        assert!(matches!(
+            w.boss().unwrap().state,
+            crate::BossState::Intro(_)
+        ));
+    }
+
+    #[test]
+    fn a_head_stomp_in_the_slump_hurts_it_and_bounces_you() {
+        let mut w = arena();
+        start_fight(&mut w);
+        w.boss_mut_for_test().state = crate::BossState::Recover(100);
+        let ev = land_on_boss(&mut w);
+        assert!(ev.contains(&Event::BossHit) && ev.contains(&Event::Stomp));
+        assert_eq!(w.boss().unwrap().hits, 1);
+        assert!(matches!(w.boss().unwrap().state, crate::BossState::Hurt(_)));
+        assert!(w.player().vel.y < 0.0, "bounced upward");
+        assert!(!ev.contains(&Event::Hurt));
+    }
+
+    #[test]
+    fn a_stomp_outside_the_slump_bounces_without_damage() {
+        for state in [
+            crate::BossState::Idle(30),
+            crate::BossState::Windup(30),
+            crate::BossState::Hurt(30),
+            crate::BossState::Intro(30),
+        ] {
+            let mut w = arena();
+            start_fight(&mut w);
+            w.boss_mut_for_test().state = state;
+            let ev = land_on_boss(&mut w);
+            assert!(!ev.contains(&Event::BossHit), "{state:?}");
+            assert!(!ev.contains(&Event::Hurt), "{state:?}");
+            assert_eq!(w.boss().unwrap().hits, 0, "{state:?}");
+            assert!(w.player().vel.y < 0.0, "bounced off in {state:?}");
+        }
+    }
+
+    #[test]
+    fn touching_it_from_the_side_hurts_you() {
+        let mut w = arena();
+        start_fight(&mut w);
+        w.boss_mut_for_test().state = crate::BossState::Idle(100);
+        let edge = w.boss().unwrap().aabb().x;
+        *w.player_mut_for_test() = Player::at_tile(((edge - 20.0) / 16.0) as i32, 9);
+        let mut hurt = false;
+        for _ in 0..60 {
+            hurt |= w.step(&RIGHT).contains(&Event::Hurt);
+        }
+        assert!(hurt || w.is_dead(), "walking into it hurts");
+    }
+
+    #[test]
+    fn x_and_binkies_never_hurt_the_boss() {
+        let mut w = arena();
+        start_fight(&mut w);
+        w.boss_mut_for_test().state = crate::BossState::Recover(100);
+        // A powered zap straight at its slumped head.
+        w.set_player_tier(Tier::Powered);
+        let edge = w.boss().unwrap().aabb().x;
+        *w.player_mut_for_test() = Player::at_tile(((edge - 60.0) / 16.0) as i32, 9);
+        w.step(&Input::default());
+        w.set_player_tier(Tier::Powered);
+        w.step(&X);
+        assert_eq!(w.boss().unwrap().hits, 0, "the zap passed over it");
+        // Spawn's thrown binky too.
+        let mut s = arena();
+        s.hero = Hero::Spawn;
+        start_fight(&mut s);
+        s.boss_mut_for_test().state = crate::BossState::Recover(100);
+        let edge = s.boss().unwrap().aabb().x;
+        *s.player_mut_for_test() = Player::at_tile(((edge - 60.0) / 16.0) as i32, 9);
+        s.step(&X);
+        for _ in 0..100 {
+            s.step(&Input::default());
+        }
+        assert_eq!(s.boss().unwrap().hits, 0);
+    }
+
+    #[test]
+    fn a_starred_player_is_not_hurt_but_does_not_hurt_it_either() {
+        let mut w = arena();
+        start_fight(&mut w);
+        w.boss_mut_for_test().state = crate::BossState::Idle(100);
+        w.player_mut_for_test().start_binky(600);
+        let edge = w.boss().unwrap().aabb().x;
+        *w.player_mut_for_test() = Player::at_tile(((edge - 20.0) / 16.0) as i32, 9);
+        w.player_mut_for_test().start_binky(600);
+        for _ in 0..60 {
+            let ev = w.step(&RIGHT);
+            assert!(!ev.contains(&Event::Hurt));
+        }
+        assert_eq!(w.boss().unwrap().hits, 0);
+    }
+
+    #[test]
+    fn three_stomps_win_with_a_bean_shower_then_the_win_event() {
+        let mut w = arena();
+        start_fight(&mut w);
+        let before = w
+            .items()
+            .iter()
+            .filter(|i| i.kind == ItemKind::Bean)
+            .count();
+        for hit in 1..=3 {
+            w.boss_mut_for_test().state = crate::BossState::Recover(100);
+            let ev = land_on_boss(&mut w);
+            assert!(ev.contains(&Event::BossHit), "hit {hit}");
+            assert_eq!(ev.contains(&Event::BossDefeated), hit == 3);
+            if hit < 3 {
+                w.boss_mut_for_test().state = crate::BossState::Idle(30);
+            }
+        }
+        let beans = w
+            .items()
+            .iter()
+            .filter(|i| i.kind == ItemKind::Bean)
+            .count();
+        assert_eq!(beans - before, 30, "a shower of 30");
+        assert!(!w.is_won(), "not yet: it is still floating away");
+        let mut won = 0;
+        for _ in 0..crate::boss::DEFEAT + 5 {
+            won += count(&w.step(&Input::default()), Event::Won);
+        }
+        assert_eq!(won, 1);
+        assert!(w.is_won());
+    }
+
+    #[test]
+    fn phase_two_drops_a_durpin_at_the_marked_spot() {
+        let mut w = arena();
+        start_fight(&mut w);
+        w.boss_mut_for_test().state = crate::BossState::Recover(100);
+        land_on_boss(&mut w);
+        let mut phase = None;
+        for _ in 0..crate::boss::HURT + 2 {
+            for e in w.step(&Input::default()) {
+                if let Event::BossPhase(p) = e {
+                    phase = Some(p);
+                }
+            }
+        }
+        assert_eq!(phase, Some(2));
+        let durpin = w
+            .items()
+            .iter()
+            .find(|i| i.kind == ItemKind::Durpin)
+            .expect("a Durpin fell");
+        assert!(
+            (durpin.pos.x - (14.0 * 16.0 + 2.0)).abs() < 8.0,
+            "at col 14"
+        );
+    }
+
+    #[test]
+    fn dying_in_the_arena_restarts_the_fight_from_the_door() {
+        let mut w = arena();
+        start_fight(&mut w);
+        w.boss_mut_for_test().state = crate::BossState::Recover(100);
+        land_on_boss(&mut w);
+        assert_eq!(w.boss().unwrap().hits, 1);
+        w.hurt_player();
+        w.hurt_player();
+        step_until(&mut w, &Input::default(), Event::Respawn, 200);
+        let boss = w.boss().unwrap();
+        assert_eq!(boss.hits, 0, "full health again");
+        assert!(
+            matches!(boss.state, crate::BossState::Intro(_)),
+            "roaring again"
+        );
+        assert_eq!(w.checkpoint(), (6, 9), "at the door");
+        assert!(w.door().unwrap().crossed);
+    }
+
+    #[test]
+    fn its_burp_reaches_the_world_as_projectiles_and_an_event() {
+        let mut w = arena();
+        start_fight(&mut w);
+        let mut burped = false;
+        for _ in 0..(crate::boss::IDLE + crate::boss::WINDUP + 2) {
+            let ev = w.step(&Input::default());
+            burped |= ev.contains(&Event::Burp);
+        }
+        assert!(burped);
+        assert!(
+            w.projectiles()
+                .iter()
+                .filter(|p| p.kind == crate::ProjKind::Ink)
+                .count()
+                >= 1
+        );
+    }
+
+    #[test]
+    fn debug_warp_moves_the_player_and_keeps_the_tier() {
+        let mut w = checkpoint_level();
+        w.set_player_tier(Tier::Powered);
+        w.debug_warp(15, 0);
+        for _ in 0..5 {
+            w.step(&Input::default());
+        }
+        assert_eq!((w.player().pos.x / 16.0).floor() as i32, 15);
+        assert_eq!(w.player().tier, Tier::Powered);
+        assert_eq!(w.checkpoint(), (0, 0), "the respawn point is untouched");
+    }
+
+    #[test]
+    fn the_camera_locks_to_the_arena_once_the_door_closes() {
+        let mut w = checkpoint_level();
+        *w.player_mut_for_test() = Player::at_tile(18, 0);
+        for _ in 0..200 {
+            w.step(&RIGHT);
+        }
+        assert!(w.door().unwrap().crossed);
+        // Walk back as far as the shut door allows: the view stays in the arena.
+        for _ in 0..200 {
+            w.step(&Input {
+                left: true,
+                ..Input::default()
+            });
+        }
+        assert!(
+            w.camera().x >= 20.0 * 16.0 - 0.01,
+            "camera {}",
+            w.camera().x
+        );
     }
 
     // ---- Checkpoints

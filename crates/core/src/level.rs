@@ -324,6 +324,9 @@ mod tests {
         ] {
             assert!(count(kind) >= 1, "Level 1 has no {name}");
         }
+        // The arena has a boss and a marked spot for the phase-2 Durpin.
+        assert_eq!(count(SpawnKind::Boss), 1);
+        assert_eq!(count(SpawnKind::DurpinDrop), 1);
         // Act 3 ends at the boss door, with a Durpin and a Milk before it.
         let door = map
             .spawns()

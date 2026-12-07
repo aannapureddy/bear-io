@@ -83,8 +83,19 @@ impl Game {
         self.latch = read_input();
     }
 
-    /// Developer shortcuts while the overlay is on: F2 takes a hit, F3 cycles the tier.
+    /// Developer shortcuts while the overlay is on: F2 takes a hit, F3 cycles
+    /// the tier, F4 warps ahead (Act 2, Act 3, the boss door, then back).
     fn debug_keys(&mut self) {
+        if is_key_pressed(KeyCode::F4) {
+            const STOPS: [i32; 4] = [3, 100, 280, 368];
+            let here = (self.world.player().pos.x / 16.0) as i32;
+            let next = STOPS
+                .iter()
+                .find(|&&c| c > here + 2)
+                .copied()
+                .unwrap_or(STOPS[0]);
+            self.world.debug_warp(next, 9);
+        }
         if is_key_pressed(KeyCode::F2) {
             let _events = self.world.hurt_player();
         }
@@ -149,7 +160,10 @@ async fn main() {
             (Screen::CharSelect, _) => screens::draw_char_select(flow.hero),
             (Screen::Playing | Screen::Paused, Some(g)) => {
                 let cam = g.world.camera();
-                view.begin_world(cam.x, cam.y);
+                // A boss hit rattles the whole screen.
+                let rattle = g.world.shake();
+                let wob = if g.world.tick() % 2 == 0 { 1.0 } else { -1.0 };
+                view.begin_world(cam.x + wob * rattle, cam.y - wob * rattle * 0.5);
                 render::draw_world(&g.world);
                 if show_debug {
                     debug::draw_hitboxes(&g.world);

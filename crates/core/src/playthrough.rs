@@ -118,6 +118,18 @@ struct Node {
 /// Search for a line that makes `goal` true. `None` if the beam dies out or the
 /// budget runs out.
 pub fn find_run(start: World, goal: impl Fn(&World) -> bool, cfg: &Search) -> Option<Run> {
+    find_run_scored(start, goal, |w| w.player().pos.x, cfg)
+}
+
+/// Like [`find_run`], but states are ranked by `score` (higher is better)
+/// instead of how far right the player is: for fights, where progress is not
+/// a direction.
+pub fn find_run_scored(
+    start: World,
+    goal: impl Fn(&World) -> bool,
+    score: impl Fn(&World) -> f32,
+    cfg: &Search,
+) -> Option<Run> {
     let mut arena = vec![Node {
         world: start,
         parent: usize::MAX,
@@ -174,10 +186,7 @@ pub fn find_run(start: World, goal: impl Fn(&World) -> bool, cfg: &Search) -> Op
         }
         // Furthest right first; keep a few per small patch of space so that
         // waiting at a ledge is not crowded out by doomed leaps beyond it.
-        next.sort_by(|&a, &b| {
-            let (pa, pb) = (&arena[a].world.player(), &arena[b].world.player());
-            pb.pos.x.total_cmp(&pa.pos.x)
-        });
+        next.sort_by(|&a, &b| score(&arena[b].world).total_cmp(&score(&arena[a].world)));
         let mut seen: HashMap<(i32, i32), usize> = HashMap::new();
         let mut kept = Vec::new();
         for n in next {
@@ -284,6 +293,41 @@ mod tests {
                 .unwrap_or_else(|| panic!("{hero:?} cannot clear Act 2"));
             println!(
                 "Act 2, {hero:?}: {:.1} s, {} beans",
+                secs(run.frames),
+                run.beans
+            );
+        }
+    }
+
+    /// Rank boss-fight states: hits landed dominate; then be near the boss, and
+    /// while it is slumped, be above its head.
+    fn boss_score(w: &World) -> f32 {
+        let boss = w.boss().expect("a boss");
+        let me = w.player().center();
+        let you = boss.center();
+        let low = matches!(boss.state, crate::BossState::Recover(_));
+        f32::from(boss.hits) * 10_000.0
+            - (me.x - you.x).abs()
+            - if low { me.y.max(0.0) * 0.5 } else { 0.0 }
+    }
+
+    /// The whole boss fight, from just before the door, with no hits taken.
+    /// Ranked by boss hits landed, then by closeness to the boss's head.
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_boss_can_be_beaten_by_every_hero_without_a_scratch() {
+        let map = level1();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 368, 9, Tier::Small);
+            let cfg = Search {
+                width: 600,
+                max_generations: 1200,
+                ..Search::default()
+            };
+            let run = find_run_scored(start, |w| w.is_won(), boss_score, &cfg)
+                .unwrap_or_else(|| panic!("{hero:?} cannot beat the boss without a hit"));
+            println!(
+                "Boss, {hero:?}: {:.1} s from the door, {} beans",
                 secs(run.frames),
                 run.beans
             );

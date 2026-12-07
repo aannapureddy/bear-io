@@ -25,6 +25,10 @@ pub enum ProjKind {
     Fish,
     /// A landed fish, flopping: a temporary platform.
     FishFlop,
+    /// The boss's web glob, lobbed in an arc; lands as a [`ProjKind::WebPuddle`].
+    WebGlob,
+    /// A sticky puddle on the floor that slows whoever walks through it.
+    WebPuddle,
 }
 
 /// Flight time, in steps, for a lob that must cover `dx` pixels sideways:
@@ -54,13 +58,15 @@ impl ProjKind {
             ProjKind::Puddle => Vec2::new(16.0, 4.0),
             ProjKind::Fish => Vec2::new(12.0, 6.0),
             ProjKind::FishFlop => Vec2::new(16.0, 6.0),
+            ProjKind::WebGlob => Vec2::new(8.0, 8.0),
+            ProjKind::WebPuddle => Vec2::new(24.0, 4.0),
         }
     }
 
     pub fn effect(self) -> Effect {
         match self {
             ProjKind::Bubble | ProjKind::Ink => Effect::Hurt,
-            ProjKind::Web => Effect::Slow,
+            ProjKind::Web | ProjKind::WebGlob | ProjKind::WebPuddle => Effect::Slow,
             ProjKind::Latte | ProjKind::Puddle => Effect::Hurt,
             ProjKind::Scooter | ProjKind::Fish | ProjKind::FishFlop => Effect::None,
         }
@@ -70,8 +76,12 @@ impl ProjKind {
     pub fn gravity(self) -> f32 {
         match self {
             ProjKind::Bubble | ProjKind::Web => 0.0,
-            ProjKind::Ink | ProjKind::Scooter | ProjKind::Latte | ProjKind::Fish => 400.0,
-            ProjKind::Puddle | ProjKind::FishFlop => 0.0,
+            ProjKind::Ink
+            | ProjKind::Scooter
+            | ProjKind::Latte
+            | ProjKind::Fish
+            | ProjKind::WebGlob => 400.0,
+            ProjKind::Puddle | ProjKind::FishFlop | ProjKind::WebPuddle => 0.0,
         }
     }
 
@@ -82,9 +92,10 @@ impl ProjKind {
             ProjKind::Ink => 300,
             ProjKind::Web => 45,
             ProjKind::Scooter => 90,
-            ProjKind::Latte | ProjKind::Fish => 300,
-            ProjKind::Puddle => 180,   // 3 s
-            ProjKind::FishFlop => 120, // 2 s
+            ProjKind::Latte | ProjKind::Fish | ProjKind::WebGlob => 300,
+            ProjKind::WebPuddle => 300, // 5 s
+            ProjKind::Puddle => 180,    // 3 s
+            ProjKind::FishFlop => 120,  // 2 s
         }
     }
 }
@@ -133,7 +144,7 @@ impl Projectile {
 
     /// Touching it uses it up (a puddle stays put and keeps hurting).
     pub fn is_consumed_on_touch(&self) -> bool {
-        self.kind != ProjKind::Puddle
+        !matches!(self.kind, ProjKind::Puddle | ProjKind::WebPuddle)
     }
 
     /// Can the player stand on this (a flopping fish)?
@@ -155,9 +166,9 @@ impl Projectile {
         self.ttl = self.ttl.saturating_sub(1);
         match self.kind {
             // Stationary: they only wait out their life.
-            ProjKind::Puddle | ProjKind::FishFlop => None,
+            ProjKind::Puddle | ProjKind::FishFlop | ProjKind::WebPuddle => None,
             // Lobbed things that turn into something where they land.
-            ProjKind::Latte | ProjKind::Fish => {
+            ProjKind::Latte | ProjKind::Fish | ProjKind::WebGlob => {
                 self.vel.y += self.kind.gravity() * DT;
                 self.pos.x += self.vel.x * DT;
                 self.pos.y += self.vel.y * DT;
@@ -183,10 +194,10 @@ impl Projectile {
                     }
                     rest.y -= 1.0;
                 }
-                let next = if self.kind == ProjKind::Latte {
-                    ProjKind::Puddle
-                } else {
-                    ProjKind::FishFlop
+                let next = match self.kind {
+                    ProjKind::Latte => ProjKind::Puddle,
+                    ProjKind::WebGlob => ProjKind::WebPuddle,
+                    _ => ProjKind::FishFlop,
                 };
                 let h = next.size().y;
                 Some(Projectile::new(

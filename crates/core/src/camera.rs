@@ -14,7 +14,14 @@ pub const DEAD_Y: f32 = 32.0;
 pub struct Camera {
     pub x: f32,
     pub y: f32,
+    /// The camera may not scroll left of this (a closed boss arena); it eases
+    /// toward `left_limit` rather than snapping.
+    left_limit: f32,
+    left_applied: f32,
 }
+
+/// Pixels per step the camera's left limit slides toward its target.
+const LIMIT_EASE: f32 = 4.0;
 
 impl Camera {
     /// Start centered on `target` (clamped to the level, `world` = level size in px).
@@ -22,6 +29,7 @@ impl Camera {
         let mut c = Self {
             x: target.x - VIEW_W as f32 / 2.0,
             y: target.y - VIEW_H as f32 / 2.0,
+            ..Self::default()
         };
         c.clamp(world);
         c
@@ -30,13 +38,31 @@ impl Camera {
     /// Follow `target` (the player's center): move only enough to keep it inside
     /// the dead-zone, then clamp to the level.
     pub fn follow(&mut self, target: Vec2, world: Vec2) {
+        if self.left_applied < self.left_limit {
+            self.left_applied = (self.left_applied + LIMIT_EASE).min(self.left_limit);
+        }
         self.x += overshoot(target.x - (self.x + VIEW_W as f32 / 2.0), DEAD_X);
         self.y += overshoot(target.y - (self.y + VIEW_H as f32 / 2.0), DEAD_Y);
         self.clamp(world);
     }
 
+    /// Stop the camera scrolling left of `x` from now on; it slides there smoothly.
+    pub fn set_left_limit(&mut self, x: f32) {
+        self.left_limit = x;
+        // Start sliding from wherever the view is now (not from the far left).
+        self.left_applied = self.left_applied.max(self.x.min(x));
+    }
+
+    /// Like [`Camera::set_left_limit`] but takes effect immediately (a respawn).
+    pub fn lock_left_now(&mut self, x: f32, world: Vec2) {
+        self.left_limit = x;
+        self.left_applied = x;
+        self.clamp(world);
+    }
+
     fn clamp(&mut self, world: Vec2) {
-        self.x = self.x.clamp(0.0, (world.x - VIEW_W as f32).max(0.0));
+        let left = self.left_applied;
+        self.x = self.x.clamp(left, (world.x - VIEW_W as f32).max(left));
         self.y = self.y.clamp(0.0, (world.y - VIEW_H as f32).max(0.0));
     }
 }
@@ -58,6 +84,42 @@ mod tests {
 
     // A level 1000 x 192 px, like the greybox (12 rows).
     const WORLD: Vec2 = Vec2::new(1000.0, 192.0);
+
+    #[test]
+    fn a_left_limit_stops_scrolling_back_and_eases_in() {
+        let mut c = Camera::centered_on(Vec2::new(500.0, 100.0), WORLD);
+        assert_eq!(c.x, 340.0);
+        c.set_left_limit(500.0);
+        // The limit slides in 4 px per step from where the view is now, rather
+        // than snapping.
+        c.follow(Vec2::new(500.0, 100.0), WORLD);
+        assert_eq!(c.x, 344.0);
+        for _ in 0..10 {
+            c.follow(Vec2::new(500.0, 100.0), WORLD);
+        }
+        assert_eq!(c.x, 384.0, "4 px a step");
+        for _ in 0..200 {
+            c.follow(Vec2::new(500.0, 100.0), WORLD);
+        }
+        assert_eq!(c.x, 500.0, "pinned at the limit");
+        // Even a player who walks left cannot drag it back.
+        for _ in 0..50 {
+            c.follow(Vec2::new(400.0, 100.0), WORLD);
+        }
+        assert_eq!(c.x, 500.0);
+        // It still follows to the right.
+        for _ in 0..50 {
+            c.follow(Vec2::new(800.0, 100.0), WORLD);
+        }
+        assert!(c.x > 500.0);
+    }
+
+    #[test]
+    fn lock_left_now_takes_effect_at_once() {
+        let mut c = Camera::centered_on(Vec2::new(500.0, 100.0), WORLD);
+        c.lock_left_now(600.0, WORLD);
+        assert_eq!(c.x, 600.0);
+    }
 
     #[test]
     fn centers_on_the_target_when_there_is_room() {

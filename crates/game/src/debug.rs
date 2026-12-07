@@ -51,7 +51,7 @@ pub fn draw_hud(world: &World) {
             p.since_press(),
             t.jump_buffer_frames
         ),
-        "F1 hide   F2 hurt   F3 cycle tier".to_owned(),
+        "F1 hide  F2 hurt  F3 tier  F4 warp".to_owned(),
     ];
     let (size, pad) = (18.0, 8.0);
     let line_h = size * 1.2;

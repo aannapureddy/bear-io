@@ -436,6 +436,23 @@ pub fn draw_world(world: &World) {
                 10.0,
                 Color::new(0.95, 0.95, 1.0, 0.35),
             );
+        } else if p.kind == ProjKind::WebGlob {
+            draw_rectangle(x, y, b.w, b.h, Color::new(0.95, 0.95, 1.0, 0.9));
+            draw_rectangle(
+                x + 2.0,
+                y + 2.0,
+                3.0,
+                3.0,
+                Color::new(0.65, 0.70, 0.95, 1.0),
+            );
+        } else if p.kind == ProjKind::WebPuddle {
+            // A sticky net on the floor, fading as it dries.
+            let fade = (f32::from(p.ttl()) / 60.0).min(1.0);
+            let c = Color::new(0.90, 0.92, 1.0, 0.85 * fade);
+            draw_rectangle(x, y, b.w, b.h, c);
+            for k in 0..4 {
+                draw_rectangle(x + 2.0 + k as f32 * 6.0, y - 2.0, 1.0, 2.0, c);
+            }
         } else if p.kind == ProjKind::Ink {
             draw_rectangle(x, y, b.w, b.h, Color::new(0.12, 0.05, 0.22, 1.0));
             draw_rectangle(
@@ -522,6 +539,11 @@ pub fn draw_world(world: &World) {
             2.0,
             Color::new(0.98, 0.85, 0.30, 1.0),
         );
+    }
+
+    // The boss.
+    if let Some(boss) = world.boss() {
+        draw_boss(boss, world.tick());
     }
 
     // Murpin's probe beam: bright core with a glow, fading as it expires.
@@ -617,6 +639,20 @@ pub fn draw_hud(world: &World) {
     draw_rectangle(x, y + 13.0, 14.0, 1.0, accent);
     draw_rectangle(x, y, 1.0, 14.0, accent);
     draw_rectangle(x + 13.0, y, 1.0, 14.0, accent);
+    // Boss health: red pips in the middle while the fight is on.
+    if let Some(boss) = world.boss() {
+        if boss.is_started() && !boss.is_defeated() {
+            let left = bear_core::boss::MAX_HITS - boss.hits;
+            for i in 0..bear_core::boss::MAX_HITS {
+                let c = if i < left {
+                    Color::new(0.90, 0.25, 0.35, 1.0)
+                } else {
+                    Color::new(0.25, 0.27, 0.35, 1.0)
+                };
+                draw_rectangle(150.0 + f32::from(i) * 8.0, y + 4.0, 6.0, 6.0, c);
+            }
+        }
+    }
     // Power tier: three pips (Small, Big, Powered).
     let tier = world.player().tier;
     for (i, lit) in [true, tier != Tier::Small, tier == Tier::Powered]
@@ -713,6 +749,72 @@ fn draw_digits(text: &str, x: f32, y: f32, color: Color) {
                     );
                 }
             }
+        }
+    }
+}
+
+/// The Giant Burping Octopus, greybox style.
+fn draw_boss(boss: &bear_core::Boss, tick: u64) {
+    use bear_core::BossState;
+    let b = boss.aabb();
+    // Dormant behind the door: a dim silhouette. Windup inflates it.
+    let swell = boss.windup_progress() * 6.0;
+    let (x, y) = ((b.x - swell / 2.0).round(), (b.y - swell).round());
+    let (w, h) = (b.w + swell, b.h + swell);
+    let mut body = Color::new(0.62, 0.22, 0.60, 1.0);
+    if matches!(boss.state, BossState::Dormant) {
+        body = Color::new(0.30, 0.14, 0.32, 1.0);
+    } else if boss.is_low() && !matches!(boss.state, BossState::Hurt(_)) {
+        // Slumped and tired: a paler, vulnerable look.
+        body = Color::new(0.80, 0.50, 0.78, 1.0);
+    } else if boss.windup_progress() > 0.0 && (tick / 4) % 2 == 0 {
+        body = Color::new(0.85, 0.35, 0.50, 1.0);
+    }
+    if boss.is_flashing(tick) {
+        body = WHITE;
+    }
+    let fade = if let BossState::Defeated(left) = boss.state {
+        (f32::from(left) / 60.0).min(1.0)
+    } else {
+        1.0
+    };
+    body.a = fade;
+    // Tentacles along the floor, then the head.
+    for k in 0..4 {
+        let tx = x + 2.0 + k as f32 * (w - 8.0) / 3.0;
+        draw_rectangle(tx.round(), y + h - 8.0, 6.0, 8.0, body);
+    }
+    draw_rectangle(x, y, w, h - 6.0, body);
+    draw_rectangle(x + 4.0, y - 3.0, w - 8.0, 4.0, body);
+    // Eyes: wide while attacking, droopy while slumped.
+    let eye = Color::new(1.0, 1.0, 1.0, fade);
+    let pupil = Color::new(0.1, 0.0, 0.15, fade);
+    let eye_y = y + if boss.is_low() { 8.0 } else { 12.0 };
+    let look = f32::from(boss.facing) * 2.0;
+    for ex in [x + 10.0, x + w - 20.0] {
+        draw_rectangle(ex, eye_y, 10.0, if boss.is_low() { 5.0 } else { 10.0 }, eye);
+        draw_rectangle(ex + 4.0 + look, eye_y + 2.0, 3.0, 3.0, pupil);
+    }
+    // Mouth: opens as the burp builds.
+    let mouth = 3.0 + boss.windup_progress() * 9.0;
+    draw_rectangle(
+        x + w / 2.0 - 8.0,
+        y + h - 6.0 - mouth - 3.0,
+        16.0,
+        mouth,
+        Color::new(0.20, 0.02, 0.15, fade),
+    );
+    // Stars over its head while it is hurt-able: the "stomp me" cue.
+    if matches!(boss.state, BossState::Recover(_)) {
+        for k in 0..3 {
+            let a = (tick as f32 / 8.0) + k as f32 * 2.1;
+            draw_rectangle(
+                (x + w / 2.0 + a.cos() * 14.0).round(),
+                (y - 8.0 + a.sin() * 3.0).round(),
+                3.0,
+                3.0,
+                GOLD,
+            );
         }
     }
 }

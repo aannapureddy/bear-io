@@ -19,7 +19,7 @@ Browser build (auto-deployed from `main`): https://aannapureddy.github.io/bear-i
 | Enter or click | Start / confirm |
 | Esc | Pause / resume, or back |
 | Backspace | Quit to title (from the pause screen) |
-| F1 or ` | Debug overlay (hitbox, state, FPS); then F2 = take a hit, F3 = cycle tier |
+| F1 or ` | Debug overlay (hitbox, state, FPS); then F2 = take a hit, F3 = cycle tier, F4 = warp ahead (Act 2, Act 3, boss door) |
 
 ## Build locally (macOS)
 
