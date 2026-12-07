@@ -44,6 +44,17 @@ pub struct BossDoor {
     pub crossed: bool,
 }
 
+/// What a run came to, for the Results screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunStats {
+    /// Steps from the start to the win (or to now, if not won yet).
+    pub frames: u64,
+    pub beans: u32,
+    /// Pedestrians bonked.
+    pub bonks: u32,
+    pub deaths: u32,
+}
+
 /// Beans awarded for a power-up that had no effect (already at max).
 pub const BONUS_BEANS: u32 = 10;
 
@@ -69,6 +80,10 @@ pub struct World {
     durpin_drop: Option<(i32, i32)>,
     /// The boss is beaten.
     won: bool,
+    /// The step on which it was beaten (the clock stops there).
+    win_tick: Option<u64>,
+    bonks: u32,
+    deaths: u32,
     /// Frames until respawn while dead.
     dead_timer: Option<u16>,
     crates: Vec<CrateState>,
@@ -153,6 +168,9 @@ impl World {
             boss,
             durpin_drop,
             won: false,
+            win_tick: None,
+            bonks: 0,
+            deaths: 0,
             dead_timer: None,
             crates,
             items,
@@ -250,6 +268,16 @@ impl World {
     /// Beans collected (score).
     pub fn beans(&self) -> u32 {
         self.beans
+    }
+
+    /// The run so far; the clock stops when the boss is beaten.
+    pub fn stats(&self) -> RunStats {
+        RunStats {
+            frames: self.win_tick.unwrap_or(self.tick),
+            beans: self.beans,
+            bonks: self.bonks,
+            deaths: self.deaths,
+        }
     }
 
     #[cfg(test)]
@@ -450,6 +478,7 @@ impl World {
     /// Die, to respawn after `frames` steps.
     fn die(&mut self, events: &mut Events, frames: u16) {
         events.push(Event::Died);
+        self.deaths += 1;
         self.dead_timer = Some(frames);
     }
 
@@ -581,6 +610,7 @@ impl World {
             TargetEffect::Bonk => {
                 if self.enemies[i].bonk(from_x) {
                     events.push(Event::Bonk);
+                    self.bonks += 1;
                     let at = self.enemies[i].center();
                     self.drop_beans(at);
                     if let Some(debris) = self.enemies[i].bonk_debris() {
@@ -711,6 +741,7 @@ impl World {
         if tick.won {
             events.push(Event::Won);
             self.won = true;
+            self.win_tick = Some(self.tick);
         }
 
         let (area, target) = (boss.aabb(), boss.target());
@@ -852,7 +883,6 @@ impl World {
                 self.die(&mut events, frames);
             }
         }
-        // Enemies, items and abilities hook in here in later issues.
         self.prev_input = *input;
         self.tick += 1;
         events
@@ -2510,6 +2540,65 @@ mod tests {
         advance(&mut w, 120, &right);
         assert_eq!(w.map().tile_at(2, 0), Tile::Fragile);
         assert!(w.player().aabb().right() <= 2.0 * 16.0 + 0.01);
+    }
+
+    // ---- Run stats
+
+    #[test]
+    fn stats_count_bonks_deaths_beans_and_stop_the_clock_at_the_win() {
+        let mut w = arena();
+        assert_eq!(w.stats().deaths, 0);
+        assert_eq!(w.stats().bonks, 0);
+        start_fight(&mut w);
+        let before = w.stats().frames;
+        assert!(before > 0 && before == w.tick());
+        // A death counts once.
+        w.hurt_player();
+        w.hurt_player();
+        step_until(&mut w, &Input::default(), Event::Respawn, 200);
+        assert_eq!(w.stats().deaths, 1);
+        // Win it.
+        start_fight_again(&mut w);
+        for _ in 0..3 {
+            w.boss_mut_for_test().state = crate::BossState::Recover(100);
+            land_on_boss(&mut w);
+        }
+        for _ in 0..crate::boss::DEFEAT + 5 {
+            w.step(&Input::default());
+        }
+        assert!(w.is_won());
+        let at_win = w.stats().frames;
+        for _ in 0..100 {
+            w.step(&Input::default());
+        }
+        assert_eq!(
+            w.stats().frames,
+            at_win,
+            "the clock stopped when it was won"
+        );
+        assert!(w.stats().frames < w.tick());
+    }
+
+    /// After a respawn the door is already shut: just wait out the roar.
+    fn start_fight_again(w: &mut World) {
+        for _ in 0..crate::boss::INTRO {
+            w.step(&Input::default());
+        }
+    }
+
+    #[test]
+    fn bonks_are_counted() {
+        let mut top: Vec<char> = ".".repeat(30).chars().collect();
+        top[2] = 'S';
+        top[6] = 'J';
+        let top: String = top.into_iter().collect();
+        let mut w = settled(World::new(
+            Tilemap::parse(&format!("{top}\n{}", "#".repeat(30))).unwrap(),
+            Hero::Murpin,
+        ));
+        w.enemies_mut_for_test()[0].state = crate::EnemyState::Nod(10_000);
+        w.step(&X);
+        assert_eq!(w.stats().bonks, 1);
     }
 
     // ---- The boss

@@ -152,11 +152,16 @@ async fn main() {
                     g.debug_keys();
                 }
                 g.update();
+                if g.world.is_won() {
+                    flow.win();
+                }
             }
         }
 
         match (flow.screen, game.as_ref()) {
             (Screen::Title, _) => screens::draw_title(),
+            (Screen::Results, Some(g)) => screens::draw_results(flow.hero, g.world.stats()),
+            (Screen::Results, None) => screens::draw_title(),
             (Screen::CharSelect, _) => screens::draw_char_select(flow.hero),
             (Screen::Playing | Screen::Paused, Some(g)) => {
                 let cam = g.world.camera();
@@ -176,6 +181,8 @@ async fn main() {
                 }
                 if flow.screen == Screen::Paused {
                     screens::draw_pause_overlay();
+                } else if g.world.is_dead() {
+                    screens::draw_death_line(g.world.stats().deaths);
                 }
             }
             // Unreachable by construction (BeginLevel always creates a game).

@@ -11,6 +11,8 @@ pub enum Screen {
     CharSelect,
     Playing,
     Paused,
+    /// The boss is beaten: time, beans and bonks.
+    Results,
 }
 
 /// Menu input for one frame. Every field is "pressed this frame" (an edge), not held.
@@ -63,6 +65,13 @@ impl Flow {
         self.screen == Screen::Playing
     }
 
+    /// The boss has been beaten: show the results.
+    pub fn win(&mut self) {
+        if self.screen == Screen::Playing {
+            self.screen = Screen::Results;
+        }
+    }
+
     pub fn handle(&mut self, ui: UiInput) -> Option<FlowEvent> {
         match self.screen {
             Screen::Title if ui.confirm => {
@@ -90,6 +99,18 @@ impl Flow {
                 self.screen = Screen::Paused;
                 None
             }
+            Screen::Results => {
+                if ui.confirm {
+                    // Play again as the same hero.
+                    self.screen = Screen::Playing;
+                    Some(FlowEvent::BeginLevel(self.hero))
+                } else if ui.cancel || ui.quit {
+                    self.screen = Screen::Title;
+                    Some(FlowEvent::ReturnedToTitle)
+                } else {
+                    None
+                }
+            }
             Screen::Paused => {
                 if ui.quit {
                     self.screen = Screen::Title;
@@ -106,9 +127,62 @@ impl Flow {
     }
 }
 
+/// A run time as `m:ss.t` (tenths), from simulation steps.
+pub fn format_time(frames: u64) -> String {
+    let tenths = frames * 10 / u64::from(crate::SIM_HZ);
+    format!("{}:{:02}.{}", tenths / 600, tenths / 10 % 60, tenths % 10)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn times_are_minutes_seconds_tenths() {
+        assert_eq!(format_time(0), "0:00.0");
+        assert_eq!(format_time(60), "0:01.0");
+        assert_eq!(format_time(90), "0:01.5");
+        assert_eq!(format_time(59 * 60 + 54), "0:59.9");
+        assert_eq!(format_time(60 * 60), "1:00.0");
+        assert_eq!(format_time(4 * 60 * 60 + 7 * 60 + 12), "4:07.2");
+    }
+
+    #[test]
+    fn winning_opens_the_results_and_enter_plays_again_as_the_same_hero() {
+        let mut f = Flow::new();
+        f.handle(CONFIRM);
+        f.handle(RIGHT);
+        f.handle(CONFIRM);
+        assert_eq!(f.screen, Screen::Playing);
+        let hero = f.hero;
+        f.win();
+        assert_eq!(f.screen, Screen::Results);
+        assert!(!f.is_simulating());
+        assert_eq!(f.handle(CONFIRM), Some(FlowEvent::BeginLevel(hero)));
+        assert_eq!(f.screen, Screen::Playing);
+    }
+
+    #[test]
+    fn results_back_out_to_the_title_with_esc_or_backspace() {
+        for key in [CANCEL, QUIT] {
+            let mut f = Flow::new();
+            f.handle(CONFIRM);
+            f.handle(CONFIRM);
+            f.win();
+            assert_eq!(f.handle(key), Some(FlowEvent::ReturnedToTitle));
+            assert_eq!(f.screen, Screen::Title);
+        }
+    }
+
+    #[test]
+    fn win_only_counts_while_playing() {
+        let mut f = Flow::new();
+        f.win();
+        assert_eq!(f.screen, Screen::Title);
+        f.handle(CONFIRM);
+        f.win();
+        assert_eq!(f.screen, Screen::CharSelect, "not in a level yet");
+    }
 
     const CONFIRM: UiInput = UiInput {
         confirm: true,

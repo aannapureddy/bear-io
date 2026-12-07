@@ -1,7 +1,7 @@
 //! Title, character-select and pause screens. Drawn in window space (crisp text
 //! at any size) over a dark backdrop; the pixel view is only used while playing.
 
-use bear_core::Hero;
+use bear_core::{format_time, Hero, RunStats};
 use macroquad::prelude::*;
 
 const BACKDROP: Color = Color::new(0.07, 0.08, 0.14, 1.0);
@@ -96,6 +96,69 @@ pub fn draw_char_select(selected: Hero) {
         u * 0.032,
         DIM,
     );
+}
+
+/// Placeholder death one-liners (real writing arrives with the M4 gags).
+const DEATH_LINES: [&str; 6] = [
+    "You got Seattle Frozen",
+    "It's not raining, it's misting",
+    "The Sound is colder than it looks",
+    "A seagull saw everything",
+    "Have you tried not falling?",
+    "That was a very Seattle way to go",
+];
+
+/// A one-liner while the hero is down; `deaths` picks the line.
+pub fn draw_death_line(deaths: u32) {
+    let h = screen_height();
+    let u = unit();
+    let line = DEATH_LINES[(deaths.max(1) as usize - 1) % DEATH_LINES.len()];
+    let size = u * 0.06;
+    let m = measure_text(line, None, size as u16, 1.0);
+    let pad = u * 0.03;
+    draw_rectangle(
+        (screen_width() - m.width) / 2.0 - pad,
+        h * 0.40 - size - pad * 0.5,
+        m.width + pad * 2.0,
+        size + pad * 1.5,
+        Color::new(0.0, 0.0, 0.0, 0.6),
+    );
+    centered(line, h * 0.40, size, WHITE);
+}
+
+/// The win screen: how the run went.
+pub fn draw_results(hero: Hero, s: RunStats) {
+    clear_background(BACKDROP);
+    let (w, h) = (screen_width(), screen_height());
+    let u = unit();
+    centered("THE OCTOPUS IS DEFEATED", h * 0.20, u * 0.09, WHITE);
+    centered(
+        &format!("{} saved Pike Place. Mostly.", hero.name()),
+        h * 0.29,
+        u * 0.04,
+        DIM,
+    );
+    draw_rectangle(
+        w * 0.5 - u * 0.08,
+        h * 0.34,
+        u * 0.16,
+        u * 0.2,
+        hero_color(hero),
+    );
+    let rows = [
+        ("Time", format_time(s.frames)),
+        ("Beans", s.beans.to_string()),
+        ("Bonks", s.bonks.to_string()),
+        ("Falls & hits", s.deaths.to_string()),
+    ];
+    for (i, (label, value)) in rows.iter().enumerate() {
+        let y = h * 0.66 + i as f32 * u * 0.065;
+        let size = u * 0.05;
+        draw_text(label, w * 0.5 - u * 0.4, y, size, DIM);
+        let m = measure_text(value, None, size as u16, 1.0);
+        draw_text(value, w * 0.5 + u * 0.4 - m.width, y, size, WHITE);
+    }
+    centered("Enter: play again     Esc: title", h * 0.96, u * 0.035, DIM);
 }
 
 /// Dim the frozen game and show the pause hints (call after the world is blitted).

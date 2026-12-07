@@ -29,7 +29,7 @@ pub use boss::{Boss, BossState};
 pub use camera::Camera;
 pub use enemies::{Enemy, EnemyKind, EnemyState};
 pub use events::{Event, Events};
-pub use flow::{Flow, FlowEvent, Screen, UiInput};
+pub use flow::{format_time, Flow, FlowEvent, Screen, UiInput};
 pub use hero::Hero;
 pub use input::Input;
 pub use items::{CrateState, Item, ItemKind};
@@ -39,7 +39,7 @@ pub use player::{Hurt, Player, Tier, Tuning};
 pub use projectiles::{Effect, ProjKind, Projectile};
 pub use rules::{Attack, Contact, EnemyClass, Stance, Target, TargetEffect};
 pub use stepper::FixedStepper;
-pub use world::World;
+pub use world::{RunStats, World};
 
 /// Internal render width in pixels (see GDD section 10).
 pub const VIEW_W: u32 = 320;
