@@ -151,7 +151,7 @@ impl World {
                         crossed: false,
                     })
                 }
-                SpawnKind::Boss => boss = Some(Boss::new(s.col, s.row)),
+                SpawnKind::Boss(kind) => boss = Some(Boss::of(kind, s.col, s.row)),
                 SpawnKind::DurpinDrop => durpin_drop = Some((s.col, s.row)),
                 // Hints are drawn straight from the map; tracks become movers below.
                 SpawnKind::Player | SpawnKind::Hint | SpawnKind::Track => {}

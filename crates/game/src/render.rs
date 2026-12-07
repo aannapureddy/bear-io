@@ -977,13 +977,19 @@ fn draw_boss(boss: &bear_core::Boss, tick: u64, sprites: &Sprites) {
     let b = boss.aabb();
     // Sprite art when available: it carries the windup puff and the slumped, starry
     // "stomp me" pose itself.
-    if let Some(clip) = sprites.boss_clip(boss_pose_key(&boss.state)) {
+    if let Some((clip, own)) = sprites.boss_clip(boss.kind(), boss_pose_key(&boss.state)) {
         let fade = if let BossState::Defeated(left) = boss.state {
             (f32::from(left) / 60.0).min(1.0)
         } else {
             1.0
         };
-        let tint = Color::new(1.0, 1.0, 1.0, fade);
+        // Until a boss has its own art it wears the octopus's, dyed to tell them apart.
+        let (r, g, bl) = match (own, boss.kind()) {
+            (false, bear_core::BossKind::Geoduck) => (0.75, 0.95, 0.7),
+            (false, bear_core::BossKind::RatKing) => (0.8, 0.7, 0.6),
+            _ => (1.0, 1.0, 1.0),
+        };
+        let tint = Color::new(r, g, bl, fade);
         if sprites.draw(
             clip,
             tick,

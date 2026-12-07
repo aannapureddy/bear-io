@@ -1,4 +1,5 @@
-//! The Giant Burping Octopus (GDD section 8): Level 1's final exam.
+//! The bosses (GDD section 8): the Giant Burping Octopus is Level 1's final exam; the
+//! Giant Burping Geoduck and the Rat King guard Levels 2 and 3 and run on the same machine.
 //!
 //! A pure state machine, like every other enemy. Each round it idles, winds up
 //! (a loud, inflating tell), burps, then slumps with its head lowered. That
@@ -15,9 +16,9 @@ use crate::{
     TILE,
 };
 
-/// Hitbox with its head up (idle, winding up), pixels.
+/// The octopus's hitbox with its head up (idle, winding up), pixels.
 pub const SIZE_UP: Vec2 = Vec2::new(48.0, 44.0);
-/// Hitbox with its head lowered (recovering): easy to land on.
+/// The octopus's hitbox with its head lowered (recovering): easy to land on.
 pub const SIZE_LOW: Vec2 = Vec2::new(48.0, 28.0);
 
 /// The roar when the arena door shuts; frames (1.5 s).
@@ -38,6 +39,58 @@ pub const MAX_HITS: u8 = 3;
 pub const SHAKE: f32 = 3.0;
 /// Pixels per frame it floats up when defeated.
 const FLOAT_SPEED: f32 = 0.5;
+
+/// Which boss it is. All share the state machine (idle, windup, burp, a stompable slump,
+/// three hits); they differ in size and in what they burp out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum BossKind {
+    /// Level 1: Giant Burping Octopus.
+    #[default]
+    Octopus,
+    /// Level 2: Giant Burping Geoduck, a clam the size of a bus with a very long neck.
+    Geoduck,
+    /// Level 3: the Rat King.
+    RatKing,
+}
+
+impl BossKind {
+    pub const ALL: [BossKind; 3] = [BossKind::Octopus, BossKind::Geoduck, BossKind::RatKing];
+
+    /// Name used in clip names (`boss.geoduck.idle`) and the HUD.
+    pub fn key(self) -> &'static str {
+        match self {
+            BossKind::Octopus => "octopus",
+            BossKind::Geoduck => "geoduck",
+            BossKind::RatKing => "ratking",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            BossKind::Octopus => "Giant Burping Octopus",
+            BossKind::Geoduck => "Giant Burping Geoduck",
+            BossKind::RatKing => "The Rat King",
+        }
+    }
+
+    /// Hitbox with the head up (idle, winding up), pixels.
+    pub fn size_up(self) -> Vec2 {
+        match self {
+            BossKind::Octopus => SIZE_UP,
+            BossKind::Geoduck => Vec2::new(40.0, 56.0),
+            BossKind::RatKing => Vec2::new(52.0, 40.0),
+        }
+    }
+
+    /// Hitbox slumped and vulnerable: easy to land on.
+    pub fn size_low(self) -> Vec2 {
+        match self {
+            BossKind::Octopus => SIZE_LOW,
+            BossKind::Geoduck => Vec2::new(40.0, 32.0),
+            BossKind::RatKing => Vec2::new(52.0, 26.0),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BossState {
@@ -69,6 +122,7 @@ pub struct BossTick {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Boss {
+    kind: BossKind,
     pub state: BossState,
     /// Hits taken so far (0 to 3).
     pub hits: u8,
@@ -83,10 +137,16 @@ pub struct Boss {
 }
 
 impl Boss {
-    /// A dormant boss standing on the floor of tile (`col`, `row`).
+    /// A dormant octopus standing on the floor of tile (`col`, `row`).
     pub fn new(col: i32, row: i32) -> Self {
+        Self::of(BossKind::Octopus, col, row)
+    }
+
+    /// A dormant boss of `kind` standing on the floor of tile (`col`, `row`).
+    pub fn of(kind: BossKind, col: i32, row: i32) -> Self {
         let t = TILE as f32;
         Self {
+            kind,
             state: BossState::Dormant,
             hits: 0,
             foot: Vec2::new((col as f32 + 0.5) * t, (row + 1) as f32 * t),
@@ -101,6 +161,10 @@ impl Boss {
         if self.state == BossState::Dormant {
             self.state = BossState::Intro(INTRO);
         }
+    }
+
+    pub fn kind(&self) -> BossKind {
+        self.kind
     }
 
     pub fn is_started(&self) -> bool {
@@ -119,9 +183,9 @@ impl Boss {
 
     pub fn size(&self) -> Vec2 {
         if self.is_low() {
-            SIZE_LOW
+            self.kind.size_low()
         } else {
-            SIZE_UP
+            self.kind.size_up()
         }
     }
 
@@ -265,15 +329,80 @@ impl Boss {
 
     /// Where the burp comes from: the front of the head.
     fn mouth(&self) -> Vec2 {
-        let b = SIZE_UP;
+        let b = self.kind.size_up();
         Vec2::new(
             self.foot.x + f32::from(self.facing) * (b.x / 2.0 - 4.0),
             self.foot.y - b.y + 12.0,
         )
     }
 
-    /// The burp for the current phase: each phase adds a new kind on top.
+    /// What it burps this round; each boss has its own pattern.
     fn burp(&self) -> Vec<Projectile> {
+        match self.kind {
+            BossKind::Octopus => self.burp_octopus(),
+            BossKind::Geoduck => self.burp_geoduck(),
+            BossKind::RatKing => self.burp_ratking(),
+        }
+    }
+
+    /// The geoduck spits a line of bubbles along the dock, plus ink at where you stood;
+    /// later phases add webs. (Placeholder pattern: it gets its own water spouts in #57.)
+    fn burp_geoduck(&self) -> Vec<Projectile> {
+        let from = self.mouth();
+        let floor_y = self.foot.y - 6.0;
+        let dir = f32::from(self.facing);
+        let mut out = vec![Projectile::new(
+            ProjKind::Bubble,
+            from,
+            Vec2::new(dir * 40.0, -6.0),
+        )];
+        let to = Vec2::new(self.aim.x, floor_y);
+        out.push(Projectile::lob(
+            ProjKind::Ink,
+            from,
+            to,
+            lob_steps(to.x - from.x),
+        ));
+        if self.phase() >= 2 {
+            out.push(Projectile::new(
+                ProjKind::Bubble,
+                Vec2::new(from.x, from.y + 18.0),
+                Vec2::new(dir * 30.0, 0.0),
+            ));
+        }
+        if self.phase() >= 3 {
+            let to = Vec2::new(self.aim.x + 30.0, floor_y);
+            out.push(Projectile::lob(
+                ProjKind::WebGlob,
+                from,
+                to,
+                lob_steps(to.x - from.x),
+            ));
+        }
+        out
+    }
+
+    /// The Rat King flings ink-black muck in a fan. (Placeholder: its rat packs arrive
+    /// with #64.)
+    fn burp_ratking(&self) -> Vec<Projectile> {
+        let from = self.mouth();
+        let floor_y = self.foot.y - 6.0;
+        let spread: &[f32] = match self.phase() {
+            1 => &[-30.0, 30.0],
+            2 => &[-50.0, 0.0, 50.0],
+            _ => &[-60.0, -20.0, 20.0, 60.0],
+        };
+        spread
+            .iter()
+            .map(|dx| {
+                let to = Vec2::new(self.aim.x + dx, floor_y);
+                Projectile::lob(ProjKind::Ink, from, to, lob_steps(to.x - from.x))
+            })
+            .collect()
+    }
+
+    /// The octopus's burp for the current phase: each phase adds a new kind on top.
+    fn burp_octopus(&self) -> Vec<Projectile> {
         let from = self.mouth();
         let floor_y = self.foot.y - 6.0;
         let mut out = Vec::new();
@@ -320,6 +449,78 @@ impl Boss {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_boss_is_a_dormant_stompable_three_hit_fight() {
+        for kind in BossKind::ALL {
+            let mut b = Boss::of(kind, 20, 9);
+            assert_eq!(b.kind(), kind);
+            assert_eq!(b.state, BossState::Dormant);
+            b.start();
+            let mut burps = 0;
+            for hit in 1..=MAX_HITS {
+                // Run to its slump, counting that it burps something each round.
+                let mut guard = 0;
+                while !matches!(b.state, BossState::Recover(_)) {
+                    let t = b.step(Aabb::new(100.0, 144.0, 14.0, 16.0));
+                    assert!(t.burp.iter().all(|p| p.pos.x.is_finite()));
+                    if !t.burp.is_empty() {
+                        burps += 1;
+                    }
+                    guard += 1;
+                    assert!(guard < 2000, "{kind:?} never slumped");
+                }
+                assert!(b.hit(), "{kind:?} hit {hit}");
+                while matches!(b.state, BossState::Hurt(_)) {
+                    b.step(Aabb::new(100.0, 144.0, 14.0, 16.0));
+                }
+            }
+            assert!(b.is_defeated(), "{kind:?}");
+            assert_eq!(burps, 3, "{kind:?} burped once per round");
+        }
+    }
+
+    #[test]
+    fn the_bosses_differ_in_size_and_each_has_a_lower_stance() {
+        let sizes: std::collections::HashSet<String> = BossKind::ALL
+            .iter()
+            .map(|k| format!("{:?}", k.size_up()))
+            .collect();
+        assert_eq!(sizes.len(), 3);
+        for k in BossKind::ALL {
+            assert!(k.size_low().y < k.size_up().y, "{k:?} slumps lower");
+            let b = Boss::of(k, 20, 9);
+            assert_eq!(
+                b.aabb().bottom(),
+                10.0 * TILE as f32,
+                "{k:?} stands on its floor"
+            );
+        }
+        assert_eq!(Boss::new(20, 9).kind(), BossKind::Octopus);
+    }
+
+    #[test]
+    fn each_boss_burps_differently_and_gets_nastier_each_phase() {
+        let mut counts = std::collections::HashMap::new();
+        for kind in BossKind::ALL {
+            let mut per_phase = Vec::new();
+            for hits in 0..3 {
+                let mut b = Boss::of(kind, 20, 9);
+                b.hits = hits;
+                per_phase.push(b.burp().len());
+            }
+            assert!(
+                per_phase.windows(2).all(|w| w[0] <= w[1]),
+                "{kind:?} {per_phase:?}"
+            );
+            assert!(
+                per_phase[2] > per_phase[0],
+                "{kind:?} escalates: {per_phase:?}"
+            );
+            counts.insert(kind, per_phase);
+        }
+        assert_ne!(counts[&BossKind::Octopus], counts[&BossKind::RatKing]);
+    }
 
     fn player_at(x: f32) -> Aabb {
         Aabb::new(x, 144.0, 14.0, 16.0)

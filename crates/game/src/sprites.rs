@@ -7,8 +7,8 @@
 //! Lookups are by index resolved at load, so drawing allocates nothing.
 
 use bear_core::{
-    enemy_key, item_key, proj_key, tier_key, EnemyKind, EnemyPose, Hero, HeroPose, ItemKind,
-    Manifest, ProjKind, Theme, Tier, BOSS_POSE_KEYS, ENEMY_KINDS, ITEM_KINDS, PROJ_KINDS,
+    enemy_key, item_key, proj_key, tier_key, BossKind, EnemyKind, EnemyPose, Hero, HeroPose,
+    ItemKind, Manifest, ProjKind, Theme, Tier, BOSS_POSE_KEYS, ENEMY_KINDS, ITEM_KINDS, PROJ_KINDS,
 };
 use macroquad::prelude::*;
 
@@ -102,7 +102,10 @@ pub struct Sprites {
     /// `hero_clips[hero][tier][pose]`, resolved once.
     hero_clips: [[[Option<usize>; 7]; 3]; 3],
     enemy_clips: [[Option<usize>; 14]; 7],
-    boss_clips: [Option<usize>; 7],
+    /// Per boss kind (octopus, geoduck, Rat King), per pose; a kind with no art of its
+    /// own uses the octopus's.
+    boss_clips: [[Option<usize>; 7]; 3],
+    boss_own_art: [bool; 3],
     item_clips: [Option<usize>; 4],
     fx_clips: [Option<usize>; 10],
     pub pig: Option<usize>,
@@ -148,9 +151,17 @@ impl Sprites {
                 enemy_clips[ki][pi] = manifest.anim_index(&name);
             }
         }
-        let mut boss_clips = [None; 7];
-        for (i, k) in BOSS_POSE_KEYS.iter().enumerate() {
-            boss_clips[i] = manifest.anim_index(&format!("boss.{k}"));
+        let mut boss_clips = [[None; 7]; 3];
+        let mut boss_own_art = [false; 3];
+        for (ki, kind) in BossKind::ALL.iter().enumerate() {
+            for (i, k) in BOSS_POSE_KEYS.iter().enumerate() {
+                let name = match kind {
+                    BossKind::Octopus => format!("boss.{k}"),
+                    other => format!("boss.{}.{k}", other.key()),
+                };
+                boss_clips[ki][i] = manifest.anim_index(&name);
+            }
+            boss_own_art[ki] = boss_clips[ki].iter().any(Option::is_some);
         }
         let mut item_clips = [None; 4];
         for (i, k) in ITEM_KINDS.iter().enumerate() {
@@ -173,6 +184,7 @@ impl Sprites {
             hero_clips,
             enemy_clips,
             boss_clips,
+            boss_own_art,
             item_clips,
             fx_clips,
             pig,
@@ -194,10 +206,15 @@ impl Sprites {
         self.enemy_clips[ki][pi].or(self.enemy_clips[ki][0])
     }
 
-    /// The boss clip for a pose key from `boss_pose_key`.
-    pub fn boss_clip(&self, key: &str) -> Option<usize> {
+    /// The clip for a boss in the pose named by `key` (from `boss_pose_key`), and whether
+    /// it is the boss's own art (false: borrowed from the octopus, so tint it).
+    pub fn boss_clip(&self, kind: BossKind, key: &str) -> Option<(usize, bool)> {
         let i = BOSS_POSE_KEYS.iter().position(|k| *k == key)?;
-        self.boss_clips[i]
+        let ki = BossKind::ALL.iter().position(|k| *k == kind)?;
+        if self.boss_own_art[ki] {
+            return self.boss_clips[ki][i].map(|c| (c, true));
+        }
+        self.boss_clips[0][i].map(|c| (c, kind == BossKind::Octopus))
     }
 
     pub fn item_clip(&self, kind: ItemKind) -> Option<usize> {

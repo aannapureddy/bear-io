@@ -20,6 +20,8 @@
 //! | `x`  | "press X" hint: a keycap drawn in the world (no collision) |
 //! | `G`  | boss door: crossing it closes the arena behind you and starts the fight |
 //! | `K`  | the boss, a Giant Burping Octopus (dormant until the door is crossed) |
+//! | `Q`  | the boss of the docks, a Giant Burping Geoduck |
+//! | `R`  | the boss of Pioneer Square, the Rat King |
 //! | `d`  | where the phase-2 Durpin drops during the boss fight |
 //! | `[` `]` | the two ends of a barge's track on one row (see [`crate::movers`]) |
 //! | `^` `v` | the top and bottom of a lift's track in one column |
@@ -31,7 +33,7 @@
 
 use std::fmt;
 
-use crate::{math::Vec2, TILE};
+use crate::{boss::BossKind, math::Vec2, TILE};
 
 /// What a tile does to movement.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,7 +77,8 @@ pub enum SpawnKind {
     /// The boss-arena door (also the boss checkpoint).
     BossDoor,
     /// The boss.
-    Boss,
+    /// The boss (`K` octopus, `Q` geoduck, `R` Rat King).
+    Boss(BossKind),
     /// Where the boss fight's mid-fight Durpin lands.
     DurpinDrop,
     /// One end of a moving platform's track (`[` `]` across, `^` `v` up and down).
@@ -228,7 +231,9 @@ impl Tilemap {
                             'P' => SpawnKind::Binky,
                             'x' => SpawnKind::Hint,
                             'G' => SpawnKind::BossDoor,
-                            'K' => SpawnKind::Boss,
+                            'K' => SpawnKind::Boss(BossKind::Octopus),
+                            'Q' => SpawnKind::Boss(BossKind::Geoduck),
+                            'R' => SpawnKind::Boss(BossKind::RatKing),
                             'd' => SpawnKind::DurpinDrop,
                             '[' | '^' => {
                                 open.push((other, col, row));
@@ -381,7 +386,7 @@ mod tests {
             assert!(count(kind) >= 1, "Level 1 has no {name}");
         }
         // The arena has a boss and a marked spot for the phase-2 Durpin.
-        assert_eq!(count(SpawnKind::Boss), 1);
+        assert_eq!(count(SpawnKind::Boss(BossKind::Octopus)), 1);
         assert_eq!(count(SpawnKind::DurpinDrop), 1);
         // Act 3 ends at the boss door, with a Durpin and a Milk before it.
         let door = map

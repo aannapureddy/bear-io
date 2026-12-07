@@ -82,6 +82,15 @@ impl LevelId {
         }
     }
 
+    /// The boss at the end of this level.
+    pub fn boss(self) -> crate::BossKind {
+        match self {
+            LevelId::Market => crate::BossKind::Octopus,
+            LevelId::Docks => crate::BossKind::Geoduck,
+            LevelId::Square => crate::BossKind::RatKing,
+        }
+    }
+
     pub fn theme(self) -> Theme {
         match self {
             LevelId::Market => Theme::Market,
@@ -164,7 +173,18 @@ mod tests {
             let count = |k: SpawnKind| map.spawns().iter().filter(|s| s.kind == k).count();
             assert_eq!(count(SpawnKind::Player), 1, "{id:?} spawn");
             assert_eq!(count(SpawnKind::BossDoor), 1, "{id:?} door");
-            assert_eq!(count(SpawnKind::Boss), 1, "{id:?} boss");
+            assert_eq!(
+                count(SpawnKind::Boss(id.boss())),
+                1,
+                "{id:?} needs exactly one {:?}",
+                id.boss()
+            );
+            let bosses = map
+                .spawns()
+                .iter()
+                .filter(|s| matches!(s.kind, SpawnKind::Boss(_)))
+                .count();
+            assert_eq!(bosses, 1, "{id:?} has only its own boss");
             assert!(
                 count(SpawnKind::Checkpoint) >= 1,
                 "{id:?} needs a checkpoint"
