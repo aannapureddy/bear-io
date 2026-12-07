@@ -4,6 +4,8 @@
 use bear_core::{death_line, format_time, EnemyKind, Hero, RunStats};
 use macroquad::prelude::*;
 
+use crate::sprites::Sprites;
+
 const BACKDROP: Color = Color::new(0.07, 0.08, 0.14, 1.0);
 const DIM: Color = Color::new(0.65, 0.68, 0.78, 1.0);
 
@@ -40,7 +42,7 @@ pub fn draw_title(visit: u32) {
     }
 }
 
-pub fn draw_char_select(selected: Hero) {
+pub fn draw_char_select(selected: Hero, sprites: &Sprites) {
     clear_background(BACKDROP);
     let (w, h) = (screen_width(), screen_height());
     let u = unit();
@@ -61,13 +63,23 @@ pub fn draw_char_select(selected: Hero) {
             draw_rectangle(x - 6.0, y0 - 6.0, card_w + 12.0, card_h + 12.0, WHITE);
         }
         draw_rectangle(x, y0, card_w, card_h, Color::new(0.13, 0.15, 0.25, 1.0));
-        draw_rectangle(
-            x + card_w * 0.25,
-            y0 + card_h * 0.22,
-            card_w * 0.5,
-            card_h * 0.56,
-            body,
-        );
+        // The hero's real idle pose (it breathes, 3 beats a second), or a block if no art.
+        let ticks = (get_time() * 60.0) as u64;
+        if !sprites.draw_portrait(
+            *hero,
+            ticks,
+            x + card_w / 2.0,
+            y0 + card_h * 0.86,
+            card_h * 0.64,
+        ) {
+            draw_rectangle(
+                x + card_w * 0.25,
+                y0 + card_h * 0.22,
+                card_w * 0.5,
+                card_h * 0.56,
+                body,
+            );
+        }
         let name_color = if chosen { WHITE } else { DIM };
         let m = measure_text(hero.name(), None, (u * 0.05) as u16, 1.0);
         draw_text(
@@ -112,7 +124,7 @@ pub fn draw_death_line(deaths: u32) {
 }
 
 /// The win screen: how the run went.
-pub fn draw_results(hero: Hero, s: RunStats) {
+pub fn draw_results(hero: Hero, s: RunStats, best: Option<u64>, new_best: bool, sprites: &Sprites) {
     clear_background(BACKDROP);
     let (w, h) = (screen_width(), screen_height());
     let u = unit();
@@ -123,13 +135,16 @@ pub fn draw_results(hero: Hero, s: RunStats) {
         u * 0.04,
         DIM,
     );
-    draw_rectangle(
-        w * 0.5 - u * 0.08,
-        h * 0.34,
-        u * 0.16,
-        u * 0.2,
-        hero_color(hero),
-    );
+    let ticks = (get_time() * 60.0) as u64;
+    if !sprites.draw_portrait(hero, ticks, w * 0.5, h * 0.55, u * 0.22) {
+        draw_rectangle(
+            w * 0.5 - u * 0.08,
+            h * 0.34,
+            u * 0.16,
+            u * 0.2,
+            hero_color(hero),
+        );
+    }
     let rows = [
         ("Time", format_time(s.frames)),
         ("Beans", s.beans.to_string()),
@@ -137,11 +152,28 @@ pub fn draw_results(hero: Hero, s: RunStats) {
         ("Falls & hits", s.deaths.to_string()),
     ];
     for (i, (label, value)) in rows.iter().enumerate() {
-        let y = h * 0.66 + i as f32 * u * 0.065;
+        let y = h * 0.62 + i as f32 * u * 0.065;
         let size = u * 0.05;
         draw_text(label, w * 0.5 - u * 0.4, y, size, DIM);
         let m = measure_text(value, None, size as u16, 1.0);
         draw_text(value, w * 0.5 + u * 0.4 - m.width, y, size, WHITE);
+    }
+    // Best time: gold and loud when this run just set it.
+    if let Some(best) = best {
+        let (text, color) = if new_best {
+            (
+                format!("NEW BEST  {}", format_time(best)),
+                Color::new(1.0, 0.85, 0.25, 1.0),
+            )
+        } else {
+            (format!("Best  {}", format_time(best)), DIM)
+        };
+        centered(
+            &text,
+            h * 0.62 + 4.0 * u * 0.065 + u * 0.01,
+            u * 0.05,
+            color,
+        );
     }
     centered("Enter: play again     Esc: title", h * 0.96, u * 0.035, DIM);
 }

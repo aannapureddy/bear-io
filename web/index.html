@@ -25,6 +25,28 @@
   </script>
   <!-- macroquad JS glue (vendored, pinned to the macroquad version in Cargo.toml) -->
   <script src="mq_js_bundle.js"></script>
+  <script>
+    // Saves the last hero and best time in localStorage. Every call is wrapped: private
+    // windows and blocked storage just mean the game forgets, never an error.
+    miniquad_add_plugin({
+      name: "bear_storage", version: 1,
+      register_plugin: function (importObject) {
+        importObject.env.bear_storage_get = function (kp, kl, out, cap) {
+          try {
+            var v = localStorage.getItem(UTF8ToString(kp, kl));
+            if (v === null) return -1;
+            var bytes = new TextEncoder().encode(v);
+            if (bytes.length > cap) return -1;
+            new Uint8Array(wasm_memory.buffer, out, cap).set(bytes);
+            return bytes.length;
+          } catch (e) { return -1; }
+        };
+        importObject.env.bear_storage_set = function (kp, kl, vp, vl) {
+          try { localStorage.setItem(UTF8ToString(kp, kl), UTF8ToString(vp, vl)); } catch (e) {}
+        };
+      }
+    });
+  </script>
   <script>load("bear-io.wasm");</script>
 </body>
 </html>

@@ -3,6 +3,7 @@ mod debug;
 mod render;
 mod screens;
 mod sprites;
+mod storage;
 mod view;
 
 use bear_core::{
@@ -164,6 +165,12 @@ async fn main() {
     let view = PixelView::new();
     let sprites = sprites::Sprites::load();
     let mut flow = Flow::new();
+    // The last hero and best time, remembered between visits (never fatal if unavailable).
+    let mut save = storage::load();
+    if let Some(hero) = save.hero {
+        flow.hero = hero;
+    }
+    let mut new_best = false;
     let mut game: Option<Game> = None;
     let mut show_debug = false;
     let mut audio = audio::Audio::new();
@@ -186,6 +193,9 @@ async fn main() {
                 audio.play(Cue::UiConfirm);
             }
             Some(FlowEvent::BeginLevel(hero)) => {
+                if save.set_hero(hero) {
+                    storage::store(&save);
+                }
                 audio.unlock().await; // in case the title press was skipped
                 audio.play(Cue::UiConfirm);
                 game = Some(Game::new(hero));
@@ -237,7 +247,11 @@ async fn main() {
                         audio.play(cue);
                     }
                 }
-                if g.world.is_won() {
+                if g.world.is_won() && flow.screen == Screen::Playing {
+                    new_best = save.record_win(g.world.stats().frames);
+                    if new_best {
+                        storage::store(&save);
+                    }
                     flow.win();
                 }
             }
@@ -252,9 +266,15 @@ async fn main() {
 
         match (flow.screen, game.as_mut()) {
             (Screen::Title, _) => screens::draw_title(visits),
-            (Screen::Results, Some(g)) => screens::draw_results(flow.hero, g.world.stats()),
+            (Screen::Results, Some(g)) => screens::draw_results(
+                flow.hero,
+                g.world.stats(),
+                save.best_frames,
+                new_best,
+                &sprites,
+            ),
             (Screen::Results, None) => screens::draw_title(visits),
-            (Screen::CharSelect, _) => screens::draw_char_select(flow.hero),
+            (Screen::CharSelect, _) => screens::draw_char_select(flow.hero, &sprites),
             (Screen::Playing | Screen::Paused, Some(g)) => {
                 let cam = g.world.camera();
                 // A boss hit rattles the whole screen.

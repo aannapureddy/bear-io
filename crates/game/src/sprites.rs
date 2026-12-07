@@ -213,6 +213,42 @@ impl Sprites {
 
     /// Draw frame `ticks` steps into clip `clip`, its bottom-centre at `(x, y)`.
     /// Returns false (drawing nothing) when the art is unavailable.
+    /// A clip at a whole-number `scale` in window space (for the menus), bottom-centred on
+    /// (x, y). Returns false if the clip has no art, so the caller can draw a placeholder.
+    pub fn draw_scaled(&self, clip: usize, ticks: u64, x: f32, y: f32, scale: f32) -> bool {
+        let Some(anim) = self.manifest.anims.get(clip) else {
+            return false;
+        };
+        let Some(Some(tex)) = self.textures.get(anim.sheet) else {
+            return false;
+        };
+        let sheet = &self.manifest.sheets[anim.sheet];
+        let (fw, fh) = (sheet.frame_w as f32, sheet.frame_h as f32);
+        let frame = anim.frame_at(ticks) as f32;
+        draw_texture_ex(
+            tex,
+            (x - fw * scale / 2.0).round(),
+            (y - fh * scale).round(),
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(fw * scale, fh * scale)),
+                source: Some(Rect::new(frame * fw, anim.row as f32 * fh, fw, fh)),
+                ..Default::default()
+            },
+        );
+        true
+    }
+
+    /// A hero's portrait for the menus: their idle pose, big, at about `height` pixels tall.
+    /// False if there is no art.
+    pub fn draw_portrait(&self, hero: Hero, ticks: u64, x: f32, bottom: f32, height: f32) -> bool {
+        let Some(clip) = self.hero_clip(hero, Tier::Big, HeroPose::Idle) else {
+            return false;
+        };
+        let scale = (height / 32.0).floor().max(1.0);
+        self.draw_scaled(clip, ticks, x, bottom, scale)
+    }
+
     pub fn draw(&self, clip: usize, ticks: u64, x: f32, y: f32, flip: bool, tint: Color) -> bool {
         let Some(anim) = self.manifest.anims.get(clip) else {
             return false;
