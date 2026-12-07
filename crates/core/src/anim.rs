@@ -283,10 +283,11 @@ pub fn enemy_key(kind: EnemyKind) -> &'static str {
         EnemyKind::Barista => "barista",
         EnemyKind::Fishmonger => "fishmonger",
         EnemyKind::Seagull => "seagull",
+        EnemyKind::Sailor => "sailor",
     }
 }
 
-pub const ENEMY_KINDS: [EnemyKind; 8] = [
+pub const ENEMY_KINDS: [EnemyKind; 9] = [
     EnemyKind::Crab,
     EnemyKind::Octopus,
     EnemyKind::Spider,
@@ -295,6 +296,7 @@ pub const ENEMY_KINDS: [EnemyKind; 8] = [
     EnemyKind::Barista,
     EnemyKind::Fishmonger,
     EnemyKind::Seagull,
+    EnemyKind::Sailor,
 ];
 
 /// The boss clip for its state.
@@ -342,10 +344,11 @@ pub fn proj_key(kind: ProjKind) -> &'static str {
         ProjKind::FishFlop => "flop",
         ProjKind::WebGlob => "webglob",
         ProjKind::WebPuddle => "webpuddle",
+        ProjKind::Anchor => "anchor",
     }
 }
 
-pub const PROJ_KINDS: [ProjKind; 10] = [
+pub const PROJ_KINDS: [ProjKind; 11] = [
     ProjKind::Bubble,
     ProjKind::Ink,
     ProjKind::Web,
@@ -356,6 +359,7 @@ pub const PROJ_KINDS: [ProjKind; 10] = [
     ProjKind::FishFlop,
     ProjKind::WebGlob,
     ProjKind::WebPuddle,
+    ProjKind::Anchor,
 ];
 
 /// The tier part of a clip name.
@@ -523,6 +527,15 @@ anim murpin.big.rise murpin 1 3 12 once
             ),
             (
                 EnemyKind::Fishmonger,
+                &[
+                    EnemyPose::Windup,
+                    EnemyPose::Rest,
+                    EnemyPose::Bonked,
+                    EnemyPose::Shuffle,
+                ],
+            ),
+            (
+                EnemyKind::Sailor,
                 &[
                     EnemyPose::Windup,
                     EnemyPose::Rest,

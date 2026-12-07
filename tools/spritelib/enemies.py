@@ -311,10 +311,11 @@ def thrower(kind, pose, f):
     c = Canvas(24, 28)
     r = Rel(c)
     barista = kind == "barista"
-    apron = rgb("#2f7a4f") if barista else rgb("#e8c93a")
-    apron_lo = rgb("#1f5a38") if barista else rgb("#b89a22")
-    cap = rgb("#3a2a1c") if barista else rgb("#f2d84a")
-    shirt = rgb("#e9e6df") if barista else rgb("#5a8fb5")
+    sailor = kind == "sailor"
+    apron = {"barista": rgb("#2f7a4f"), "sailor": rgb("#23406b")}.get(kind, rgb("#e8c93a"))
+    apron_lo = {"barista": rgb("#1f5a38"), "sailor": rgb("#172c4c")}.get(kind, rgb("#b89a22"))
+    cap = {"barista": rgb("#3a2a1c"), "sailor": rgb("#f4f4f4")}.get(kind, rgb("#f2d84a"))
+    shirt = {"barista": rgb("#e9e6df"), "sailor": rgb("#e9eef5")}.get(kind, rgb("#5a8fb5"))
     walk = pose == "shuffle"  # they stand their ground; only a bonked one shuffles off
     for i, x in enumerate((-4, 1)):
         off = ((i + f) % 2) if walk else 0
@@ -323,6 +324,9 @@ def thrower(kind, pose, f):
     r.rect(-5, -16, 10, 11, shirt)
     r.rect(-5, -13, 10, 8, apron)
     r.hline(-5, -13, 10, apron_lo)
+    if sailor:
+        for k in range(0, 10, 2):
+            r.rect(-5 + k, -16, 1, 3, rgb("#3a64a8"))  # a striped shirt above the jacket
     r.ellipse(0, -19, 4.5, 4.5, SKIN)
     r.rect(-5, -24, 10, 3, cap)
     r.rect(-5 if not barista else -4, -22, 11, 1, cap)  # a brim
@@ -342,7 +346,16 @@ def thrower(kind, pose, f):
         hx, hy = (8, -15)
     r.rect(4, hy + 2 if hold_up else -14, 2, 8 if not hold_up else 8, shirt)
     if pose != "rest" or True:
-        if barista:
+        if sailor:
+            # An anchor: ring, shaft, stock and flukes.
+            steel = rgb("#4b5563")
+            r.rect(hx + 1, hy - 3, 3, 1, steel)
+            r.rect(hx + 2, hy - 2, 1, 8, steel)
+            r.rect(hx - 1, hy - 1, 7, 1, steel)
+            r.rect(hx - 1, hy + 5, 7, 1, steel)
+            r.rect(hx - 1, hy + 3, 1, 3, steel)
+            r.rect(hx + 5, hy + 3, 1, 3, steel)
+        elif barista:
             r.rect(hx, hy - 1, 5, 6, WHITE)
             r.rect(hx, hy - 1, 5, 2, rgb("#7a4a22"))
             if hold_up:
@@ -547,6 +560,18 @@ def fx(kind, f):
         r.rect(-2, -9 - arch, 5, 2, rgb("#5a86ad"))  # dorsal fin
         c.outline(INK)
         return c
+    if kind == "anchor":
+        steel, lo = rgb("#6b7686"), rgb("#3b4350")
+        r.rect(-1, -10, 2, 9, steel)  # shaft
+        r.rect(-3, -9, 6, 1, steel)  # stock
+        r.rect(-2, -11, 4, 1, lo)  # ring
+        r.px(-2, -10, lo)
+        r.px(1, -10, lo)
+        r.rect(-5, -4, 2, 2, lo)  # flukes
+        r.rect(3, -4, 2, 2, lo)
+        r.rect(-4, -2, 9, 1, steel)
+        c.outline(INK)
+        return c
     if kind == "webglob":
         r.ellipse(0, -4, 4, 4, rgb("#f0f2ff"))
         r.rect(-1, -5, 3, 3, rgb("#a8b0f0"))
@@ -564,7 +589,8 @@ def fx(kind, f):
 def fx_sheet():
     s = Sheet("fx", 32, 24)
     for name, n, fps in (("bubble", 1, 1), ("ink", 1, 1), ("web", 1, 1), ("scooter", 2, 10), ("latte", 2, 6),
-                         ("puddle", 1, 1), ("fish", 1, 1), ("flop", 2, 6), ("webglob", 1, 1), ("webpuddle", 1, 1)):
+                         ("puddle", 1, 1), ("fish", 1, 1), ("flop", 2, 6), ("webglob", 1, 1), ("webpuddle", 1, 1),
+                         ("anchor", 1, 1)):
         s.add(f"fx.{name}", [fx(name, i) for i in range(n)], fps, True)
     return s
 
@@ -638,5 +664,5 @@ def seagull_sheet():
 def sheets():
     return [
         crab_sheet(), octopus_sheet(), spider_sheet(), junkie_sheet(), techbro_sheet(),
-        thrower_sheet("barista"), thrower_sheet("fishmonger"), seagull_sheet(), boss_sheet(), item_sheet(), fx_sheet(),
+        thrower_sheet("barista"), thrower_sheet("fishmonger"), thrower_sheet("sailor"), seagull_sheet(), boss_sheet(), item_sheet(), fx_sheet(),
     ]

@@ -29,6 +29,8 @@ pub enum ProjKind {
     WebGlob,
     /// A sticky puddle on the floor that slows whoever walks through it.
     WebPuddle,
+    /// A sailor's anchor: lobbed fast and heavy; it hurts, and bites into the deck where it lands.
+    Anchor,
 }
 
 /// Flight time, in steps, for a lob that must cover `dx` pixels sideways:
@@ -60,6 +62,7 @@ impl ProjKind {
             ProjKind::FishFlop => Vec2::new(24.0, 6.0),
             ProjKind::WebGlob => Vec2::new(8.0, 8.0),
             ProjKind::WebPuddle => Vec2::new(24.0, 4.0),
+            ProjKind::Anchor => Vec2::new(10.0, 10.0),
         }
     }
 
@@ -67,7 +70,7 @@ impl ProjKind {
         match self {
             ProjKind::Bubble | ProjKind::Ink => Effect::Hurt,
             ProjKind::Web | ProjKind::WebGlob | ProjKind::WebPuddle => Effect::Slow,
-            ProjKind::Latte | ProjKind::Puddle => Effect::Hurt,
+            ProjKind::Latte | ProjKind::Puddle | ProjKind::Anchor => Effect::Hurt,
             ProjKind::Scooter | ProjKind::Fish | ProjKind::FishFlop => Effect::None,
         }
     }
@@ -80,6 +83,7 @@ impl ProjKind {
             | ProjKind::Scooter
             | ProjKind::Latte
             | ProjKind::Fish
+            | ProjKind::Anchor
             | ProjKind::WebGlob => 400.0,
             ProjKind::Puddle | ProjKind::FishFlop | ProjKind::WebPuddle => 0.0,
         }
@@ -92,7 +96,7 @@ impl ProjKind {
             ProjKind::Ink => 300,
             ProjKind::Web => 45,
             ProjKind::Scooter => 90,
-            ProjKind::Latte | ProjKind::Fish | ProjKind::WebGlob => 300,
+            ProjKind::Latte | ProjKind::Fish | ProjKind::WebGlob | ProjKind::Anchor => 300,
             ProjKind::WebPuddle => 300, // 5 s
             ProjKind::Puddle => 180,    // 3 s
             ProjKind::FishFlop => 120,  // 2 s
@@ -173,7 +177,7 @@ impl Projectile {
             // Stationary: they only wait out their life.
             ProjKind::Puddle | ProjKind::FishFlop | ProjKind::WebPuddle => None,
             // Lobbed things that turn into something where they land.
-            ProjKind::Latte | ProjKind::Fish | ProjKind::WebGlob => {
+            ProjKind::Latte | ProjKind::Fish | ProjKind::WebGlob | ProjKind::Anchor => {
                 self.vel.y += self.kind.gravity() * DT;
                 self.pos.x += self.vel.x * DT;
                 self.pos.y += self.vel.y * DT;
@@ -185,6 +189,10 @@ impl Projectile {
                     return None;
                 }
                 self.ttl = 0;
+                // An anchor just buries itself in the planks.
+                if self.kind == ProjKind::Anchor {
+                    return None;
+                }
                 // Settle on top of whatever it hit, then leave the follow-up there.
                 let mut rest = self.aabb();
                 for _ in 0..24 {
@@ -239,6 +247,27 @@ mod tests {
 
     fn open_map() -> Tilemap {
         Tilemap::parse(&["S.........", "##########"].join("\n")).unwrap()
+    }
+
+    #[test]
+    fn an_anchor_hurts_and_buries_itself_where_it_lands_leaving_nothing() {
+        let m = open_map();
+        assert_eq!(ProjKind::Anchor.effect(), Effect::Hurt);
+        let mut a = Projectile::lob(
+            ProjKind::Anchor,
+            Vec2::new(10.0, 4.0),
+            Vec2::new(90.0, 12.0),
+            30,
+        );
+        let mut follow = None;
+        for _ in 0..200 {
+            follow = a.step(&m);
+            if a.is_expired() {
+                break;
+            }
+        }
+        assert!(a.is_expired(), "it lands and is gone");
+        assert!(follow.is_none(), "no puddle, no platform");
     }
 
     #[test]

@@ -43,6 +43,7 @@ const SHEETS: &[(&str, &[u8])] = &[
     sheet!("barista.png"),
     sheet!("fishmonger.png"),
     sheet!("seagull.png"),
+    sheet!("sailor.png"),
     sheet!("boss.png"),
     sheet!("items.png"),
     sheet!("fx.png"),
@@ -109,13 +110,13 @@ pub struct Sprites {
     textures: Vec<Option<Texture2D>>,
     /// `hero_clips[hero][tier][pose]`, resolved once.
     hero_clips: [[[Option<usize>; 7]; 3]; 3],
-    enemy_clips: [[Option<usize>; 14]; 8],
+    enemy_clips: [[Option<usize>; 14]; 9],
     /// Per boss kind (octopus, geoduck, Rat King), per pose; a kind with no art of its
     /// own uses the octopus's.
     boss_clips: [[Option<usize>; 7]; 3],
     boss_own_art: [bool; 3],
     item_clips: [Option<usize>; 4],
-    fx_clips: [Option<usize>; 10],
+    fx_clips: [Option<usize>; 11],
     pub pig: Option<usize>,
     pub gull: Option<usize>,
     pub gull_fish: Option<usize>,
@@ -152,7 +153,7 @@ impl Sprites {
                 }
             }
         }
-        let mut enemy_clips = [[None; 14]; 8];
+        let mut enemy_clips = [[None; 14]; 9];
         for (ki, kind) in ENEMY_KINDS.iter().enumerate() {
             for (pi, pose) in EnemyPose::ALL.iter().enumerate() {
                 let name = format!("enemy.{}.{}", enemy_key(*kind), pose.key());
@@ -175,7 +176,7 @@ impl Sprites {
         for (i, k) in ITEM_KINDS.iter().enumerate() {
             item_clips[i] = manifest.anim_index(&format!("item.{}", item_key(*k)));
         }
-        let mut fx_clips = [None; 10];
+        let mut fx_clips = [None; 11];
         for (i, k) in PROJ_KINDS.iter().enumerate() {
             fx_clips[i] = manifest.anim_index(&format!("fx.{}", proj_key(*k)));
         }
