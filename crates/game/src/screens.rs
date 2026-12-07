@@ -234,7 +234,7 @@ pub fn draw_results(
     );
     let hint = match level.next() {
         Some(next) => format!(
-            "Enter: next level ({})     R: replay     Esc: map",
+            "Enter: next level ({})    Q / E: swap hero    R: replay    Esc: map",
             next.name()
         ),
         None => "Enter: the ending     R: replay     Esc: map".to_string(),

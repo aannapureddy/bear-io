@@ -39,6 +39,10 @@ pub struct UiInput {
     pub quit: bool,
     /// B on the map: watch the bot play the highlighted level.
     pub watch: bool,
+    /// Q: on the map and the results screen, swap to the previous hero.
+    pub hero_prev: bool,
+    /// E or Tab: swap to the next hero.
+    pub hero_next: bool,
 }
 
 /// Something the frontend must react to (at most one per frame).
@@ -105,6 +109,16 @@ impl Flow {
         crate::demo_for(self.level, self.hero).is_some()
     }
 
+    /// The three heroes are one family, so any of them can be swapped in between levels.
+    fn swap_hero(&mut self, ui: UiInput) {
+        if ui.hero_prev {
+            self.hero = self.hero.prev();
+        }
+        if ui.hero_next {
+            self.hero = self.hero.next();
+        }
+    }
+
     /// Jump to the ending (the debug overlay's F6): to look at it without beating the game.
     pub fn show_ending(&mut self) {
         self.demo = false;
@@ -147,6 +161,7 @@ impl Flow {
                 None
             }
             Screen::Map => {
+                self.swap_hero(ui);
                 // Up/left and down/right walk the path; the ends do not wrap.
                 if (ui.up || ui.left) && self.level != LevelId::Market {
                     self.level = self.level.cycle_prev();
@@ -175,6 +190,8 @@ impl Flow {
             }
             Screen::Results => {
                 self.demo = false;
+                // The family is one team: tag in a different hero for the next level.
+                self.swap_hero(ui);
                 if ui.replay {
                     self.screen = Screen::Playing;
                     Some(FlowEvent::BeginLevel(self.hero, self.level))
@@ -245,6 +262,16 @@ mod tests {
         cancel: false,
         quit: false,
         watch: false,
+        hero_prev: false,
+        hero_next: false,
+    };
+    const NEXT_HERO: UiInput = UiInput {
+        hero_next: true,
+        ..NONE
+    };
+    const PREV_HERO: UiInput = UiInput {
+        hero_prev: true,
+        ..NONE
     };
     const CONFIRM: UiInput = UiInput {
         confirm: true,
@@ -286,6 +313,42 @@ mod tests {
         let mut f = on_the_map();
         assert!(matches!(f.handle(CONFIRM), Some(FlowEvent::BeginLevel(..))));
         f
+    }
+
+    #[test]
+    fn the_hero_can_be_swapped_on_the_map_and_between_levels() {
+        let mut f = on_the_map();
+        let first = f.hero;
+        assert_eq!(f.handle(NEXT_HERO), None);
+        assert_eq!(f.hero, first.next());
+        assert_eq!(f.screen, Screen::Map, "swapping stays on the map");
+        f.handle(PREV_HERO);
+        f.handle(PREV_HERO);
+        assert_eq!(f.hero, first.prev(), "and wraps around");
+        // The swapped-in hero is the one who plays.
+        let picked = f.hero;
+        assert_eq!(
+            f.handle(CONFIRM),
+            Some(FlowEvent::BeginLevel(picked, f.level))
+        );
+        // After a win, tag in another hero before the next level.
+        f.win();
+        f.handle(NEXT_HERO);
+        assert_eq!(f.hero, picked.next());
+        assert_eq!(f.screen, Screen::Results);
+        let level = f.level;
+        match f.handle(CONFIRM) {
+            Some(FlowEvent::BeginLevel(h, l)) => {
+                assert_eq!(h, picked.next());
+                assert_ne!(l, level);
+            }
+            other => panic!("expected the next level, got {other:?}"),
+        }
+        // Nothing swaps while playing.
+        let mut g = playing();
+        let h = g.hero;
+        g.handle(NEXT_HERO);
+        assert_eq!(g.hero, h);
     }
 
     #[test]
