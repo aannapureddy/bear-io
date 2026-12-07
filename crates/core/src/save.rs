@@ -1,4 +1,4 @@
-//! What the game remembers between visits: the last hero and the best time.
+//! What the game remembers between visits: the last hero, and per level the best time, most beans, whether it was cleared, golden finds and medals.
 //!
 //! Pure text in, text out. Where the text lives (the browser's `localStorage`, or a file
 //! next to the player's config on native) is the frontend's business, and every failure
@@ -11,6 +11,13 @@ use crate::{Hero, LevelId};
 /// A time of zero or one beyond this many steps (about 9 hours) cannot be real.
 const MAX_FRAMES: u64 = 2_000_000;
 
+const N: usize = LevelId::ALL.len();
+
+/// Most beans a level can record, golden finds per level and medal bits (see [`Save`]).
+const MAX_BEANS: u32 = 9_999;
+const MAX_FINDS: u8 = 99;
+const MAX_MEDALS: u8 = 0b11_1111;
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Save {
     /// The hero chosen last time.
@@ -18,7 +25,33 @@ pub struct Save {
     /// The level chosen last time.
     pub level: Option<LevelId>,
     /// The fastest win of each level, in simulation steps (index = level number - 1).
-    best: [Option<u64>; LevelId::ALL.len()],
+    best: [Option<u64>; N],
+    /// The most beans picked up in a winning run of each level.
+    best_beans: [u32; N],
+    /// Levels beaten at least once.
+    cleared: [bool; N],
+    /// Golden finds found in each level (the collectibles epic fills this in).
+    finds: [u8; N],
+    /// Medals earned in each level, one bit each (bronze/silver/gold for beans and time).
+    medals: [u8; N],
+}
+
+/// What a finished run changed in the save.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RunRecord {
+    /// A new best time.
+    pub time: bool,
+    /// A new most-beans record.
+    pub beans: bool,
+    /// The first time this level was beaten.
+    pub first_clear: bool,
+}
+
+impl RunRecord {
+    /// Anything worth writing to disk.
+    pub fn changed(self) -> bool {
+        self.time || self.beans || self.first_clear
+    }
 }
 
 fn hero_key(h: Hero) -> String {
@@ -33,12 +66,18 @@ fn valid_time(f: u64) -> bool {
     (1..=MAX_FRAMES).contains(&f)
 }
 
+/// The level named by a key such as `best3` (prefix `best`, level key `3`).
+fn keyed(key: &str, prefix: &str) -> Option<LevelId> {
+    key.strip_prefix(prefix).and_then(LevelId::from_key)
+}
+
 impl Save {
-    /// Read a save; anything unrecognised is ignored. The old single `best=` line (from
-    /// before there were more levels) is the best time of level 1.
+    /// Read a save of any version; anything unrecognised is ignored. The old single `best=`
+    /// line (from before there were more levels) is the best time of level 1, and any level
+    /// with a best time counts as cleared (older saves had no `cleared` lines).
     pub fn parse(text: &str) -> Save {
         let mut save = Save::default();
-        for line in text.lines().take(64) {
+        for line in text.lines().take(128) {
             let Some((key, value)) = line.split_once('=') else {
                 continue;
             };
@@ -48,10 +87,24 @@ impl Save {
                     save.hero = Hero::ALL.into_iter().find(|h| hero_key(*h) == value);
                 }
                 "level" => save.level = LevelId::from_key(value),
-                "best" => save.best[0] = value.parse().ok().filter(|f| valid_time(*f)),
+                "best" => save.set_best(0, value),
                 _ => {
-                    if let Some(level) = key.strip_prefix("best").and_then(LevelId::from_key) {
-                        save.best[slot(level)] = value.parse().ok().filter(|f| valid_time(*f));
+                    if let Some(level) = keyed(key, "best") {
+                        save.set_best(slot(level), value);
+                    } else if let Some(level) = keyed(key, "cleared") {
+                        save.cleared[slot(level)] |= value == "1";
+                    } else if let Some(level) = keyed(key, "beans") {
+                        if let Some(n) = value.parse().ok().filter(|n| *n <= MAX_BEANS) {
+                            save.best_beans[slot(level)] = n;
+                        }
+                    } else if let Some(level) = keyed(key, "finds") {
+                        if let Some(n) = value.parse().ok().filter(|n| *n <= MAX_FINDS) {
+                            save.finds[slot(level)] = n;
+                        }
+                    } else if let Some(level) = keyed(key, "medals") {
+                        if let Some(n) = value.parse().ok().filter(|n| *n <= MAX_MEDALS) {
+                            save.medals[slot(level)] = n;
+                        }
                     }
                 }
             }
@@ -59,8 +112,15 @@ impl Save {
         save
     }
 
+    fn set_best(&mut self, slot: usize, value: &str) {
+        if let Some(frames) = value.parse().ok().filter(|f| valid_time(*f)) {
+            self.best[slot] = Some(frames);
+            self.cleared[slot] = true;
+        }
+    }
+
     pub fn to_text(&self) -> String {
-        let mut out = String::from("bear-io save v2\n");
+        let mut out = String::from("bear-io save v3\n");
         if let Some(h) = self.hero {
             out += &format!("hero={}\n", hero_key(h));
         }
@@ -68,8 +128,22 @@ impl Save {
             out += &format!("level={}\n", l.key());
         }
         for level in LevelId::ALL {
-            if let Some(b) = self.best[slot(level)] {
-                out += &format!("best{}={b}\n", level.key());
+            let i = slot(level);
+            let k = level.key();
+            if let Some(b) = self.best[i] {
+                out += &format!("best{k}={b}\n");
+            }
+            if self.cleared[i] {
+                out += &format!("cleared{k}=1\n");
+            }
+            if self.best_beans[i] > 0 {
+                out += &format!("beans{k}={}\n", self.best_beans[i]);
+            }
+            if self.finds[i] > 0 {
+                out += &format!("finds{k}={}\n", self.finds[i]);
+            }
+            if self.medals[i] > 0 {
+                out += &format!("medals{k}={}\n", self.medals[i]);
             }
         }
         out
@@ -78,6 +152,48 @@ impl Save {
     /// The fastest win of `level`, if there is one.
     pub fn best_for(&self, level: LevelId) -> Option<u64> {
         self.best[slot(level)]
+    }
+
+    /// The most beans picked up in a winning run of `level` (0 if never won).
+    pub fn best_beans_for(&self, level: LevelId) -> u32 {
+        self.best_beans[slot(level)]
+    }
+
+    /// Has `level` been beaten?
+    pub fn is_cleared(&self, level: LevelId) -> bool {
+        self.cleared[slot(level)]
+    }
+
+    /// How many levels have been beaten.
+    pub fn cleared_count(&self) -> usize {
+        self.cleared.iter().filter(|c| **c).count()
+    }
+
+    /// Golden finds found in `level`.
+    pub fn finds_for(&self, level: LevelId) -> u8 {
+        self.finds[slot(level)]
+    }
+
+    /// Remember a find count for `level` (never goes down); true if it changed.
+    pub fn record_finds(&mut self, level: LevelId, found: u8) -> bool {
+        let slot = &mut self.finds[slot(level)];
+        let found = found.min(MAX_FINDS);
+        let changed = found > *slot;
+        *slot = (*slot).max(found);
+        changed
+    }
+
+    /// Medal bits earned in `level`.
+    pub fn medals_for(&self, level: LevelId) -> u8 {
+        self.medals[slot(level)]
+    }
+
+    /// Add medal bits for `level` (medals are never lost); true if any were new.
+    pub fn add_medals(&mut self, level: LevelId, bits: u8) -> bool {
+        let slot = &mut self.medals[slot(level)];
+        let new = bits & MAX_MEDALS & !*slot;
+        *slot |= new;
+        new != 0
     }
 
     /// Remember the hero; true if that changed anything (so the caller knows to save).
@@ -94,19 +210,32 @@ impl Save {
         changed
     }
 
-    /// Record a win of `level`. Returns true if it is a new best (and so worth saving).
-    pub fn record_win(&mut self, level: LevelId, frames: u64) -> bool {
+    /// Record a win of `level` with `beans` picked up. Nonsense times are refused outright.
+    pub fn record_run(&mut self, level: LevelId, frames: u64, beans: u32) -> RunRecord {
         if !valid_time(frames) {
-            return false;
+            return RunRecord::default();
         }
-        let best = &mut self.best[slot(level)];
-        match *best {
-            Some(b) if b <= frames => false,
-            _ => {
-                *best = Some(frames);
-                true
-            }
+        let i = slot(level);
+        let mut record = RunRecord {
+            first_clear: !self.cleared[i],
+            ..RunRecord::default()
+        };
+        self.cleared[i] = true;
+        if self.best[i].is_none_or(|b| frames < b) {
+            self.best[i] = Some(frames);
+            record.time = true;
         }
+        let beans = beans.min(MAX_BEANS);
+        if beans > self.best_beans[i] {
+            self.best_beans[i] = beans;
+            record.beans = true;
+        }
+        record
+    }
+
+    /// Record a win of `level`. Returns true if it is a new best time (and so worth saving).
+    pub fn record_win(&mut self, level: LevelId, frames: u64) -> bool {
+        self.record_run(level, frames, 0).time
     }
 }
 
@@ -189,6 +318,74 @@ mod tests {
         );
         assert!(!s.record_win(LevelId::Docks, MAX_FRAMES + 1));
         assert_eq!(s.best_for(LevelId::Docks), Some(8999));
+    }
+
+    #[test]
+    fn a_run_records_its_time_its_beans_and_the_first_clear() {
+        let mut s = Save::default();
+        assert!(!s.is_cleared(LevelId::Hill));
+        let r = s.record_run(LevelId::Hill, 5_000, 40);
+        assert_eq!(
+            r,
+            RunRecord {
+                time: true,
+                beans: true,
+                first_clear: true
+            }
+        );
+        assert!(s.is_cleared(LevelId::Hill) && s.cleared_count() == 1);
+        // A slower run with fewer beans changes nothing.
+        let r = s.record_run(LevelId::Hill, 6_000, 10);
+        assert!(!r.changed());
+        // A slower run with more beans improves only the beans.
+        let r = s.record_run(LevelId::Hill, 6_000, 55);
+        assert_eq!(
+            r,
+            RunRecord {
+                time: false,
+                beans: true,
+                first_clear: false
+            }
+        );
+        assert_eq!(s.best_for(LevelId::Hill), Some(5_000));
+        assert_eq!(s.best_beans_for(LevelId::Hill), 55);
+        // A nonsense time is refused and clears nothing.
+        assert!(!s.record_run(LevelId::Locks, 0, 99).changed());
+        assert!(!s.is_cleared(LevelId::Locks));
+        assert_eq!(Save::parse(&s.to_text()), s);
+    }
+
+    #[test]
+    fn older_saves_load_and_every_level_with_a_time_counts_as_cleared() {
+        let v2 = Save::parse("bear-io save v2\nhero=bear\nlevel=2\nbest1=9000\nbest3=7000\n");
+        assert!(v2.is_cleared(LevelId::Market) && v2.is_cleared(LevelId::Square));
+        assert!(!v2.is_cleared(LevelId::Docks));
+        assert_eq!(v2.cleared_count(), 2);
+        let v1 = Save::parse("bear-io save v1\nbest=12345\n");
+        assert!(v1.is_cleared(LevelId::Market));
+        assert!(v1.to_text().starts_with("bear-io save v3\n"));
+    }
+
+    #[test]
+    fn finds_and_medals_only_ever_grow_and_are_bounded() {
+        let mut s = Save::default();
+        assert!(s.record_finds(LevelId::Docks, 2));
+        assert!(!s.record_finds(LevelId::Docks, 1), "never goes down");
+        assert_eq!(s.finds_for(LevelId::Docks), 2);
+        assert!(s.record_finds(LevelId::Docks, 255));
+        assert_eq!(s.finds_for(LevelId::Docks), MAX_FINDS);
+        assert!(s.add_medals(LevelId::Docks, 0b101));
+        assert!(!s.add_medals(LevelId::Docks, 0b001));
+        assert!(s.add_medals(LevelId::Docks, 0b010));
+        assert_eq!(s.medals_for(LevelId::Docks), 0b111);
+        assert!(
+            !s.add_medals(LevelId::Docks, 0b1100_0000),
+            "unknown bits are refused"
+        );
+        assert_eq!(Save::parse(&s.to_text()), s);
+        // Out-of-range values in a file are ignored.
+        let bad = Save::parse("finds1=100\nmedals1=64\nbeans1=10000\ncleared1=yes\n");
+        assert_eq!(bad, Save::default());
     }
 
     #[test]
