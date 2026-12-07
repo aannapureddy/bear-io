@@ -302,6 +302,23 @@ pub fn draw_map(
 
     // Header and the panel about the highlighted level.
     centered("Choose a level", h * 0.09, u * 0.07, WHITE);
+    // The family: all three heroes, the one who plays this level lit (Q / E to swap).
+    for (i, other) in Hero::ALL.into_iter().enumerate() {
+        let x = w * 0.05 + i as f32 * u * 0.11;
+        let chosen = other == hero;
+        let (top, bottom) = (h * 0.015, h * 0.115);
+        let backing = if chosen {
+            Color::new(1.0, 0.85, 0.25, 0.35)
+        } else {
+            Color::new(0.05, 0.06, 0.12, 0.5)
+        };
+        draw_rectangle(x - u * 0.045, top, u * 0.09, bottom - top, backing);
+        if chosen {
+            draw_rectangle_lines(x - u * 0.045, top, u * 0.09, bottom - top, 3.0, GOLD);
+        }
+        let ticks = if chosen { (t * 60.0) as u64 } else { 0 };
+        sprites.draw_portrait(other, ticks, x, bottom - u * 0.008, u * 0.075);
+    }
     let panel_y = ay + ah + h * 0.025;
     draw_rectangle(
         w * 0.1,
@@ -341,9 +358,9 @@ pub fn draw_map(
     );
     centered(
         if can_watch && state != Look::Locked {
-            "A / D or W / S: choose    Enter: play    B: watch the bot    Esc: back"
+            "A / D or W / S: choose   Q / E: swap hero   Enter: play   B: watch the bot   Esc: back"
         } else {
-            "A / D or W / S: choose     Enter: play     Esc: back"
+            "A / D or W / S: choose    Q / E: swap hero    Enter: play    Esc: back"
         },
         h * 0.985,
         u * 0.03,

@@ -66,6 +66,8 @@ fn read_ui() -> UiInput {
         cancel: is_key_pressed(KeyCode::Escape),
         quit: is_key_pressed(KeyCode::Backspace),
         watch: is_key_pressed(KeyCode::B),
+        hero_prev: is_key_pressed(KeyCode::Q),
+        hero_next: is_key_pressed(KeyCode::E) || is_key_pressed(KeyCode::Tab),
     }
 }
 

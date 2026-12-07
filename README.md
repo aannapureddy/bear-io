@@ -16,6 +16,7 @@ Browser build (auto-deployed from `main`): https://aannapureddy.github.io/bear-i
 | Input | Action |
 |---|---|
 | A / D or Left / Right | Move (and choose a hero on the select screen) |
+| Q / E or Tab | On the map and the results screen: swap to the previous / next hero (the three are one family; switch freely between levels) |
 | N (twice) | On the title screen, once you have progress: erase it and start a new game |
 | W / S or arrows | On the map: walk the path to the previous or next level (a level opens when the one before it is cleared) |
 | Space | Jump (hold for height) |
