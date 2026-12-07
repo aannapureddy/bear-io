@@ -47,7 +47,7 @@ pub fn draw_title(visit: u32, level: LevelId) {
     }
 }
 
-pub fn draw_char_select(selected: Hero, level: LevelId, can_watch: bool, sprites: &Sprites) {
+pub fn draw_char_select(selected: Hero, sprites: &Sprites) {
     clear_background(BACKDROP);
     let (w, h) = (screen_width(), screen_height());
     let u = unit();
@@ -95,13 +95,6 @@ pub fn draw_char_select(selected: Hero, level: LevelId, can_watch: bool, sprites
             name_color,
         );
     }
-    // The level row: W / S (or Up / Down) to choose.
-    centered(
-        &format!("Level {}:  {}", level.number(), level.name()),
-        h * 0.81,
-        u * 0.05,
-        Color::new(1.0, 0.85, 0.25, 1.0),
-    );
     centered(selected.blurb(), h * 0.875, u * 0.036, WHITE);
     centered(
         &format!("X ability: {}", selected.ability()),
@@ -110,11 +103,7 @@ pub fn draw_char_select(selected: Hero, level: LevelId, can_watch: bool, sprites
         DIM,
     );
     centered(
-        if can_watch {
-            "A / D: hero    W / S: level    Enter: play    B: watch the bot    Esc: back"
-        } else {
-            "A / D: hero     W / S: level     Enter: play     Esc: back"
-        },
+        "A / D: hero     Enter: choose     Esc: back",
         h * 0.97,
         u * 0.03,
         DIM,

@@ -144,6 +144,25 @@ impl LevelId {
         }
     }
 
+    /// Where the level's node sits on the overworld map, as (x, y) from 0 to 1, left to right
+    /// and top to bottom: Seattle with the Sound on the left and the lake in the middle.
+    pub fn map_pos(self) -> (f32, f32) {
+        match self {
+            LevelId::Market => (0.43, 0.36),
+            LevelId::Docks => (0.37, 0.50),
+            LevelId::Square => (0.46, 0.62),
+            LevelId::Hill => (0.53, 0.77),
+            LevelId::Locks => (0.34, 0.15),
+            LevelId::Bellevue => (0.80, 0.36),
+            LevelId::Rainier => (0.88, 0.86),
+        }
+    }
+
+    /// Position in [`LevelId::ALL`] (0 for the first level).
+    pub fn index(self) -> usize {
+        usize::from(self.number()) - 1
+    }
+
     /// A short lowercase id for file names: `market`, `docks`, `square`.
     pub fn slug(self) -> &'static str {
         match self {
@@ -371,6 +390,23 @@ mod tests {
                 count(SpawnKind::Checkpoint) >= 1,
                 "{id:?} needs a checkpoint"
             );
+        }
+    }
+
+    #[test]
+    fn map_nodes_are_distinct_and_on_the_map() {
+        for (i, a) in LevelId::ALL.iter().enumerate() {
+            let (x, y) = a.map_pos();
+            assert!(
+                (0.05..=0.95).contains(&x) && (0.05..=0.95).contains(&y),
+                "{a:?}"
+            );
+            assert_eq!(a.index(), i);
+            for b in &LevelId::ALL[i + 1..] {
+                let (bx, by) = b.map_pos();
+                let d = ((x - bx).powi(2) + (y - by).powi(2)).sqrt();
+                assert!(d > 0.1, "{a:?} and {b:?} overlap on the map");
+            }
         }
     }
 

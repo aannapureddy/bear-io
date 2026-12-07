@@ -15,18 +15,19 @@ Browser build (auto-deployed from `main`): https://aannapureddy.github.io/bear-i
 
 | Input | Action |
 |---|---|
-| A / D or Left / Right | Move (and choose a hero on the select screen); W / S picks the level there |
+| A / D or Left / Right | Move (and choose a hero on the select screen) |
+| W / S or arrows | On the map: walk the path to the previous or next level (a level opens when the one before it is cleared) |
 | Space | Jump (hold for height) |
 | X | Your hero's ability: Murpin zaps, Spawn tosses a binky, Bear dashes. The meter in the top-left corner fills as the cooldown ends |
 | Enter or click | Start / confirm |
-| B | On the hero screen: watch the bot play the highlighted level with the highlighted hero (hold F to fast-forward, Esc to pause). It never counts toward your best time |
+| B | On the map: watch the bot play the highlighted level as your hero (hold F to fast-forward, Esc to pause). It never counts toward your best time |
 | Esc | Pause / resume, or back |
 | Backspace | Quit to title (from the pause screen) |
 | M | Sound on / off |
 | - and = | Volume down / up |
 | E | Effects on / off (particles, hit-stop, boss screen shake) for anyone who finds them tiring |
 | R | Toggle the rain |
-| F1 or ` | Debug overlay (hitbox, state, FPS); then F2 = take a hit, F3 = cycle tier, F4 = warp ahead (Act 2, Act 3, boss door) |
+| F1 or ` | Debug overlay (hitbox, state, FPS); then F2 = take a hit, F3 = cycle tier, F4 = warp ahead (Act 2, Act 3, boss door), F5 = open every level on the map (or `BEARIO_UNLOCK=1` natively) |
 
 ## What is in it
 
@@ -38,7 +39,7 @@ Browser build (auto-deployed from `main`): https://aannapureddy.github.io/bear-i
 
 | | |
 |---|---|
-| ![Choose a hero](docs/screenshots/character-select.png) | ![Act 1](docs/screenshots/act1-market.png) |
+| ![The map](docs/screenshots/world-map.png) | ![Act 1](docs/screenshots/act1-market.png) |
 | ![The boss arena](docs/screenshots/boss-arena.png) | ![Results](docs/screenshots/results.png) |
 | ![The Docks](docs/screenshots/docks-act2.png) | ![The Geoduck's arena](docs/screenshots/docks-boss.png) |
 | ![Pioneer Square, street](docs/screenshots/square-street.png) | ![Pioneer Square, underground](docs/screenshots/square-underground.png) |
