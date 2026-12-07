@@ -591,6 +591,80 @@ mod tests {
         square_stretch("street 3", 110, 13, 148);
     }
 
+    // The buried city: walk row 23 in the hall, 29 in the cistern.
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_buried_hall_is_beatable_by_every_hero() {
+        // From the landing under the hatch to the first checkpoint beyond the pit.
+        square_stretch("hall 1", 151, 23, 215);
+        square_stretch("hall 2", 215, 23, 289);
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_cistern_is_crossed_by_dropping_in_and_climbing_out() {
+        let map = square();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 289, 23, Tier::Small);
+            // Past the wall across the hall, back on the hall floor: down and up again.
+            let past = |w: &World| {
+                w.player().pos.x >= 334.0 * 16.0 && w.player().pos.y < 24.0 * 16.0 - 8.0
+            };
+            let run = find_run(start, past, &Search::default())
+                .unwrap_or_else(|| panic!("{hero:?} cannot cross the cistern"));
+            println!("Square cistern, {hero:?}: {:.1} s", secs(run.frames));
+        }
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_last_hall_reaches_the_boss_door_for_every_hero() {
+        square_stretch("hall 3", 334, 23, 351);
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_wall_in_the_hall_cannot_be_hopped_and_the_cistern_has_no_trap() {
+        // Plug the entry hole (rows 24-25, cols 296-301) and nobody gets past the wall in
+        // the hall (cols 310-311, floor to ceiling): the cistern is the only way on.
+        let mut rows: Vec<Vec<char>> = crate::LevelId::Square
+            .source()
+            .lines()
+            .filter(|l| !l.starts_with(';'))
+            .map(|l| l.chars().collect())
+            .collect();
+        for row in rows.iter_mut().skip(24).take(2) {
+            for cell in row.iter_mut().skip(296).take(6) {
+                *cell = '#';
+            }
+        }
+        let plugged: String = rows
+            .iter()
+            .map(|r| r.iter().collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let plugged = Tilemap::parse(&plugged).unwrap();
+        let map = square();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&plugged, hero, 289, 23, Tier::Small);
+            let cfg = Search {
+                max_generations: 220,
+                ..Search::default()
+            };
+            assert!(
+                find_run(start, reached_col(313), &cfg).is_none(),
+                "{hero:?} got over the wall"
+            );
+            // And a player who has dropped into the cistern can always climb back out.
+            let down = start_at(&map, hero, 299, 29, Tier::Small);
+            let out = |w: &World| w.player().pos.y < 24.0 * 16.0 - 8.0;
+            assert!(
+                find_run(down, out, &Search::default()).is_some(),
+                "{hero:?} is stuck in the cistern"
+            );
+        }
+    }
+
     // ---- Level 2: The Docks
 
     fn docks() -> Tilemap {
