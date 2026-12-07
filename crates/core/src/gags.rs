@@ -1,0 +1,197 @@
+//! Seattle gags and one-liners: pure data and timing, no drawing.
+//!
+//! Nothing here touches the simulation. The renderer asks "where is the gull?" and "which
+//! line do I show?"; both answers depend only on the tick, the camera or a counter, so
+//! they are reproducible and tested. No real brands anywhere: landmarks (Pike Place, the
+//! Gum Wall, the Space Needle) are places, not products.
+
+use crate::TILE;
+
+/// Columns where a bronze market pig sits on the ground (checked free in the level by a test).
+pub const PIG_COLS: [i32; 2] = [60, 336];
+
+/// Ticks between gull flights, and how long one crossing takes.
+pub const GULL_PERIOD: u64 = 900;
+pub const GULL_FLIGHT: u64 = 460;
+/// Gull distance travelled per flight, in pixels (a little wider than the view).
+const GULL_SPAN: f32 = 380.0;
+/// The fish stalls (Act 2A, columns 100 to 186): a gull here is carrying lunch.
+const STALLS: (f32, f32) = (100.0 * TILE as f32, 186.0 * TILE as f32);
+
+/// A gull in flight (top-left of its 32x24 frame is not used: x is its centre, y its feet).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Gull {
+    pub x: f32,
+    pub y: f32,
+    /// Carrying a fish it just stole from a stall.
+    pub fish: bool,
+}
+
+/// The gull crossing the screen at `tick`, if one is up. It flies right to left across the
+/// view the camera shows at `cam_x`, bobbing, and carries a fish while over the fish stalls.
+pub fn gull(tick: u64, cam_x: f32) -> Option<Gull> {
+    let phase = tick % GULL_PERIOD;
+    if phase >= GULL_FLIGHT {
+        return None;
+    }
+    let t = phase as f32 / GULL_FLIGHT as f32;
+    let x = cam_x + GULL_SPAN - 20.0 - t * GULL_SPAN;
+    let y = 46.0 + (phase as f32 / 14.0).sin() * 6.0;
+    Some(Gull {
+        x,
+        y,
+        fish: (STALLS.0..STALLS.1).contains(&x),
+    })
+}
+
+/// Death one-liners, cycled in order so repeated deaths never repeat a joke early.
+pub const DEATH_LINES: [&str; 16] = [
+    "You got Seattle Frozen",
+    "It's not raining, it's misting",
+    "The Sound is colder than it looks",
+    "A seagull saw everything",
+    "Have you tried not falling?",
+    "That was a very Seattle way to go",
+    "Your umbrella was in the other bag",
+    "The ferry left without you",
+    "Traffic on the bridge. Again.",
+    "Fish were thrown. Mistakes were made.",
+    "The octopus will not be taking questions",
+    "Please enjoy this complimentary drizzle",
+    "Even the pig is judging you",
+    "Pro tip: gravity is undefeated",
+    "Somebody call a very polite tow truck",
+    "Medium roast, extra regret",
+];
+
+/// Lines for the title screen and the page while the game downloads.
+pub const LOADING_LINES: [&str; 10] = [
+    "Seattle. Pike Place. Burping sea creatures.",
+    "Loading rain...",
+    "Warming up the coffee...",
+    "Untangling the gum wall...",
+    "Fresh fish, fresh burps.",
+    "Waiting for the ferry...",
+    "Now with 40% more drizzle.",
+    "Finding parking near the market...",
+    "Everything is within walking distance, uphill.",
+    "The octopus has been expecting you.",
+];
+
+/// The line for the `n`th death of this run (1-based; 0 counts as the first).
+pub fn death_line(n: u32) -> &'static str {
+    DEATH_LINES[(n.max(1) as usize - 1) % DEATH_LINES.len()]
+}
+
+/// The title-screen line for the `n`th visit this session.
+pub fn loading_line(n: u32) -> &'static str {
+    LOADING_LINES[n as usize % LOADING_LINES.len()]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{level::Tilemap, Tile};
+    use std::collections::HashSet;
+
+    #[test]
+    fn a_gull_crosses_right_to_left_then_goes_away() {
+        let cam = 500.0;
+        let first = gull(0, cam).expect("a gull at the start of its flight");
+        let mid = gull(GULL_FLIGHT / 2, cam).unwrap();
+        let last = gull(GULL_FLIGHT - 1, cam).unwrap();
+        assert!(
+            first.x > cam + 320.0 - 40.0,
+            "enters from the right: {}",
+            first.x
+        );
+        assert!(first.x > mid.x && mid.x > last.x, "flies right to left");
+        assert!(last.x < cam, "leaves on the left: {}", last.x);
+        assert!(gull(GULL_FLIGHT, cam).is_none(), "gone until the next one");
+        assert!(gull(GULL_PERIOD, cam).is_some(), "and back again");
+    }
+
+    #[test]
+    fn the_gull_stays_in_the_sky_and_only_has_a_fish_over_the_stalls() {
+        for t in 0..GULL_FLIGHT {
+            let g = gull(t, 0.0).unwrap();
+            assert!((38.0..=54.0).contains(&g.y), "y {}", g.y);
+            assert!(!g.fish, "no fish at the start of the level");
+        }
+        assert!(
+            gull(GULL_FLIGHT / 2, 2000.0).unwrap().fish,
+            "over the stalls"
+        );
+        assert!(
+            !gull(GULL_FLIGHT / 2, 4000.0).unwrap().fish,
+            "past the stalls"
+        );
+    }
+
+    #[test]
+    fn the_lines_are_unique_short_and_brand_free() {
+        // A few obvious ones; the rule is no real brands, which a review keeps honest.
+        let banned = [
+            "starbucks",
+            "amazon",
+            "microsoft",
+            "boeing",
+            "costco",
+            "nordstrom",
+            "google",
+            "nike",
+            "uber",
+            "tesla",
+            "apple",
+            "facebook",
+            "meta ",
+            "nintendo",
+            "mario",
+        ];
+        let all: Vec<&str> = DEATH_LINES
+            .iter()
+            .chain(LOADING_LINES.iter())
+            .copied()
+            .collect();
+        let unique: HashSet<_> = all.iter().collect();
+        assert_eq!(unique.len(), all.len(), "no duplicate lines");
+        for line in &all {
+            assert!(line.len() <= 46, "{line:?} will not fit on screen");
+            let lower = line.to_lowercase();
+            for b in banned {
+                assert!(!lower.contains(b), "{line:?} names a brand: {b}");
+            }
+        }
+    }
+
+    #[test]
+    fn death_lines_cycle_in_order() {
+        assert_eq!(death_line(0), DEATH_LINES[0]);
+        assert_eq!(death_line(1), DEATH_LINES[0]);
+        assert_eq!(death_line(2), DEATH_LINES[1]);
+        assert_eq!(death_line(17), DEATH_LINES[0]);
+        assert_eq!(loading_line(10), LOADING_LINES[0]);
+    }
+
+    #[test]
+    fn the_pigs_stand_on_open_floor_in_the_real_level() {
+        let map = Tilemap::parse(include_str!("../../../assets/levels/level1.txt")).unwrap();
+        for col in PIG_COLS {
+            for dc in -1..=1 {
+                // Floor underneath, nothing in the way at standing height, and not in a pit.
+                assert_eq!(
+                    map.tile_at(col + dc, 10),
+                    Tile::Solid,
+                    "floor at {}",
+                    col + dc
+                );
+                assert_eq!(
+                    map.tile_at(col + dc, 9),
+                    Tile::Empty,
+                    "clear at {}",
+                    col + dc
+                );
+            }
+        }
+    }
+}

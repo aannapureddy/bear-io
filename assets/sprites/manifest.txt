@@ -149,3 +149,7 @@ anim fx.fish fx 6 1 1 loop
 anim fx.flop fx 7 2 6 loop
 anim fx.webglob fx 8 1 1 loop
 anim fx.webpuddle fx 9 1 1 loop
+sheet decor decor.png 32 24
+anim decor.pig decor 0 2 1 loop
+anim decor.gull decor 1 2 8 loop
+anim decor.gull_fish decor 2 2 8 loop

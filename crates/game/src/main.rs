@@ -157,6 +157,8 @@ async fn main() {
     let mut game: Option<Game> = None;
     let mut show_debug = false;
     let mut audio = audio::Audio::new();
+    // Counts returns to the title, so its line changes each visit.
+    let mut visits: u32 = 0;
 
     loop {
         if is_key_pressed(KeyCode::F1) || is_key_pressed(KeyCode::GraveAccent) {
@@ -176,7 +178,10 @@ async fn main() {
                 audio.play(Cue::UiConfirm);
                 game = Some(Game::new(hero));
             }
-            Some(FlowEvent::ReturnedToTitle) => game = None,
+            Some(FlowEvent::ReturnedToTitle) => {
+                game = None;
+                visits += 1;
+            }
             None => {}
         }
         if before == Screen::Playing && flow.screen == Screen::Paused {
@@ -221,9 +226,9 @@ async fn main() {
         audio.set_music(track);
 
         match (flow.screen, game.as_mut()) {
-            (Screen::Title, _) => screens::draw_title(),
+            (Screen::Title, _) => screens::draw_title(visits),
             (Screen::Results, Some(g)) => screens::draw_results(flow.hero, g.world.stats()),
-            (Screen::Results, None) => screens::draw_title(),
+            (Screen::Results, None) => screens::draw_title(visits),
             (Screen::CharSelect, _) => screens::draw_char_select(flow.hero),
             (Screen::Playing | Screen::Paused, Some(g)) => {
                 let cam = g.world.camera();
@@ -252,7 +257,7 @@ async fn main() {
                 }
             }
             // Unreachable by construction (BeginLevel always creates a game).
-            (Screen::Playing | Screen::Paused, None) => screens::draw_title(),
+            (Screen::Playing | Screen::Paused, None) => screens::draw_title(visits),
         }
         if let Some(text) = audio.toast() {
             screens::draw_toast(&text);

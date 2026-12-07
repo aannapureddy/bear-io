@@ -6,11 +6,23 @@
   <title>bear-io</title>
   <style>
     html, body, canvas { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #1a1a2e; }
-    canvas { position: absolute; image-rendering: pixelated; }
+    canvas { position: absolute; image-rendering: pixelated; z-index: 1; }
+    /* Sits behind the canvas, which is transparent until the game paints its first frame. */
+    #loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      color: #a9aec4; font: 18px/1.4 ui-monospace, Menlo, monospace; text-align: center; padding: 0 24px; }
   </style>
 </head>
 <body>
+  <div id="loading"></div>
   <canvas id="glcanvas" tabindex="1"></canvas>
+  <script>
+    // A rotating line while the wasm downloads (the list mirrors LOADING_LINES in bear-core).
+    (function () {
+      var lines = ["Loading rain...", "Warming up the coffee...", "Untangling the gum wall...",
+        "Waiting for the ferry...", "Finding parking near the market...", "Fresh fish, fresh burps."];
+      document.getElementById("loading").textContent = lines[Math.floor(Math.random() * lines.length)];
+    })();
+  </script>
   <!-- macroquad JS glue (vendored, pinned to the macroquad version in Cargo.toml) -->
   <script src="mq_js_bundle.js"></script>
   <script>load("bear-io.wasm");</script>

@@ -1,7 +1,7 @@
 //! Title, character-select and pause screens. Drawn in window space (crisp text
 //! at any size) over a dark backdrop; the pixel view is only used while playing.
 
-use bear_core::{format_time, Hero, RunStats};
+use bear_core::{death_line, format_time, EnemyKind, Hero, RunStats};
 use macroquad::prelude::*;
 
 const BACKDROP: Color = Color::new(0.07, 0.08, 0.14, 1.0);
@@ -28,17 +28,12 @@ fn centered(text: &str, y: f32, size: f32, color: Color) {
     draw_text(text, (screen_width() - m.width) / 2.0, y, size, color);
 }
 
-pub fn draw_title() {
+pub fn draw_title(visit: u32) {
     clear_background(BACKDROP);
     let h = screen_height();
     let u = unit();
     centered("BEAR-IO", h * 0.42, u * 0.16, WHITE);
-    centered(
-        "Seattle. Pike Place. Burping sea creatures.",
-        h * 0.52,
-        u * 0.04,
-        DIM,
-    );
+    centered(bear_core::loading_line(visit), h * 0.52, u * 0.04, DIM);
     // Blink the prompt.
     if (get_time() * 1.6) as i64 % 2 == 0 {
         centered("Press Enter or click to start", h * 0.72, u * 0.05, WHITE);
@@ -98,21 +93,11 @@ pub fn draw_char_select(selected: Hero) {
     );
 }
 
-/// Placeholder death one-liners (real writing arrives with the M4 gags).
-const DEATH_LINES: [&str; 6] = [
-    "You got Seattle Frozen",
-    "It's not raining, it's misting",
-    "The Sound is colder than it looks",
-    "A seagull saw everything",
-    "Have you tried not falling?",
-    "That was a very Seattle way to go",
-];
-
 /// A one-liner while the hero is down; `deaths` picks the line.
 pub fn draw_death_line(deaths: u32) {
     let h = screen_height();
     let u = unit();
-    let line = DEATH_LINES[(deaths.max(1) as usize - 1) % DEATH_LINES.len()];
+    let line = death_line(deaths);
     let size = u * 0.06;
     let m = measure_text(line, None, size as u16, 1.0);
     let pad = u * 0.03;
@@ -189,4 +174,26 @@ pub fn draw_pause_overlay() {
         u * 0.04,
         DIM,
     );
+    centered(
+        "M: sound on/off     - and =: volume     R: rain",
+        h * 0.62,
+        u * 0.032,
+        DIM,
+    );
+    // Who you will meet (the names live in bear-core, one constant for the pedestrian).
+    let names: Vec<&str> = [
+        EnemyKind::Crab,
+        EnemyKind::Octopus,
+        EnemyKind::Spider,
+        EnemyKind::Junkie,
+        EnemyKind::TechBro,
+        EnemyKind::Barista,
+        EnemyKind::Fishmonger,
+    ]
+    .iter()
+    .map(|k| k.display_name())
+    .collect();
+    centered("Locals", h * 0.74, u * 0.035, WHITE);
+    centered(&names[..4].join("  -  "), h * 0.80, u * 0.03, DIM);
+    centered(&names[4..].join("  -  "), h * 0.85, u * 0.03, DIM);
 }

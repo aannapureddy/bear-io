@@ -11,6 +11,11 @@ use crate::{
     DT, TILE,
 };
 
+/// The in-game name of the pedestrian whose internal id is `Junkie`. This is the one place
+/// to change it: the pause screen and everything else reads it from here.
+/// PROVISIONAL: the owner picks the final name (issue #43).
+pub const JUNKIE_NAME: &str = "Sleepy Commuter";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EnemyKind {
     Crab,
@@ -20,6 +25,21 @@ pub enum EnemyKind {
     TechBro,
     Barista,
     Fishmonger,
+}
+
+impl EnemyKind {
+    /// The name shown to the player.
+    pub fn display_name(self) -> &'static str {
+        match self {
+            EnemyKind::Crab => "Burping Crab",
+            EnemyKind::Octopus => "Little Octopus",
+            EnemyKind::Spider => "Ceiling Spider",
+            EnemyKind::Junkie => JUNKIE_NAME,
+            EnemyKind::TechBro => "Scooter Tech-Bro",
+            EnemyKind::Barista => "Latte Barista",
+            EnemyKind::Fishmonger => "Fishmonger",
+        }
+    }
 }
 
 /// The one throwing machine behind both the barista and the fishmonger. They
@@ -741,6 +761,19 @@ impl Enemy {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_enemy_has_a_distinct_display_name_and_the_junkie_uses_the_constant() {
+        use super::{EnemyKind::*, JUNKIE_NAME};
+        let kinds = [Crab, Octopus, Spider, Junkie, TechBro, Barista, Fishmonger];
+        let names: std::collections::HashSet<_> = kinds.iter().map(|k| k.display_name()).collect();
+        assert_eq!(names.len(), kinds.len());
+        assert_eq!(Junkie.display_name(), JUNKIE_NAME);
+        // The internal id must never leak into the UI.
+        for k in kinds {
+            assert!(!k.display_name().to_lowercase().contains("junkie"));
+        }
+    }
+
     use super::*;
 
     fn map(rows: &[&str]) -> Tilemap {

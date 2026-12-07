@@ -6,7 +6,7 @@ use bear_core::{
 };
 use macroquad::prelude::*;
 
-use bear_core::{boss_pose_key, enemy_pose};
+use bear_core::{boss_pose_key, enemy_pose, gull, PIG_COLS};
 
 use crate::screens::hero_color;
 use crate::sprites::Sprites;
@@ -36,6 +36,38 @@ fn draw_parallax(sprites: &Sprites, cam_x: f32) {
         while x < cam_x + VIEW_W as f32 {
             sprites.draw_tl(clip, 0, x.round(), y);
             x += w;
+        }
+    }
+}
+
+/// Seattle gags that do nothing but look good: the bronze pigs and the gull.
+fn draw_gags(world: &World, sprites: &Sprites) {
+    let t = TILE as f32;
+    let cam = world.camera();
+    if let Some(pig) = sprites.pig {
+        for col in PIG_COLS {
+            let x = col as f32 * t + t / 2.0;
+            if x > cam.x - 32.0 && x < cam.x + VIEW_W as f32 + 32.0 {
+                // Sparkles twice a second, like a well-petted nose.
+                sprites.draw(
+                    pig,
+                    60 * ((world.tick() / 30) % 2),
+                    x,
+                    10.0 * t,
+                    false,
+                    WHITE,
+                );
+            }
+        }
+    }
+    if let Some(g) = gull(world.tick(), cam.x) {
+        let clip = if g.fish {
+            sprites.gull_fish
+        } else {
+            sprites.gull
+        };
+        if let Some(clip) = clip {
+            sprites.draw(clip, world.tick(), g.x.round(), g.y.round(), false, WHITE);
         }
     }
 }
@@ -193,6 +225,8 @@ pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook) {
     }
 
     // Enemies (live state).
+    draw_gags(world, sprites);
+
     for (i, e) in world.enemies().iter().enumerate() {
         let (x, y) = (e.pos.x.round(), e.pos.y.round());
         let (w, h) = (e.size().x, e.size().y);

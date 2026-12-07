@@ -41,6 +41,7 @@ const SHEETS: &[(&str, &[u8])] = &[
     sheet!("boss.png"),
     sheet!("items.png"),
     sheet!("fx.png"),
+    sheet!("decor.png"),
 ];
 
 const MANIFEST: &str = include_str!("../../../assets/sprites/manifest.txt");
@@ -76,6 +77,9 @@ pub struct Sprites {
     boss_clips: [Option<usize>; 7],
     item_clips: [Option<usize>; 4],
     fx_clips: [Option<usize>; 10],
+    pub pig: Option<usize>,
+    pub gull: Option<usize>,
+    pub gull_fish: Option<usize>,
 }
 
 impl Sprites {
@@ -143,6 +147,11 @@ impl Sprites {
             bg_far: find("bg.far"),
             bg_mid: find("bg.mid"),
         };
+        let (pig, gull, gull_fish) = (
+            manifest.anim_index("decor.pig"),
+            manifest.anim_index("decor.gull"),
+            manifest.anim_index("decor.gull_fish"),
+        );
         Self {
             art,
             manifest,
@@ -152,6 +161,9 @@ impl Sprites {
             boss_clips,
             item_clips,
             fx_clips,
+            pig,
+            gull,
+            gull_fish,
         }
     }
 
