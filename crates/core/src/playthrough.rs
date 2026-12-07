@@ -488,4 +488,40 @@ mod tests {
         assert!(ok * 100 / total >= 35, "only {ok}/{total} patterns cross");
         assert!(waits_with_a_way * 100 / waits >= 60);
     }
+
+    /// The simulation must be a small slice of a 16.6 ms frame, even on slow phones and in
+    /// wasm (roughly 2-3x slower than native release). Steps the real level through the
+    /// whole boss approach with the boss awake and measures the worst step and the mean.
+    #[test]
+    #[ignore = "timing: run with `make playthrough` (release)"]
+    fn a_simulation_step_costs_a_small_slice_of_a_frame() {
+        let mut w = World::new(level1(), Hero::Bear);
+        let run = Input {
+            right: true,
+            ..Input::default()
+        };
+        let hop = Input {
+            right: true,
+            jump: true,
+            ..Input::default()
+        };
+        let mut worst = std::time::Duration::ZERO;
+        let start = std::time::Instant::now();
+        let mut steps = 0u32;
+        for i in 0..20_000u32 {
+            // Run and hop so the camera, enemies and projectiles all see action; reset when
+            // dead or finished so the whole run is spent in play.
+            let t = std::time::Instant::now();
+            w.step(if i % 40 < 6 { &hop } else { &run });
+            worst = worst.max(t.elapsed());
+            steps += 1;
+            if w.is_won() || i % 3000 == 2999 {
+                w = World::new(level1(), Hero::Bear);
+            }
+        }
+        let mean = start.elapsed() / steps;
+        println!("sim step: mean {mean:?}, worst {worst:?}");
+        assert!(mean.as_micros() < 400, "mean step {mean:?}");
+        assert!(worst.as_micros() < 3000, "worst step {worst:?}");
+    }
 }
