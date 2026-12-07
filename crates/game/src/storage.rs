@@ -93,10 +93,9 @@ mod tests {
         // Single test touching the env var, so no race with other tests.
         std::env::set_var("BEARIO_SAVE", &file);
         assert_eq!(load(), Save::default(), "nothing saved yet");
-        let save = Save {
-            hero: Some(Hero::Bear),
-            best_frames: Some(12_345),
-        };
+        let mut save = Save::default();
+        save.set_hero(Hero::Bear);
+        save.record_win(bear_core::LevelId::Docks, 12_345);
         store(&save);
         assert_eq!(load(), save);
         std::fs::write(&file, "\u{0}garbage\u{ff}").unwrap();

@@ -6,7 +6,7 @@
 //! Parsing is deliberately forgiving (unknown keys and bad values are ignored) so a save
 //! from a newer or older version never crashes the game.
 
-use crate::Hero;
+use crate::{Hero, LevelId};
 
 /// A time of zero or one beyond this many steps (about 9 hours) cannot be real.
 const MAX_FRAMES: u64 = 2_000_000;
@@ -15,48 +15,69 @@ const MAX_FRAMES: u64 = 2_000_000;
 pub struct Save {
     /// The hero chosen last time.
     pub hero: Option<Hero>,
-    /// The fastest win, in simulation steps.
-    pub best_frames: Option<u64>,
+    /// The level chosen last time.
+    pub level: Option<LevelId>,
+    /// The fastest win of each level, in simulation steps (index = level number - 1).
+    best: [Option<u64>; 3],
 }
 
 fn hero_key(h: Hero) -> String {
     h.name().to_lowercase()
 }
 
+fn slot(level: LevelId) -> usize {
+    usize::from(level.number()) - 1
+}
+
+fn valid_time(f: u64) -> bool {
+    (1..=MAX_FRAMES).contains(&f)
+}
+
 impl Save {
-    /// Read a save; anything unrecognised is ignored.
+    /// Read a save; anything unrecognised is ignored. The old single `best=` line (from
+    /// before there were more levels) is the best time of level 1.
     pub fn parse(text: &str) -> Save {
         let mut save = Save::default();
         for line in text.lines().take(64) {
             let Some((key, value)) = line.split_once('=') else {
                 continue;
             };
-            let value = value.trim();
-            match key.trim() {
+            let (key, value) = (key.trim(), value.trim());
+            match key {
                 "hero" => {
                     save.hero = Hero::ALL.into_iter().find(|h| hero_key(*h) == value);
                 }
-                "best" => {
-                    save.best_frames = value
-                        .parse::<u64>()
-                        .ok()
-                        .filter(|f| (1..=MAX_FRAMES).contains(f));
+                "level" => save.level = LevelId::from_key(value),
+                "best" => save.best[0] = value.parse().ok().filter(|f| valid_time(*f)),
+                _ => {
+                    if let Some(level) = key.strip_prefix("best").and_then(LevelId::from_key) {
+                        save.best[slot(level)] = value.parse().ok().filter(|f| valid_time(*f));
+                    }
                 }
-                _ => {}
             }
         }
         save
     }
 
     pub fn to_text(&self) -> String {
-        let mut out = String::from("bear-io save v1\n");
+        let mut out = String::from("bear-io save v2\n");
         if let Some(h) = self.hero {
             out += &format!("hero={}\n", hero_key(h));
         }
-        if let Some(b) = self.best_frames {
-            out += &format!("best={b}\n");
+        if let Some(l) = self.level {
+            out += &format!("level={}\n", l.key());
+        }
+        for level in LevelId::ALL {
+            if let Some(b) = self.best[slot(level)] {
+                out += &format!("best{}={b}\n", level.key());
+            }
         }
         out
+    }
+
+    /// The fastest win of `level`, if there is one.
+    pub fn best_for(&self, level: LevelId) -> Option<u64> {
+        self.best[slot(level)]
     }
 
     /// Remember the hero; true if that changed anything (so the caller knows to save).
@@ -66,15 +87,23 @@ impl Save {
         changed
     }
 
-    /// Record a win. Returns true if it is a new best (and so worth saving).
-    pub fn record_win(&mut self, frames: u64) -> bool {
-        if !(1..=MAX_FRAMES).contains(&frames) {
+    /// Remember the level; true if that changed anything.
+    pub fn set_level(&mut self, level: LevelId) -> bool {
+        let changed = self.level != Some(level);
+        self.level = Some(level);
+        changed
+    }
+
+    /// Record a win of `level`. Returns true if it is a new best (and so worth saving).
+    pub fn record_win(&mut self, level: LevelId, frames: u64) -> bool {
+        if !valid_time(frames) {
             return false;
         }
-        match self.best_frames {
-            Some(best) if best <= frames => false,
+        let best = &mut self.best[slot(level)];
+        match *best {
+            Some(b) if b <= frames => false,
             _ => {
-                self.best_frames = Some(frames);
+                *best = Some(frames);
                 true
             }
         }
@@ -87,12 +116,27 @@ mod tests {
 
     #[test]
     fn a_save_round_trips() {
-        let s = Save {
+        let mut s = Save {
             hero: Some(Hero::Spawn),
-            best_frames: Some(14_321),
+            level: Some(LevelId::Docks),
+            ..Save::default()
         };
+        s.record_win(LevelId::Market, 14_321);
+        s.record_win(LevelId::Square, 9_000);
         assert_eq!(Save::parse(&s.to_text()), s);
         assert_eq!(Save::parse(&Save::default().to_text()), Save::default());
+    }
+
+    #[test]
+    fn an_old_single_best_is_the_time_of_level_one() {
+        let s = Save::parse("bear-io save v1\nhero=bear\nbest=12345\n");
+        assert_eq!(s.hero, Some(Hero::Bear));
+        assert_eq!(s.best_for(LevelId::Market), Some(12_345));
+        assert_eq!(s.best_for(LevelId::Docks), None);
+        assert!(
+            s.to_text().contains("best1=12345"),
+            "rewritten in the new format"
+        );
     }
 
     #[test]
@@ -107,42 +151,53 @@ mod tests {
             "best=99999999999999999999999",
             "best=0",
             "best=2000001",
+            "best2=0\nbest9=5\nbest=x\nlevel=7",
             "héro=bear\nbest=∞",
             &"x=y\n".repeat(10_000),
         ] {
             let s = Save::parse(junk);
-            assert!(
-                s.hero.is_none() && s.best_frames.is_none(),
-                "{junk:?} gave {s:?}"
-            );
+            assert_eq!(s, Save::default(), "{junk:?} gave {s:?}");
         }
     }
 
     #[test]
     fn unknown_keys_and_a_future_version_are_tolerated() {
-        let s = Save::parse("bear-io save v9\nhero=bear\nsound=off\nbest=500\nfuture=yes\n");
+        let s = Save::parse("bear-io save v9\nhero=bear\nsound=off\nbest3=500\nfuture=yes\n");
         assert_eq!(s.hero, Some(Hero::Bear));
-        assert_eq!(s.best_frames, Some(500));
+        assert_eq!(s.best_for(LevelId::Square), Some(500));
     }
 
     #[test]
-    fn only_a_faster_win_is_a_new_best() {
+    fn each_level_keeps_its_own_best_and_only_a_faster_win_counts() {
         let mut s = Save::default();
-        assert!(s.record_win(9000), "the first win is the best so far");
-        assert!(!s.record_win(9000), "a tie is not a record");
-        assert!(!s.record_win(9500));
-        assert!(s.record_win(8999));
-        assert_eq!(s.best_frames, Some(8999));
-        assert!(!s.record_win(0), "nonsense times are refused");
-        assert!(!s.record_win(MAX_FRAMES + 1));
-        assert_eq!(s.best_frames, Some(8999));
+        assert!(
+            s.record_win(LevelId::Docks, 9000),
+            "the first win is the best so far"
+        );
+        assert!(!s.record_win(LevelId::Docks, 9000), "a tie is not a record");
+        assert!(!s.record_win(LevelId::Docks, 9500));
+        assert!(s.record_win(LevelId::Docks, 8999));
+        assert!(
+            s.record_win(LevelId::Market, 20_000),
+            "a slower time on another level is still its first"
+        );
+        assert_eq!(s.best_for(LevelId::Docks), Some(8999));
+        assert_eq!(s.best_for(LevelId::Market), Some(20_000));
+        assert!(
+            !s.record_win(LevelId::Docks, 0),
+            "nonsense times are refused"
+        );
+        assert!(!s.record_win(LevelId::Docks, MAX_FRAMES + 1));
+        assert_eq!(s.best_for(LevelId::Docks), Some(8999));
     }
 
     #[test]
-    fn choosing_the_same_hero_again_changes_nothing() {
+    fn choosing_the_same_hero_or_level_again_changes_nothing() {
         let mut s = Save::default();
         assert!(s.set_hero(Hero::Bear));
         assert!(!s.set_hero(Hero::Bear));
         assert!(s.set_hero(Hero::Murpin));
+        assert!(s.set_level(LevelId::Square));
+        assert!(!s.set_level(LevelId::Square));
     }
 }

@@ -177,6 +177,9 @@ async fn main() {
     if let Some(hero) = save.hero {
         flow.hero = hero;
     }
+    if let Some(level) = save.level {
+        flow.level = level;
+    }
     let mut new_best = false;
     let mut game: Option<Game> = None;
     let mut show_debug = false;
@@ -200,7 +203,7 @@ async fn main() {
                 audio.play(Cue::UiConfirm);
             }
             Some(FlowEvent::BeginLevel(hero, level)) => {
-                if save.set_hero(hero) {
+                if save.set_hero(hero) | save.set_level(level) {
                     storage::store(&save);
                 }
                 audio.unlock().await; // in case the title press was skipped
@@ -255,10 +258,7 @@ async fn main() {
                     }
                 }
                 if g.world.is_won() && flow.screen == Screen::Playing {
-                    // Best times are per level once the save learns them (the next change);
-                    // until then only the market's time is recorded.
-                    new_best =
-                        g.level == LevelId::Market && save.record_win(g.world.stats().frames);
+                    new_best = save.record_win(g.level, g.world.stats().frames);
                     if new_best {
                         storage::store(&save);
                     }
@@ -280,7 +280,7 @@ async fn main() {
                 flow.hero,
                 flow.level,
                 g.world.stats(),
-                save.best_frames,
+                save.best_for(flow.level),
                 new_best,
                 &sprites,
             ),
