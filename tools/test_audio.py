@@ -42,7 +42,9 @@ class AudioTests(unittest.TestCase):
 
     def test_music_loops_are_whole_bars_and_close_at_the_seam(self):
         for n, bpm in (("music_level", 124), ("music_level_fast", 124 * 1.3), ("music_boss", 150),
-                       ("music_docks", 100), ("music_docks_fast", 100 * 1.3), ("music_geoduck", 138)):
+                       ("music_docks", 100), ("music_docks_fast", 100 * 1.3), ("music_geoduck", 138),
+                       ("music_square", 112), ("music_square_fast", 112 * 1.3), ("music_underground", 76),
+                       ("music_ratking", 148)):
             s, sr = load(n)
             bar = round(4 * 60.0 / bpm * sr)
             self.assertEqual(len(s), bar * 8, f"{n} must be exactly 8 bars")

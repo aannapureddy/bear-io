@@ -48,6 +48,10 @@ cues! {
     TellRat => "tell_rat",
     ThrowAnchor => "throw_anchor",
     Spout => "spout",
+    Scurry => "scurry",
+    Drip => "drip",
+    Clink => "clink",
+    RatKingRoar => "roar_ratking",
     Bonk => "bonk",
     PickupDurpin => "pickup_durpin",
     PickupMilk => "pickup_milk",
@@ -103,6 +107,8 @@ pub fn cue_for(event: &Event) -> Option<Cue> {
             _ => Cue::TellSmall,
         },
         Event::Spout => Cue::Spout,
+        Event::Scurry => Cue::Scurry,
+        Event::Roar => Cue::RatKingRoar,
         Event::Bonk => Cue::Bonk,
         Event::PowerUp(ItemKind::Durpin) => Cue::PickupDurpin,
         Event::PowerUp(ItemKind::Milk) => Cue::PickupMilk,
@@ -134,16 +140,25 @@ pub enum Music {
     DocksLevel,
     DocksFast,
     DocksBoss,
+    /// Pioneer Square: the street, the buried city under it, the Binky mix, the Rat King.
+    SquareStreet,
+    SquareUnder,
+    SquareFast,
+    SquareBoss,
 }
 
 impl Music {
-    pub const TRACKS: [Music; 6] = [
+    pub const TRACKS: [Music; 10] = [
         Music::Level,
         Music::LevelFast,
         Music::Boss,
         Music::DocksLevel,
         Music::DocksFast,
         Music::DocksBoss,
+        Music::SquareStreet,
+        Music::SquareUnder,
+        Music::SquareFast,
+        Music::SquareBoss,
     ];
 
     /// The file stem, or `None` for silence.
@@ -156,28 +171,83 @@ impl Music {
             Music::DocksLevel => Some("music_docks"),
             Music::DocksFast => Some("music_docks_fast"),
             Music::DocksBoss => Some("music_geoduck"),
+            Music::SquareStreet => Some("music_square"),
+            Music::SquareUnder => Some("music_underground"),
+            Music::SquareFast => Some("music_square_fast"),
+            Music::SquareBoss => Some("music_ratking"),
         }
     }
 }
 
 /// The track for the world as it is now, in a level of `theme`.
 pub fn music_for(world: &World, theme: Theme) -> Music {
-    let docks = theme == Theme::Docks;
     if let Some(boss) = world.boss() {
         match boss.state {
             BossState::Dormant => {}
             BossState::Defeated(_) => return Music::Silence,
-            _ if docks => return Music::DocksBoss,
-            _ => return Music::Boss,
+            _ => {
+                return match theme {
+                    Theme::Market => Music::Boss,
+                    Theme::Docks => Music::DocksBoss,
+                    Theme::Square => Music::SquareBoss,
+                }
+            }
         }
     }
-    match (world.is_won(), world.player().is_starred(), docks) {
-        (true, _, _) => Music::Silence,
-        (_, true, true) => Music::DocksFast,
-        (_, true, false) => Music::LevelFast,
-        (_, false, true) => Music::DocksLevel,
-        _ => Music::Level,
+    if world.is_won() {
+        return Music::Silence;
     }
+    let starred = world.player().is_starred();
+    match (theme, starred) {
+        (Theme::Market, false) => Music::Level,
+        (Theme::Market, true) => Music::LevelFast,
+        (Theme::Docks, false) => Music::DocksLevel,
+        (Theme::Docks, true) => Music::DocksFast,
+        (Theme::Square, true) => Music::SquareFast,
+        // The street has a tune of its own; below it the music drops away to something eerie.
+        (Theme::Square, false) if in_the_underground(world, theme) => Music::SquareUnder,
+        (Theme::Square, false) => Music::SquareStreet,
+    }
+}
+
+/// Is the player below the street, where the lights go out?
+pub fn in_the_underground(world: &World, theme: Theme) -> bool {
+    theme
+        .underground_row()
+        .is_some_and(|row| world.player().pos.y >= row as f32 * crate::TILE as f32)
+}
+
+/// A sound the place itself makes now and then, with nothing to cause it: water dripping in
+/// the buried city, and a lantern chain clinking when you pass one. Pure and deterministic:
+/// the same tick in the same place always gives the same answer.
+pub fn ambient_cue(world: &World, theme: Theme) -> Option<Cue> {
+    if !in_the_underground(world, theme) || world.is_dead() || world.is_won() {
+        return None;
+    }
+    let tick = world.tick();
+    // A drip about every three seconds, never on a predictable beat.
+    let mut h = tick.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    h ^= h >> 29;
+    h = h.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    h ^= h >> 32;
+    if h % 180 == 0 {
+        return Some(Cue::Drip);
+    }
+    // A lantern within three tiles sideways (and a hall's height up) sways and clinks every
+    // 1.5 s.
+    if tick % 90 == 45 {
+        let me = world.player().center();
+        let t = crate::TILE as f32;
+        let near = world.map().spawns().iter().any(|s| {
+            s.kind == crate::SpawnKind::Lamp
+                && (me.x - (s.col as f32 + 0.5) * t).abs() < 3.0 * t
+                && (me.y - (s.row as f32 + 0.5) * t).abs() < 8.0 * t
+        });
+        if near {
+            return Some(Cue::Clink);
+        }
+    }
+    None
 }
 
 /// The most the audio files may weigh in total, bytes: three levels of music and effects
@@ -307,6 +377,20 @@ mod tests {
             (Music::DocksLevel, "music_docks"),
             (Music::DocksFast, "music_docks_fast"),
             (Music::DocksBoss, "music_geoduck"),
+        ] {
+            assert_eq!(m.file(), Some(file));
+        }
+    }
+
+    #[test]
+    fn the_square_has_its_own_sounds_and_music() {
+        assert_eq!(cue_for(&Event::Scurry), Some(Cue::Scurry));
+        assert_eq!(cue_for(&Event::Roar), Some(Cue::RatKingRoar));
+        for (m, file) in [
+            (Music::SquareStreet, "music_square"),
+            (Music::SquareUnder, "music_underground"),
+            (Music::SquareFast, "music_square_fast"),
+            (Music::SquareBoss, "music_ratking"),
         ] {
             assert_eq!(m.file(), Some(file));
         }

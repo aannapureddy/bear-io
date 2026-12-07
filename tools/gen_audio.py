@@ -218,6 +218,18 @@ def build_sfx():
                          tone("square", 760, 1150, 0.34, 0.3, duty=0.2, vib=0.1, vib_hz=19, curve=0.0))
     s["tell_rat"] = seq(tone("square", 1800, 2600, 0.05, 0.55, duty=0.2, curve=0.0), tone("square", 2000, 2900, 0.05, 0.55, duty=0.2, curve=0.0),
                         tone("square", 2200, 3200, 0.07, 0.55, duty=0.2, curve=0.0), gap=0.015)
+    # --- Pioneer Square
+    s["scurry"] = []
+    for i in range(16):
+        s["scurry"] += noise(0.03, rate=5200 + 900 * (i % 3), vol=0.55, curve=2.2, seed=40 + i)
+        s["scurry"] += [0.0] * at(0.012 + 0.004 * (i % 2))
+    s["drip"] = seq(tone("sine", 1700, 760, 0.1, 0.8, curve=1.6), tone("sine", 1500, 700, 0.12, 0.35, curve=1.6), gap=0.07)
+    s["clink"] = mix(tone("square", 2480, 2480, 0.16, 0.45, duty=0.25, curve=2.4),
+                     tone("square", 3320, 3320, 0.12, 0.3, duty=0.25, curve=2.8),
+                     noise(0.03, rate=9000, vol=0.3, curve=2.5, seed=48))
+    s["roar_ratking"] = mix(burp(92, 34, 1.05, vib=0.1, grit=0.55, seed=51),
+                            tone("saw", 700, 1900, 0.5, 0.28, vib=0.12, vib_hz=26, curve=1.0, release=0.15),
+                            noise(1.0, rate=1500, vol=0.25, curve=1.3, seed=52))
     s["throw_anchor"] = mix(noise(0.2, vol=0.7, sweep=(900, 3500), curve=1.4, seed=31), tone("saw", 150, 70, 0.22, 0.6, curve=1.3),
                             tone("square", 2100, 900, 0.05, 0.4, duty=0.15))
     s["spout"] = mix(noise(0.55, vol=0.9, sweep=(700, 6000), curve=1.1, seed=32), tone("sine", 90, 260, 0.4, 0.7, curve=1.2),
@@ -254,7 +266,7 @@ SCALE = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 
 
 def render_track(bpm, bars, chords, lead, bass_style, drum_style, transpose=0, lead_kind="square",
-                 lead_duty=0.5, sr=MUSIC_SR, lead_vol=0.5):
+                 lead_duty=0.5, sr=MUSIC_SR, lead_vol=0.5, arp_vol=0.12):
     """A looping track: lead melody, bass, arpeggio and drums, exactly `bars` long.
 
     chords: per bar (root MIDI, quality) with quality in {'maj','min','dom7'}.
@@ -302,9 +314,13 @@ def render_track(bpm, bars, chords, lead, bass_style, drum_style, transpose=0, l
         chord = [root + 12, third + 12, fifth + 12] + ([seventh + 12] if quality == "dom7" else [third + 24])
         for k in range(16):  # sixteenth-note arpeggio
             n = chord[k % len(chord)] + 12
-            add(tone("square", hz(n), None, spb / 4 * 0.8, 0.12, duty=0.25, attack=0.002, release=0.01,
+            add(tone("square", hz(n), None, spb / 4 * 0.8, arp_vol, duty=0.25, attack=0.002, release=0.01,
                      curve=1.3, sr=sr), base + k * (bar_samples // 16))
-        for k in range(8):
+        if bass_style == "drone":  # one long root per half bar, felt more than heard
+            for half in range(2):
+                add(tone("tri", hz(root - 12), None, eighth / sr * 3.9, 0.6, attack=0.02, release=0.08, curve=1.0, sr=sr),
+                    base + half * 4 * eighth)
+        for k in range(8 if bass_style != "drone" else 0):
             if bass_style == "walk":
                 n = [root, root, fifth, root, root + 12, root, fifth, third][k] - 12
             else:  # drive: pounding eighths
@@ -314,6 +330,10 @@ def render_track(bpm, bars, chords, lead, bass_style, drum_style, transpose=0, l
         # Drums: kick, snare, hats
         for beat in range(4):
             pos = base + beat * (bar_samples // 4)
+            if drum_style == "sparse":  # a heartbeat on the bar, and nothing else
+                if beat == 0:
+                    add(tone("sine", 110, 38, 0.2, 0.55, curve=2.0, sr=sr), pos)
+                continue
             if beat in (0, 2) or (drum_style == "boss" and beat == 3):
                 add(tone("sine", 150, 45, 0.11, 0.9, curve=2.2, sr=sr), pos)
             if beat in (1, 3):
@@ -372,7 +392,57 @@ GEODUCK_LEAD = [
 ]
 
 
+SQUARE_CHORDS = [(40, "min"), (36, "maj"), (38, "maj"), (35, "dom7"), (40, "min"), (45, "min"), (35, "dom7"), (40, "min")]
+SQUARE_LEAD = [
+    "E5 -  G5 B5 A5 G5 E5 -",
+    "C5 -  E5 G5 E5 C5 E5 -",
+    "D5 -  F#5 A5 G5 F#5 D5 -",
+    "B4 D#5 F#5 A5 F#5 D#5 B4 -",
+    "E5 G5 B5 -  B5 A5 G5 E5",
+    "A4 C5 E5 -  E5 C5 A4 -",
+    "B4 -  D#5 F#5 A5 -  F#5 D#5",
+    "G5 F#5 E5 -  B4 -  E5 -",
+]
+UNDER_CHORDS = [(40, "min"), (41, "maj"), (40, "min"), (38, "min"), (40, "min"), (41, "maj"), (39, "maj"), (40, "min")]
+UNDER_LEAD = [
+    "E5 -  -  -  .  .  F5 -",
+    "C5 -  -  -  .  .  .  .",
+    "E5 -  -  -  G5 -  F#5 -",
+    "D5 -  -  -  -  -  .  .",
+    "B4 -  -  -  .  .  C5 -",
+    "A4 -  -  -  .  .  .  .",
+    "Eb5 - -  -  D5 -  -  -",
+    "B4 -  -  -  -  -  -  .",
+]
+RATKING_CHORDS = [(40, "min"), (40, "min"), (41, "maj"), (40, "min"), (38, "min"), (40, "min"), (41, "maj"), (35, "dom7")]
+RATKING_LEAD = [
+    "E5 F5 E5 .  E5 F5 G5 F5",
+    "E5 .  B4 .  E5 -  .  .",
+    "F5 F5 .  F5 C6 -  B5 -",
+    "A5 G5 F5 E5 .  .  E5 -",
+    "D5 D5 .  F5 A5 -  G5 F5",
+    "E5 -  G5 B5 E6 -  .  .",
+    "F5 A5 C6 -  C6 B5 A5 F5",
+    "B5 A5 G5 F#5 E5 - .  .",
+]
+
+
 def build_music():
+    return {
+        # Pioneer Square: a brick-street lilt in E minor, an eerie sparse loop below it, and the
+        # Rat King's frantic chromatic drive.
+        "music_square": render_track(112, 8, SQUARE_CHORDS, SQUARE_LEAD, "walk", "level", lead_kind="square",
+                                     lead_duty=0.25, lead_vol=0.45),
+        "music_underground": render_track(76, 8, UNDER_CHORDS, UNDER_LEAD, "drone", "sparse", lead_kind="tri",
+                                          lead_vol=0.75, arp_vol=0.05),
+        "music_ratking": render_track(148, 8, RATKING_CHORDS, RATKING_LEAD, "drive", "boss", lead_kind="saw",
+                                      lead_vol=0.4),
+        "music_square_fast": render_track(112 * 1.3, 8, SQUARE_CHORDS, SQUARE_LEAD, "walk", "level", transpose=2,
+                                          lead_kind="square", lead_duty=0.4, lead_vol=0.5),
+    } | build_older_music()
+
+
+def build_older_music():
     return {
         # The Docks: slower and saltier, a sea-shanty lilt in D minor.
         "music_docks": render_track(100, 8, DOCKS_CHORDS, DOCKS_LEAD, "walk", "level", lead_kind="tri", lead_vol=0.65),

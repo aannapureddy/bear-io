@@ -33,6 +33,10 @@ pub enum Event {
     Tell(Source),
     /// The Geoduck's spouts burst through the deck.
     Spout,
+    /// The Rat King looses its scurriers along the floor.
+    Scurry,
+    /// The Rat King roars as the door shuts behind you.
+    Roar,
     Bonk,
     /// A power-up was collected (which one, for its sound).
     PowerUp(crate::ItemKind),
