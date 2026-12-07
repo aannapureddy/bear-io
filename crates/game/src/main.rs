@@ -311,8 +311,10 @@ async fn main() {
                         game = None;
                     }
                 } else if g.world.is_won() && flow.screen == Screen::Playing {
-                    new_best = save.record_win(g.level, g.world.stats().frames);
-                    if new_best {
+                    let stats = g.world.stats();
+                    let record = save.record_run(g.level, stats.frames, stats.beans);
+                    new_best = record.time;
+                    if record.changed() {
                         storage::store(&save);
                     }
                     flow.win();
