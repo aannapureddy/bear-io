@@ -90,3 +90,11 @@ minutes. That is an estimate, not a measurement: the owner's M3 playtest is the 
 check. If it feels short, extend Act 2 (the escalation) before touching anything else;
 if the boss feels easy, raise `RECOVER`'s cost by lengthening `IDLE` or adding to
 `Boss::burp`.
+
+## Feel and sound: `juice.rs`, `sound.rs`, `gags.rs`
+
+Hit-stop freezes the world for 3 steps on a stomp or bonk, 5 on a hit, 9 on a boss hit (the
+longest wins, they do not add up). At most 160 particles are alive. Master volume starts at
+6/10 (music plays at 45% of it). A gull crosses every 900 steps (15 s) and takes 460 steps
+(7.7 s) to cross; over the fish stalls (columns 100 to 186) it carries a fish. Bronze pigs sit
+at columns 60 and 336. The simulation costs about half a microsecond per step.
