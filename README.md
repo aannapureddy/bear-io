@@ -19,6 +19,7 @@ Browser build (auto-deployed from `main`): https://aannapureddy.github.io/bear-i
 | Space | Jump (hold for height) |
 | X | Your hero's ability: Murpin zaps, Spawn tosses a binky, Bear dashes. The meter in the top-left corner fills as the cooldown ends |
 | Enter or click | Start / confirm |
+| B | On the hero screen: watch the bot play the highlighted level with the highlighted hero (hold F to fast-forward, Esc to pause). It never counts toward your best time |
 | Esc | Pause / resume, or back |
 | Backspace | Quit to title (from the pause screen) |
 | M | Sound on / off |
@@ -54,6 +55,7 @@ make web     # wasm build served at http://localhost:8080
 make check   # fmt + clippy + test + wasm build
 make sprites # regenerate assets/sprites from tools/spritelib (stdlib Python)
 make audio   # regenerate assets/audio from tools/gen_audio.py (stdlib Python)
+make demos # re-record the bot's runs that "Watch the bot" plays (needed after a level or physics change)
 make playthrough # slow proofs: bots beat every act of every level and all three bosses, and the required tricks (fish gap, barges, lift, hatch and cistern) are needed
 ```
 

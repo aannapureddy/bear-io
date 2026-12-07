@@ -47,7 +47,7 @@ pub fn draw_title(visit: u32, level: LevelId) {
     }
 }
 
-pub fn draw_char_select(selected: Hero, level: LevelId, sprites: &Sprites) {
+pub fn draw_char_select(selected: Hero, level: LevelId, can_watch: bool, sprites: &Sprites) {
     clear_background(BACKDROP);
     let (w, h) = (screen_width(), screen_height());
     let u = unit();
@@ -110,7 +110,11 @@ pub fn draw_char_select(selected: Hero, level: LevelId, sprites: &Sprites) {
         DIM,
     );
     centered(
-        "A / D: hero     W / S: level     Enter: play     Esc: back",
+        if can_watch {
+            "A / D: hero    W / S: level    Enter: play    B: watch the bot    Esc: back"
+        } else {
+            "A / D: hero     W / S: level     Enter: play     Esc: back"
+        },
         h * 0.97,
         u * 0.03,
         DIM,
@@ -230,6 +234,25 @@ pub fn draw_level_card(level: LevelId, frames_left: u16) {
     );
     centered(level.name(), h * 0.47, u * 0.1, fade(WHITE));
     centered(level.tagline(), h * 0.53, u * 0.035, fade(DIM));
+}
+
+/// A strip along the bottom while the bot is playing.
+pub fn draw_demo_banner() {
+    let (w, h) = (screen_width(), screen_height());
+    let u = unit();
+    draw_rectangle(
+        0.0,
+        h - u * 0.075,
+        w,
+        u * 0.075,
+        Color::new(0.0, 0.0, 0.0, 0.6),
+    );
+    centered(
+        "THE BOT IS PLAYING     hold F: fast forward     Esc: pause",
+        h - u * 0.025,
+        u * 0.035,
+        Color::new(1.0, 0.85, 0.25, 1.0),
+    );
 }
 
 /// A short message in the top-middle of the window (volume changes).

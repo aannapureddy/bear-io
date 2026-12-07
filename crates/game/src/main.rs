@@ -7,8 +7,9 @@ mod storage;
 mod view;
 
 use bear_core::{
-    ambient_cue, cue_for, hero_pose, music_for, Animator, Cue, FixedStepper, Flow, FlowEvent, Hero,
-    HeroPose, Input, Juice, LevelId, Music, Screen, Tilemap, UiInput, World,
+    ambient_cue, cue_for, demo_for, format_time, hero_pose, music_for, Animator, Cue, Demo,
+    FixedStepper, Flow, FlowEvent, Hero, HeroPose, Input, Juice, LevelId, Music, Screen, Tilemap,
+    UiInput, World,
 };
 use macroquad::prelude::*;
 use view::PixelView;
@@ -63,6 +64,7 @@ fn read_ui() -> UiInput {
         replay: is_key_pressed(KeyCode::R),
         cancel: is_key_pressed(KeyCode::Escape),
         quit: is_key_pressed(KeyCode::Backspace),
+        watch: is_key_pressed(KeyCode::B),
     }
 }
 
@@ -83,6 +85,8 @@ struct Game {
     level: LevelId,
     /// Frames left to show the level's title card.
     card: u16,
+    /// The bot's recorded run, when watching it play instead of playing.
+    demo: Option<Demo>,
 }
 
 impl Game {
@@ -97,7 +101,15 @@ impl Game {
             hero_anim: Animator::default(),
             rain: true,
             juice: Juice::new(),
+            demo: None,
         }
+    }
+
+    /// A world played by the bot's recorded run for `hero` on `level`.
+    fn new_demo(hero: Hero, level: LevelId) -> Self {
+        let mut game = Self::new(hero, level);
+        game.demo = demo_for(level, hero);
+        game
     }
 
     /// The hero's pose now, and how many steps it has been showing.
@@ -148,9 +160,20 @@ impl Game {
         let now = read_input();
         self.latch = self.latch.merge(now);
         // Fixed 60 Hz simulation, independent of the display refresh rate.
-        let steps = self.stepper.advance(get_frame_time() as f64);
+        // Watching the bot: hold F to fast-forward.
+        let speed = if self.demo.is_some() && is_key_down(KeyCode::F) {
+            4.0
+        } else {
+            1.0
+        };
+        let steps = self.stepper.advance(get_frame_time() as f64 * speed);
         for i in 0..steps {
-            let input = if i == 0 { self.latch } else { now };
+            // The bot's keys are looked up by tick, so hit-stop pauses cannot throw them off.
+            let input = match &self.demo {
+                Some(demo) => demo.input_at(self.world.tick()),
+                None if i == 0 => self.latch,
+                None => now,
+            };
             // A heavy hit freezes the world for a few frames.
             if self.juice.frozen() {
                 continue;
@@ -203,13 +226,19 @@ async fn main() {
                 audio.unlock().await;
                 audio.play(Cue::UiConfirm);
             }
-            Some(FlowEvent::BeginLevel(hero, level)) => {
+            Some(
+                event @ (FlowEvent::BeginLevel(hero, level) | FlowEvent::BeginDemo(hero, level)),
+            ) => {
                 if save.set_hero(hero) | save.set_level(level) {
                     storage::store(&save);
                 }
                 audio.unlock().await; // in case the title press was skipped
                 audio.play(Cue::UiConfirm);
-                game = Some(Game::new(hero, level));
+                game = Some(if matches!(event, FlowEvent::BeginDemo(..)) {
+                    Game::new_demo(hero, level)
+                } else {
+                    Game::new(hero, level)
+                });
             }
             Some(FlowEvent::ReturnedToTitle) => {
                 game = None;
@@ -265,7 +294,23 @@ async fn main() {
                         audio.play(cue);
                     }
                 }
-                if g.world.is_won() && flow.screen == Screen::Playing {
+                if flow.demo {
+                    // The bot's run never counts: no results, no best time.
+                    let over = g.demo.as_ref().is_none_or(|d| d.is_over(g.world.tick()));
+                    if g.world.is_won() || over {
+                        let frames = g.world.stats().frames;
+                        notice = (
+                            if g.world.is_won() {
+                                format!("THE BOT FINISHED IN {}", format_time(frames))
+                            } else {
+                                "THE BOT RAN OUT OF MOVES".to_string()
+                            },
+                            240,
+                        );
+                        flow.end_demo();
+                        game = None;
+                    }
+                } else if g.world.is_won() && flow.screen == Screen::Playing {
                     new_best = save.record_win(g.level, g.world.stats().frames);
                     if new_best {
                         storage::store(&save);
@@ -293,7 +338,9 @@ async fn main() {
                 &sprites,
             ),
             (Screen::Results, None) => screens::draw_title(visits, flow.level),
-            (Screen::CharSelect, _) => screens::draw_char_select(flow.hero, flow.level, &sprites),
+            (Screen::CharSelect, _) => {
+                screens::draw_char_select(flow.hero, flow.level, flow.can_watch(), &sprites)
+            }
             (Screen::Playing | Screen::Paused, Some(g)) => {
                 let cam = g.world.camera();
                 // A boss hit rattles the whole screen.
@@ -323,6 +370,9 @@ async fn main() {
                     screens::draw_pause_overlay();
                 } else if g.world.is_dead() {
                     screens::draw_death_line(g.world.stats().deaths, g.level);
+                }
+                if g.demo.is_some() {
+                    screens::draw_demo_banner();
                 }
                 if g.card > 0 && flow.screen == Screen::Playing {
                     g.card -= 1;
