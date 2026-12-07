@@ -11,6 +11,8 @@ use crate::{
 pub enum ProjKind {
     /// Crab burp: a slow bubble that floats upward and pops.
     Bubble,
+    /// Octopus burp: an ink glob lobbed in an arc.
+    Ink,
 }
 
 /// What touching a projectile does to the player.
@@ -27,12 +29,21 @@ impl ProjKind {
     pub fn size(self) -> Vec2 {
         match self {
             ProjKind::Bubble => Vec2::new(10.0, 10.0),
+            ProjKind::Ink => Vec2::new(8.0, 8.0),
         }
     }
 
     pub fn effect(self) -> Effect {
         match self {
-            ProjKind::Bubble => Effect::Hurt,
+            ProjKind::Bubble | ProjKind::Ink => Effect::Hurt,
+        }
+    }
+
+    /// Downward acceleration, px/s^2 (0 = floats).
+    pub fn gravity(self) -> f32 {
+        match self {
+            ProjKind::Bubble => 0.0,
+            ProjKind::Ink => 400.0,
         }
     }
 
@@ -40,6 +51,7 @@ impl ProjKind {
     fn lifetime(self) -> u16 {
         match self {
             ProjKind::Bubble => 180, // pops after ~3 s
+            ProjKind::Ink => 300,
         }
     }
 }
@@ -65,6 +77,18 @@ impl Projectile {
         }
     }
 
+    /// A projectile that follows a ballistic arc from `from` and reaches `to`
+    /// after exactly `steps` simulation steps (if nothing is in the way).
+    pub fn lob(kind: ProjKind, from: Vec2, to: Vec2, steps: u16) -> Self {
+        let n = f32::from(steps.max(1));
+        let g = kind.gravity();
+        // Semi-implicit Euler (what `step` does): after n steps,
+        //   x = x0 + vx*DT*n          y = y0 + vy*DT*n + g*DT^2*n*(n+1)/2
+        let vx = (to.x - from.x) / (n * DT);
+        let vy = (to.y - from.y - g * DT * DT * n * (n + 1.0) / 2.0) / (n * DT);
+        Self::new(kind, from, Vec2::new(vx, vy))
+    }
+
     pub fn aabb(&self) -> Aabb {
         let s = self.kind.size();
         Aabb::new(self.pos.x, self.pos.y, s.x, s.y)
@@ -87,10 +111,11 @@ impl Projectile {
     pub fn step(&mut self, map: &Tilemap) -> Option<Projectile> {
         self.ttl = self.ttl.saturating_sub(1);
         match self.kind {
-            ProjKind::Bubble => {
+            ProjKind::Bubble | ProjKind::Ink => {
+                self.vel.y += self.kind.gravity() * DT;
                 self.pos.x += self.vel.x * DT;
                 self.pos.y += self.vel.y * DT;
-                // Bubbles pop on anything solid.
+                // Bubbles and ink pop on anything solid.
                 if overlaps_solid(map, self.aabb()) {
                     self.ttl = 0;
                 }
@@ -103,6 +128,13 @@ impl Projectile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An empty `rows` x `cols` map with the single player spawn top-left.
+    fn open_sky(rows: usize, cols: usize) -> String {
+        let mut v = vec![".".repeat(cols); rows];
+        v[0].replace_range(0..1, "S");
+        v.join("\n")
+    }
 
     fn open_map() -> Tilemap {
         Tilemap::parse(&["S.........", "##########"].join("\n")).unwrap()
@@ -143,6 +175,37 @@ mod tests {
             }
         }
         panic!("bubble should pop on the wall");
+    }
+
+    #[test]
+    fn a_lobbed_glob_lands_exactly_on_its_target_after_the_requested_steps() {
+        let open = Tilemap::parse(&open_sky(20, 31)).unwrap();
+        for (from, to, steps) in [
+            (Vec2::new(200.0, 250.0), Vec2::new(120.0, 260.0), 48u16),
+            (Vec2::new(200.0, 250.0), Vec2::new(300.0, 200.0), 36),
+            (Vec2::new(100.0, 100.0), Vec2::new(100.0, 250.0), 60),
+        ] {
+            let mut g = Projectile::lob(ProjKind::Ink, from, to, steps);
+            for _ in 0..steps {
+                g.step(&open);
+            }
+            let c = Vec2::new(g.pos.x + 4.0, g.pos.y + 4.0);
+            assert!(
+                (c.x - to.x).abs() < 0.01 && (c.y - to.y).abs() < 0.01,
+                "{from:?} -> {to:?}: landed {c:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn ink_pops_on_a_tile_and_hurts() {
+        let m = Tilemap::parse(&["S..", "###"].join("\n")).unwrap();
+        let mut g = Projectile::new(ProjKind::Ink, Vec2::new(24.0, 8.0), Vec2::new(0.0, 100.0));
+        for _ in 0..30 {
+            g.step(&m);
+        }
+        assert!(g.is_expired());
+        assert_eq!(ProjKind::Ink.effect(), Effect::Hurt);
     }
 
     #[test]

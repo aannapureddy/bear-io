@@ -2,7 +2,7 @@
 //! Replaced by sprites in M4 (issue #35 onward).
 
 use bear_core::{
-    EnemyKind, EnemyState, ItemKind, SpawnKind, Tier, Tile, World, TILE, VIEW_H, VIEW_W,
+    EnemyKind, EnemyState, ItemKind, ProjKind, SpawnKind, Tier, Tile, World, TILE, VIEW_H, VIEW_W,
 };
 use macroquad::prelude::*;
 
@@ -60,6 +60,7 @@ pub fn draw_world(world: &World) {
             // Drawn from live world state (crates, items), not as static markers.
             SpawnKind::Player
             | SpawnKind::Crab
+            | SpawnKind::Octopus
             | SpawnKind::CrateDurpin
             | SpawnKind::CrateMilk
             | SpawnKind::CrateBinky
@@ -68,7 +69,7 @@ pub fn draw_world(world: &World) {
             | SpawnKind::Binky => continue,
             SpawnKind::Checkpoint => GREEN,
             SpawnKind::Bean => GOLD,
-            SpawnKind::Octopus | SpawnKind::Spider => RED,
+            SpawnKind::Spider => RED,
             SpawnKind::Junkie | SpawnKind::TechBro | SpawnKind::Barista | SpawnKind::Fishmonger => {
                 ORANGE
             }
@@ -82,6 +83,31 @@ pub fn draw_world(world: &World) {
         let (x, y) = (e.pos.x.round(), e.pos.y.round());
         let (w, h) = (e.size().x, e.size().y);
         match e.kind {
+            EnemyKind::Octopus => {
+                let winding = matches!(e.state, EnemyState::Windup(n) if (n / 4) % 2 == 0);
+                let body = if winding {
+                    Color::new(0.85, 0.55, 1.0, 1.0)
+                } else {
+                    Color::new(0.55, 0.30, 0.75, 1.0)
+                };
+                if e.is_defeated() {
+                    draw_rectangle(x, y, w, h, body);
+                } else {
+                    // Head dome, then tentacle stubs; cheeks puff out during the windup.
+                    draw_rectangle(x + 1.0, y, w - 2.0, 9.0, body);
+                    for k in 0..4 {
+                        draw_rectangle(x + 1.0 + k as f32 * 3.5, y + 9.0, 2.0, h - 9.0, body);
+                    }
+                    if winding {
+                        draw_rectangle(x - 1.0, y + 3.0, 3.0, 5.0, body);
+                        draw_rectangle(x + w - 2.0, y + 3.0, 3.0, 5.0, body);
+                    }
+                    draw_rectangle(x + 3.0, y + 3.0, 3.0, 3.0, WHITE);
+                    draw_rectangle(x + w - 6.0, y + 3.0, 3.0, 3.0, WHITE);
+                    draw_rectangle(x + 4.0, y + 4.0, 1.0, 2.0, BLACK);
+                    draw_rectangle(x + w - 5.0, y + 4.0, 1.0, 2.0, BLACK);
+                }
+            }
             EnemyKind::Crab => {
                 let winding = matches!(e.state, EnemyState::Windup(n) if (n / 3) % 2 == 0);
                 let body = if winding {
@@ -112,8 +138,19 @@ pub fn draw_world(world: &World) {
     for p in world.projectiles() {
         let b = p.aabb();
         let (x, y) = (b.x.round(), b.y.round());
-        draw_rectangle(x, y, b.w, b.h, Color::new(0.60, 0.85, 1.0, 0.85));
-        draw_rectangle(x + 2.0, y + 2.0, 3.0, 3.0, WHITE);
+        if p.kind == ProjKind::Ink {
+            draw_rectangle(x, y, b.w, b.h, Color::new(0.12, 0.05, 0.22, 1.0));
+            draw_rectangle(
+                x + 1.0,
+                y + 1.0,
+                2.0,
+                2.0,
+                Color::new(0.55, 0.30, 0.75, 1.0),
+            );
+        } else {
+            draw_rectangle(x, y, b.w, b.h, Color::new(0.60, 0.85, 1.0, 0.85));
+            draw_rectangle(x + 2.0, y + 2.0, 3.0, 3.0, WHITE);
+        }
     }
 
     // Pickups.

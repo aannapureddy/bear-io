@@ -14,6 +14,21 @@ use crate::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EnemyKind {
     Crab,
+    Octopus,
+}
+
+/// Small octopus tuning (GDD section 7). Frames are 60 Hz.
+pub mod octopus {
+    pub const SIZE: (f32, f32) = (14.0, 14.0);
+    /// Notices the player within 8 tiles across and 5 tiles up or down.
+    pub const SIGHT_X: f32 = 128.0;
+    pub const SIGHT_Y: f32 = 80.0;
+    pub const WINDUP: u16 = 36; // 0.6 s, cheeks puff
+    pub const RECOVER: u16 = 60; // 1 s
+    /// Glob flight time in frames: farther targets take longer.
+    pub fn flight_steps(dx: f32) -> u16 {
+        ((dx.abs() * 0.6) as u16).clamp(30, 72)
+    }
 }
 
 /// Crab tuning (GDD section 7). Frames are 60 Hz.
@@ -54,21 +69,33 @@ pub struct Enemy {
     /// -1 facing left, 1 facing right.
     pub facing: i8,
     pub state: EnemyState,
+    /// Where an in-progress attack is aimed (captured when the windup starts).
+    aim: Vec2,
 }
 
 impl Enemy {
-    /// A crab standing on the floor of tile (`col`, `row`).
-    pub fn crab(col: i32, row: i32) -> Self {
+    /// An enemy of `kind` standing on the floor of tile (`col`, `row`).
+    fn standing(kind: EnemyKind, (w, h): (f32, f32), col: i32, row: i32) -> Self {
         let t = TILE as f32;
-        let (w, h) = crab::SIZE;
         Self {
-            kind: EnemyKind::Crab,
+            kind,
             pos: Vec2::new(col as f32 * t + (t - w) / 2.0, (row + 1) as f32 * t - h),
             size: Vec2::new(w, h),
             vel_y: 0.0,
             facing: -1,
             state: EnemyState::Patrol,
+            aim: Vec2::default(),
         }
+    }
+
+    /// A crab standing on the floor of tile (`col`, `row`).
+    pub fn crab(col: i32, row: i32) -> Self {
+        Self::standing(EnemyKind::Crab, crab::SIZE, col, row)
+    }
+
+    /// A small octopus sitting on the floor of tile (`col`, `row`).
+    pub fn octopus(col: i32, row: i32) -> Self {
+        Self::standing(EnemyKind::Octopus, octopus::SIZE, col, row)
     }
 
     pub fn size(&self) -> Vec2 {
@@ -88,7 +115,7 @@ impl Enemy {
 
     pub fn class(&self) -> EnemyClass {
         match self.kind {
-            EnemyKind::Crab => EnemyClass::Burpin,
+            EnemyKind::Crab | EnemyKind::Octopus => EnemyClass::Burpin,
         }
     }
 
@@ -115,11 +142,10 @@ impl Enemy {
         if self.is_defeated() {
             return;
         }
-        let (w, _) = crab::SIZE;
         // Flatten onto the floor: keep the feet where they are.
         let flat = 4.0;
         self.pos.y += self.size.y - flat;
-        self.size = Vec2::new(w, flat);
+        self.size = Vec2::new(self.size.x, flat);
         self.state = EnemyState::Squashed(crab::SQUASH);
     }
 
@@ -127,6 +153,50 @@ impl Enemy {
     pub fn step(&mut self, map: &Tilemap, player: Aabb) -> Option<Projectile> {
         match self.kind {
             EnemyKind::Crab => self.step_crab(map, player),
+            EnemyKind::Octopus => self.step_octopus(map, player),
+        }
+    }
+
+    /// Sits on its ledge; lobs an ink glob at where the player *was* when the
+    /// windup began, so moving after the tell dodges it.
+    fn step_octopus(&mut self, map: &Tilemap, player: Aabb) -> Option<Projectile> {
+        match self.state {
+            EnemyState::Squashed(left) => {
+                self.state = EnemyState::Squashed(left.saturating_sub(1));
+                None
+            }
+            EnemyState::Patrol => {
+                self.fall(map);
+                let c = self.center();
+                let p = Vec2::new(player.x + player.w / 2.0, player.y + player.h / 2.0);
+                if (p.x - c.x).abs() <= octopus::SIGHT_X && (p.y - c.y).abs() <= octopus::SIGHT_Y {
+                    self.face_player(player);
+                    self.aim = p;
+                    self.state = EnemyState::Windup(octopus::WINDUP);
+                }
+                None
+            }
+            EnemyState::Windup(left) => {
+                self.fall(map);
+                if left > 1 {
+                    self.state = EnemyState::Windup(left - 1);
+                    return None;
+                }
+                self.state = EnemyState::Cooldown(octopus::RECOVER);
+                let c = self.center();
+                let mouth = Vec2::new(c.x + f32::from(self.facing) * 4.0, self.pos.y);
+                let steps = octopus::flight_steps(self.aim.x - mouth.x);
+                Some(Projectile::lob(ProjKind::Ink, mouth, self.aim, steps))
+            }
+            EnemyState::Cooldown(left) => {
+                self.fall(map);
+                self.state = if left > 1 {
+                    EnemyState::Cooldown(left - 1)
+                } else {
+                    EnemyState::Patrol
+                };
+                None
+            }
         }
     }
 
@@ -401,5 +471,120 @@ mod tests {
     #[test]
     fn a_crab_is_a_burpin() {
         assert_eq!(Enemy::crab(0, 0).class(), EnemyClass::Burpin);
+    }
+
+    // ---- octopus
+
+    /// An empty `rows` x `cols` map with the single player spawn top-left.
+    fn open_sky(rows: usize, cols: usize) -> String {
+        let mut v = vec![".".repeat(cols); rows];
+        v[0].replace_range(0..1, "S");
+        v.join("\n")
+    }
+
+    const FLAT: [&str; 2] = [
+        "S...............................",
+        "################################",
+    ];
+
+    fn octo_world() -> (Tilemap, Enemy) {
+        let m = map(&FLAT);
+        let mut e = Enemy::octopus(16, 0);
+        settle(&mut e, &m);
+        (m, e)
+    }
+
+    fn player_at(c: Vec2) -> Aabb {
+        Aabb::new(c.x - 7.0, c.y - 8.0, 14.0, 16.0)
+    }
+
+    #[test]
+    fn an_octopus_sits_still_until_the_player_is_within_range() {
+        let (m, mut e) = octo_world();
+        let c = e.center();
+        let start = e.pos;
+        for _ in 0..120 {
+            e.step(&m, player_at(Vec2::new(c.x + 129.0, c.y)));
+        }
+        assert_eq!(e.pos, start, "never moves");
+        assert_eq!(e.state, EnemyState::Patrol, "just out of range");
+        e.step(&m, player_at(Vec2::new(c.x - 128.0, c.y)));
+        assert!(
+            matches!(e.state, EnemyState::Windup(_)),
+            "8 tiles away on the left counts"
+        );
+    }
+
+    #[test]
+    fn octopus_ignores_a_player_a_screen_above() {
+        let (m, mut e) = octo_world();
+        let c = e.center();
+        e.step(&m, player_at(Vec2::new(c.x, c.y - 81.0)));
+        assert_eq!(e.state, EnemyState::Patrol);
+        e.step(&m, player_at(Vec2::new(c.x, c.y - 80.0)));
+        assert!(matches!(e.state, EnemyState::Windup(_)));
+    }
+
+    #[test]
+    fn octopus_burp_timing_is_windup_then_recover() {
+        let (m, mut e) = octo_world();
+        let p = player_at(Vec2::new(e.center().x - 60.0, e.center().y));
+        let mut fired = Vec::new();
+        for i in 0..400u64 {
+            if e.step(&m, p).is_some() {
+                fired.push(i);
+            }
+        }
+        let first = u64::from(octopus::WINDUP);
+        let gap = u64::from(octopus::WINDUP + octopus::RECOVER + 1);
+        assert_eq!(&fired[..3], &[first, first + gap, first + 2 * gap]);
+    }
+
+    #[test]
+    fn the_glob_is_aimed_where_the_player_was_when_the_windup_began() {
+        let (m, mut e) = octo_world();
+        let target = Vec2::new(e.center().x - 70.0, e.center().y + 2.0);
+        e.step(&m, player_at(target)); // windup starts, aim captured
+                                       // The player runs away during the tell.
+        let far = player_at(Vec2::new(e.center().x - 120.0, e.center().y));
+        let glob = (0..100).find_map(|_| e.step(&m, far)).expect("fires");
+        // Fly it through empty space for its whole flight; it lands on `target`.
+        let open = Tilemap::parse(&open_sky(24, 33)).unwrap();
+        let mut g = glob.clone();
+        let steps = octopus::flight_steps(target.x - (e.center().x - 4.0));
+        for _ in 0..steps {
+            g.step(&open);
+        }
+        let c = Vec2::new(g.pos.x + 4.0, g.pos.y + 4.0);
+        assert!(
+            (c.x - target.x).abs() < 0.05 && (c.y - target.y).abs() < 0.05,
+            "landed at {c:?}, wanted {target:?}"
+        );
+    }
+
+    #[test]
+    fn the_glob_arcs_upward_first() {
+        let (m, mut e) = octo_world();
+        let p = player_at(Vec2::new(e.center().x - 100.0, e.center().y));
+        let glob = (0..100).find_map(|_| e.step(&m, p)).unwrap();
+        let mut g = glob.clone();
+        let y0 = g.pos.y;
+        let open = Tilemap::parse(&open_sky(24, 33)).unwrap();
+        g.step(&open);
+        assert!(g.pos.y < y0, "lobbed up before it falls");
+    }
+
+    #[test]
+    fn a_stomped_octopus_squashes_with_its_feet_planted() {
+        let (m, mut e) = octo_world();
+        let feet = e.aabb().bottom();
+        e.defeat();
+        assert_eq!(e.aabb().bottom(), feet);
+        assert_eq!(e.size().x, octopus::SIZE.0);
+        assert!(e.is_defeated());
+        for _ in 0..crab::SQUASH {
+            e.step(&m, FAR);
+        }
+        assert!(e.is_gone(&m));
     }
 }

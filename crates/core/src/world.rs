@@ -65,6 +65,7 @@ impl World {
                 }
                 SpawnKind::Durpin => items.push(Item::placed(ItemKind::Durpin, s.col, s.row)),
                 SpawnKind::Crab => enemies.push(Enemy::crab(s.col, s.row)),
+                SpawnKind::Octopus => enemies.push(Enemy::octopus(s.col, s.row)),
                 SpawnKind::Milk => items.push(Item::placed(ItemKind::Milk, s.col, s.row)),
                 SpawnKind::Binky => items.push(Item::placed(ItemKind::Binky, s.col, s.row)),
                 _ => {}
@@ -998,6 +999,67 @@ mod tests {
         w.hurt_player(); // Small -> dies
         step_until(&mut w, &Input::default(), Event::Respawn, 100);
         assert!(w.projectiles().is_empty());
+    }
+
+    // ---- octopus
+
+    fn octopus_world(px: usize) -> World {
+        let mut top: Vec<char> = ".".repeat(25).chars().collect();
+        top[px] = 'S';
+        top[18] = 'O';
+        let top: String = top.into_iter().collect();
+        settled(world_from(&[&top, FLOOR9]))
+    }
+
+    #[test]
+    fn an_octopus_glob_reaches_a_player_who_stands_still_and_hurts() {
+        let mut w = octopus_world(8); // 10 tiles: out of sight range (8 tiles)
+        for _ in 0..120 {
+            assert!(!w.step(&Input::default()).contains(&Event::Burp));
+        }
+        let mut w = octopus_world(12); // 6 tiles: in range
+        w.set_player_tier(Tier::Big);
+        let mut burped = false;
+        let mut hurt = false;
+        for _ in 0..200 {
+            let ev = w.step(&Input::default());
+            burped |= ev.contains(&Event::Burp);
+            if ev.contains(&Event::Hurt) {
+                hurt = true;
+                break;
+            }
+        }
+        assert!(burped && hurt, "burped={burped} hurt={hurt}");
+    }
+
+    #[test]
+    fn running_away_during_the_windup_dodges_the_glob() {
+        let mut w = octopus_world(12);
+        w.set_player_tier(Tier::Big);
+        let left = Input {
+            left: true,
+            ..Input::default()
+        };
+        for _ in 0..250 {
+            let ev = w.step(&left);
+            assert!(!ev.contains(&Event::Hurt), "the aim was where we *were*");
+        }
+    }
+
+    #[test]
+    fn stomping_an_octopus_defeats_it() {
+        let mut w = octopus_world(2);
+        let c = w.enemies()[0].center();
+        w.player_mut_for_test().pos = crate::Vec2::new(c.x - 7.0, c.y - 60.0);
+        let mut all = Events::new();
+        for _ in 0..60 {
+            all.extend(w.step(&Input::default()));
+            if all.contains(&Event::Stomp) {
+                break;
+            }
+        }
+        assert!(all.contains(&Event::Defeat));
+        assert!(w.enemies()[0].is_defeated());
     }
 
     #[test]
