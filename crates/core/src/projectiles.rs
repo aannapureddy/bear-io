@@ -1,7 +1,7 @@
 //! Things enemies throw, spit or leave behind.
 
 use crate::{
-    collide::{overlaps_solid, Aabb},
+    collide::{overlaps_solid, touches_pit, Aabb},
     level::Tilemap,
     math::Vec2,
     DT, TILE,
@@ -161,18 +161,22 @@ impl Projectile {
                 self.vel.y += self.kind.gravity() * DT;
                 self.pos.x += self.vel.x * DT;
                 self.pos.y += self.vel.y * DT;
-                if !overlaps_solid(map, self.aabb()) {
+                // A fish also lands on the water (the Puget Sound pits) and floats
+                // there, flopping; a latte just sinks.
+                let fish = self.kind == ProjKind::Fish;
+                let blocked = |b: Aabb| overlaps_solid(map, b) || (fish && touches_pit(map, b));
+                if !blocked(self.aabb()) {
                     return None;
                 }
                 self.ttl = 0;
                 // Settle on top of whatever it hit, then leave the follow-up there.
                 let mut rest = self.aabb();
                 for _ in 0..24 {
-                    if !overlaps_solid(map, rest) {
+                    if !blocked(rest) {
                         // Snap onto the tile grid so it sits exactly on the surface.
                         let snapped = (rest.bottom() / TILE as f32).ceil() * TILE as f32 - rest.h;
                         let on_grid = Aabb::new(rest.x, snapped, rest.w, rest.h);
-                        if !overlaps_solid(map, on_grid) {
+                        if !blocked(on_grid) {
                             rest = on_grid;
                         }
                         break;

@@ -273,6 +273,44 @@ mod tests {
         assert!(find_run(start, reached_col(12), &cfg).is_none());
     }
 
+    /// Act 2, from its first column to the mid-level flag, with no hits.
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn act_two_is_beatable_by_every_hero() {
+        let map = level1();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 100, 9, Tier::Small);
+            let run = find_run(start, reached_col(278), &Search::default())
+                .unwrap_or_else(|| panic!("{hero:?} cannot clear Act 2"));
+            println!(
+                "Act 2, {hero:?}: {:.1} s, {} beans",
+                secs(run.frames),
+                run.beans
+            );
+        }
+    }
+
+    /// The 7-wide water gap really does need the fishmonger's fish, for the
+    /// heroes without a dash. (Bear can jump and air-dash across it: a skill
+    /// route that is fine to leave open.)
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_wide_gap_cannot_be_crossed_without_a_fishmonger() {
+        let src = include_str!("../../../assets/levels/level1.txt").replace('M', ".");
+        let map = Tilemap::parse(&src).expect("level1 without mongers");
+        for hero in [Hero::Murpin, Hero::Spawn] {
+            let start = start_at(&map, hero, 100, 9, Tier::Small);
+            let cfg = Search {
+                max_generations: 200,
+                ..Search::default()
+            };
+            assert!(
+                find_run(start, reached_col(140), &cfg).is_none(),
+                "{hero:?} found a way across without the fish"
+            );
+        }
+    }
+
     /// Act 1 is beatable without taking a single hit, by every hero.
     #[test]
     #[ignore = "slow in debug; run with `make playthrough`"]

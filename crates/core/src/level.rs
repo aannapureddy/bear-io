@@ -305,6 +305,35 @@ mod tests {
 
     /// Level 1 is the shipped level: it must always parse, with one spawn.
     #[test]
+    fn level1_places_every_enemy_item_and_the_mid_level_flag() {
+        let map = Tilemap::parse(include_str!("../../../assets/levels/level1.txt")).unwrap();
+        let count = |k: SpawnKind| map.spawns().iter().filter(|s| s.kind == k).count();
+        for (kind, name) in [
+            (SpawnKind::Crab, "crab"),
+            (SpawnKind::Octopus, "octopus"),
+            (SpawnKind::Spider, "spider"),
+            (SpawnKind::Junkie, "junkie"),
+            (SpawnKind::TechBro, "tech-bro"),
+            (SpawnKind::Barista, "barista"),
+            (SpawnKind::Fishmonger, "fishmonger"),
+            (SpawnKind::CrateDurpin, "Durpin crate"),
+            (SpawnKind::CrateMilk, "Milk crate"),
+            (SpawnKind::Binky, "Binky"),
+            (SpawnKind::Checkpoint, "checkpoint flag"),
+            (SpawnKind::Hint, "X hint"),
+        ] {
+            assert!(count(kind) >= 1, "Level 1 has no {name}");
+        }
+        // The mid-level flag closes Act 2.
+        let flag = map
+            .spawns()
+            .iter()
+            .find(|s| s.kind == SpawnKind::Checkpoint)
+            .unwrap();
+        assert_eq!(flag.col, 278);
+    }
+
+    #[test]
     fn level1_parses_and_is_a_clean_rectangle() {
         let src = include_str!("../../../assets/levels/level1.txt");
         let map = Tilemap::parse(src).expect("level1.txt parses");

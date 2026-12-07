@@ -365,6 +365,11 @@ impl Enemy {
                 if (p.x - c.x).abs() <= thrower::SIGHT_X && (p.y - c.y).abs() <= thrower::SIGHT_Y {
                     self.face_player(player);
                     self.aim = p;
+                    if self.kind == EnemyKind::Fishmonger {
+                        // He lobs the fish *over* the gap toward you: it lands
+                        // halfway, where it can flop as a stepping stone.
+                        self.aim.x = (p.x + c.x) / 2.0;
+                    }
                     self.state = EnemyState::Windup(thrower::WINDUP);
                 }
                 None

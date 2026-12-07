@@ -37,6 +37,8 @@ pub struct World {
     crates: Vec<CrateState>,
     items: Vec<Item>,
     enemies: Vec<Enemy>,
+    /// Every enemy as the level placed it: dying brings them all back.
+    initial_enemies: Vec<Enemy>,
     projectiles: Vec<Projectile>,
     ability: AbilityState,
     beam: Option<Beam>,
@@ -99,6 +101,7 @@ impl World {
             dead_timer: None,
             crates,
             items,
+            initial_enemies: enemies.clone(),
             enemies,
             projectiles: Vec::new(),
             ability: AbilityState::new(),
@@ -545,6 +548,10 @@ impl World {
     }
 
     fn respawn(&mut self, events: &mut Events) {
+        // Classic rule: dying resets the enemies, so nothing you bonked or
+        // defeated stays gone (and a gap that needs its fishmonger never
+        // soft-locks).
+        self.enemies = self.initial_enemies.clone();
         self.projectiles.clear();
         self.beam = None;
         self.shots.clear();
@@ -2269,6 +2276,106 @@ mod tests {
         advance(&mut w, 120, &right);
         assert_eq!(w.map().tile_at(2, 0), Tile::Fragile);
         assert!(w.player().aabb().right() <= 2.0 * 16.0 + 0.01);
+    }
+
+    // ---- Respawn resets enemies
+
+    #[test]
+    fn dying_brings_back_the_enemies_you_beat() {
+        let mut w = zap_level(Hero::Murpin, &[6]);
+        w.step(&X);
+        assert!(w.enemies()[0].is_defeated());
+        w.hurt_player();
+        step_until(&mut w, &Input::default(), Event::Respawn, 100);
+        assert!(!w.enemies()[0].is_defeated(), "back, fresh");
+        assert_eq!(w.enemies().len(), 1);
+    }
+
+    // ---- Fish over water
+
+    /// A 7-tile gap of water with a fishmonger just across it; the player
+    /// stands at the near edge.
+    fn fish_gap() -> World {
+        let top = format!("{}{}M{}", "S........", ".......", ".........");
+        let floor = format!("{}{}{}", "#".repeat(9), "~".repeat(7), "#".repeat(10));
+        settled(World::new(
+            Tilemap::parse(&format!("{top}\n{floor}\n{floor}")).unwrap(),
+            Hero::Murpin,
+        ))
+    }
+
+    #[test]
+    fn a_fish_over_a_gap_lands_halfway_and_floats_on_the_water() {
+        let mut w = fish_gap();
+        // Stand at the near edge (col 8) so the monger (col 16) sees us.
+        *w.player_mut_for_test() = Player::at_tile(8, 0);
+        let mut flop = None;
+        for _ in 0..400 {
+            w.step(&Input::default());
+            flop = w
+                .projectiles()
+                .iter()
+                .find(|p| p.kind == crate::ProjKind::FishFlop)
+                .cloned();
+            if flop.is_some() {
+                break;
+            }
+        }
+        let flop = flop.expect("the fish flopped somewhere");
+        let x = flop.aabb().x + flop.aabb().w / 2.0;
+        assert!(
+            (9.0 * 16.0..16.0 * 16.0).contains(&x),
+            "over the water, not on a ledge: x = {x}"
+        );
+        let top = flop.aabb().y;
+        assert!(
+            (top - (16.0 - 6.0)).abs() < 0.5,
+            "its top is level with the water surface (y 16) minus its thickness; got {top}"
+        );
+    }
+
+    #[test]
+    fn standing_on_a_floating_fish_does_not_drown_you() {
+        let mut w = fish_gap();
+        *w.player_mut_for_test() = Player::at_tile(8, 0);
+        // Wait for a flop, then drop the player onto it.
+        for _ in 0..400 {
+            w.step(&Input::default());
+            if w.projectiles()
+                .iter()
+                .any(|p| p.kind == crate::ProjKind::FishFlop)
+            {
+                break;
+            }
+        }
+        let flop = w
+            .projectiles()
+            .iter()
+            .find(|p| p.kind == crate::ProjKind::FishFlop)
+            .cloned()
+            .unwrap();
+        let b = flop.aabb();
+        let p = w.player_mut_for_test();
+        p.pos = crate::Vec2::new(b.x + 1.0, b.y - 20.0);
+        p.vel = crate::Vec2::default();
+        for _ in 0..30 {
+            w.step(&Input::default());
+        }
+        assert!(!w.is_dead());
+        assert!(w.player().on_ground, "standing on the fish");
+    }
+
+    #[test]
+    fn a_latte_over_water_just_sinks() {
+        let mut p = crate::Projectile::new(
+            crate::ProjKind::Latte,
+            crate::Vec2::new(8.0, 4.0),
+            crate::Vec2::default(),
+        );
+        let map = Tilemap::parse("S...\n~~~~\n~~~~").unwrap();
+        for _ in 0..200 {
+            assert!(p.step(&map).is_none(), "no puddle on water");
+        }
     }
 
     // ---- Level reachability
