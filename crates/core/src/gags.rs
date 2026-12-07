@@ -120,7 +120,10 @@ pub const SQUARE_LOADING_LINES: [&str; 4] = [
 /// general ones, cycling. (The Market has only the general ones.)
 pub fn death_line_for(level: LevelId, n: u32) -> &'static str {
     let own: &[&str] = match level {
-        LevelId::Market => &[],
+        // The Market, and the levels still waiting for their own jokes, use the general ones.
+        LevelId::Market | LevelId::Hill | LevelId::Locks | LevelId::Bellevue | LevelId::Rainier => {
+            &[]
+        }
         LevelId::Docks => &DOCKS_DEATH_LINES,
         LevelId::Square => &SQUARE_DEATH_LINES,
     };
@@ -135,7 +138,10 @@ pub fn death_line_for(level: LevelId, n: u32) -> &'static str {
 /// The title-screen line for the `n`th visit while `level` is selected.
 pub fn loading_line_for(level: LevelId, n: u32) -> &'static str {
     let own: &[&str] = match level {
-        LevelId::Market => &[],
+        // The Market, and the levels still waiting for their own jokes, use the general ones.
+        LevelId::Market | LevelId::Hill | LevelId::Locks | LevelId::Bellevue | LevelId::Rainier => {
+            &[]
+        }
         LevelId::Docks => &DOCKS_LOADING_LINES,
         LevelId::Square => &SQUARE_LOADING_LINES,
     };
@@ -254,8 +260,8 @@ mod tests {
         for level in LevelId::ALL {
             let seen: HashSet<_> = (1..=24).map(|n| death_line_for(level, n)).collect();
             let cycle = match level {
-                LevelId::Market => 16,
-                _ => 24,
+                LevelId::Docks | LevelId::Square => 24,
+                _ => 16,
             };
             assert_eq!(seen.len(), cycle, "{level:?}");
         }

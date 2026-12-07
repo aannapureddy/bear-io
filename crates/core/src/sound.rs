@@ -190,7 +190,9 @@ pub fn music_for(world: &World, theme: Theme) -> Music {
                     Theme::Market => Music::Boss,
                     Theme::Docks => Music::DocksBoss,
                     Theme::Square => Music::SquareBoss,
-                }
+                    // The new levels borrow the market's tunes until they get their own.
+                    Theme::Hill | Theme::Locks | Theme::Eastside | Theme::Mountain => Music::Boss,
+                };
             }
         }
     }
@@ -199,8 +201,12 @@ pub fn music_for(world: &World, theme: Theme) -> Music {
     }
     let starred = world.player().is_starred();
     match (theme, starred) {
-        (Theme::Market, false) => Music::Level,
-        (Theme::Market, true) => Music::LevelFast,
+        (Theme::Market | Theme::Hill | Theme::Locks | Theme::Eastside | Theme::Mountain, false) => {
+            Music::Level
+        }
+        (Theme::Market | Theme::Hill | Theme::Locks | Theme::Eastside | Theme::Mountain, true) => {
+            Music::LevelFast
+        }
         (Theme::Docks, false) => Music::DocksLevel,
         (Theme::Docks, true) => Music::DocksFast,
         (Theme::Square, true) => Music::SquareFast,

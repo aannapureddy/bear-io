@@ -119,7 +119,7 @@ impl WorldArt {
 
 pub struct Sprites {
     /// World art per theme, indexed by position in `Theme::ALL`.
-    art: [WorldArt; 3],
+    art: [WorldArt; Theme::ALL.len()],
     manifest: Manifest,
     /// One per manifest sheet; `None` if the PNG is not embedded or fails to decode.
     textures: Vec<Option<Texture2D>>,

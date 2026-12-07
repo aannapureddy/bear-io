@@ -18,7 +18,7 @@ pub struct Save {
     /// The level chosen last time.
     pub level: Option<LevelId>,
     /// The fastest win of each level, in simulation steps (index = level number - 1).
-    best: [Option<u64>; 3],
+    best: [Option<u64>; LevelId::ALL.len()],
 }
 
 fn hero_key(h: Hero) -> String {
@@ -151,7 +151,7 @@ mod tests {
             "best=99999999999999999999999",
             "best=0",
             "best=2000001",
-            "best2=0\nbest9=5\nbest=x\nlevel=7",
+            "best2=0\nbest9=5\nbest=x\nlevel=8",
             "héro=bear\nbest=∞",
             &"x=y\n".repeat(10_000),
         ] {

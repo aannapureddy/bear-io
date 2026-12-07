@@ -396,14 +396,15 @@ mod tests {
         assert_eq!(f.level, LevelId::Market);
         f.handle(DOWN);
         assert_eq!(f.level, LevelId::Docks);
-        f.handle(DOWN);
-        f.handle(DOWN);
+        for _ in 0..LevelId::ALL.len() - 1 {
+            f.handle(DOWN);
+        }
         assert_eq!(f.level, LevelId::Market, "wraps");
         f.handle(UP);
-        assert_eq!(f.level, LevelId::Square);
+        assert_eq!(f.level, LevelId::Rainier);
         assert_eq!(
             f.handle(CONFIRM),
-            Some(FlowEvent::BeginLevel(Hero::Murpin, LevelId::Square))
+            Some(FlowEvent::BeginLevel(Hero::Murpin, LevelId::Rainier))
         );
     }
 
@@ -418,12 +419,15 @@ mod tests {
             f.handle(REPLAY),
             Some(FlowEvent::BeginLevel(Hero::Murpin, LevelId::Docks))
         );
-        f.win();
-        f.handle(CONFIRM); // on to the Square
+        // Enter goes on through the levels, and stays on the last one.
+        for _ in 0..LevelId::ALL.len() {
+            f.win();
+            f.handle(CONFIRM);
+        }
         f.win();
         assert_eq!(
             f.handle(CONFIRM),
-            Some(FlowEvent::BeginLevel(Hero::Murpin, LevelId::Square)),
+            Some(FlowEvent::BeginLevel(Hero::Murpin, LevelId::Rainier)),
             "there is nothing after the last level"
         );
     }
