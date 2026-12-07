@@ -11,6 +11,8 @@ pub enum Event {
     Stomp,
     /// An enemy was defeated (stomp, binky touch or ability).
     Defeat,
+    /// A coffee bean was collected.
+    Bean,
     /// A web stuck to the player (slowed).
     Webbed,
     Burp,

@@ -315,6 +315,16 @@ impl Player {
         Aabb::new(self.pos.x, self.pos.y, self.size.x, self.size.y)
     }
 
+    /// Come to rest standing on a platform whose top is at `top` (a sleeping
+    /// pedestrian, a flopping fish). Jumping works as from any ground.
+    pub fn land_on(&mut self, top: f32) {
+        self.pos.y = top - self.size.y;
+        self.vel.y = 0.0;
+        self.on_ground = true;
+        self.since_grounded = 0;
+        self.rising = false;
+    }
+
     /// Bounce off a stomped enemy; higher if Space is held.
     pub fn stomp_bounce(&mut self, jump_held: bool, t: &Tuning) {
         self.vel.y = -if jump_held {

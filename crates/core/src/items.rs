@@ -20,6 +20,8 @@ pub enum ItemKind {
     Milk,
     /// Baby Binky: ~10 seconds of invincibility.
     Binky,
+    /// Coffee bean: the coin. Score only.
+    Bean,
 }
 
 /// Pickup hitbox edge, pixels.
@@ -38,7 +40,7 @@ impl ItemKind {
     fn slides(self) -> bool {
         match self {
             ItemKind::Durpin | ItemKind::Binky => true,
-            ItemKind::Milk => false,
+            ItemKind::Milk | ItemKind::Bean => false,
         }
     }
 }
@@ -79,6 +81,21 @@ impl Item {
             pos: Vec2::new(
                 col as f32 * t + (t - ITEM_SIZE) / 2.0,
                 row as f32 * t - ITEM_SIZE,
+            ),
+            vel: Vec2::new(0.0, -POP_SPEED),
+            dir: 1.0,
+            released: true,
+        }
+    }
+
+    /// An item tossed up from `center` (a bonked pedestrian's pockets), `spread`
+    /// pixels to the side of it. It falls and rests where it lands.
+    pub fn dropped(kind: ItemKind, center: Vec2, spread: f32) -> Self {
+        Self {
+            kind,
+            pos: Vec2::new(
+                center.x + spread - ITEM_SIZE / 2.0,
+                center.y - ITEM_SIZE / 2.0,
             ),
             vel: Vec2::new(0.0, -POP_SPEED),
             dir: 1.0,

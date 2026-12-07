@@ -16,6 +16,30 @@ pub enum EnemyKind {
     Crab,
     Octopus,
     Spider,
+    Junkie,
+}
+
+/// Shared by every pedestrian: they are bonked, never killed (GDD section 7).
+pub mod pedestrian {
+    /// Stars over the head before they shuffle off (0.5 s).
+    pub const BONK: u16 = 30;
+    /// Shuffle-away walk: frames and speed (px/s).
+    pub const SHUFFLE: u16 = 150;
+    pub const SHUFFLE_SPEED: f32 = 40.0;
+    /// Beans dropped by a bonk.
+    pub const BEANS: usize = 3;
+}
+
+/// Junkie shambler (internal id; display name decided in M4). Non-lethal, stylized.
+pub mod junkie {
+    pub const SIZE: (f32, f32) = (12.0, 16.0);
+    pub const PATROL_SPEED: f32 = 30.0;
+    /// Patrol, nod off (3 s), jolt awake (0.5 s), lunge (~120 px/s for 0.6 s).
+    pub const PATROL: u16 = 180;
+    pub const NOD: u16 = 180;
+    pub const WAKE: u16 = 30;
+    pub const LUNGE: u16 = 36;
+    pub const LUNGE_SPEED: f32 = 120.0;
 }
 
 /// Spider tuning (GDD section 7). Frames are 60 Hz.
@@ -83,6 +107,16 @@ pub enum EnemyState {
     Dropping,
     /// Spider: climbing back to its anchor.
     Climbing,
+    /// Junkie: asleep on his feet (harmless, can be stood on); frames left.
+    Nod(u16),
+    /// Junkie: jolting awake, the telegraph before the lunge; frames left.
+    Wake(u16),
+    /// Junkie: lunging at the player; frames left.
+    Lunge(u16),
+    /// Pedestrian: bonked, stars spinning; frames left.
+    Bonked(u16),
+    /// Pedestrian: shuffling away after a bonk; frames left.
+    Shuffle(u16),
     /// Defeated and squashed; frames until it disappears.
     Squashed(u16),
 }
@@ -101,6 +135,8 @@ pub struct Enemy {
     aim: Vec2,
     /// Where a hanging enemy is anchored (top-left of its resting hitbox).
     home: Vec2,
+    /// Frames spent in the current patrol leg (for cycles that start on a timer).
+    clock: u16,
 }
 
 impl Enemy {
@@ -116,7 +152,13 @@ impl Enemy {
             state: EnemyState::Patrol,
             aim: Vec2::default(),
             home: Vec2::default(),
+            clock: 0,
         }
+    }
+
+    /// A junkie shambling on the floor of tile (`col`, `row`).
+    pub fn junkie(col: i32, row: i32) -> Self {
+        Self::standing(EnemyKind::Junkie, junkie::SIZE, col, row)
     }
 
     /// A crab standing on the floor of tile (`col`, `row`).
@@ -160,16 +202,44 @@ impl Enemy {
     pub fn class(&self) -> EnemyClass {
         match self.kind {
             EnemyKind::Crab | EnemyKind::Octopus | EnemyKind::Spider => EnemyClass::Burpin,
+            EnemyKind::Junkie => EnemyClass::Pedestrian,
         }
     }
 
     /// What rules should treat this enemy as right now.
     pub fn target(&self) -> Target {
         let stance = match self.state {
-            EnemyState::Squashed(_) => Stance::Out,
+            EnemyState::Squashed(_) | EnemyState::Bonked(_) | EnemyState::Shuffle(_) => Stance::Out,
+            // Asleep or just jolting awake: safe to walk past or stand on.
+            EnemyState::Nod(_) | EnemyState::Wake(_) => Stance::Harmless,
             _ => Stance::Active,
         };
         Target::new(self.class(), stance)
+    }
+
+    /// Can the player stand on this enemy right now (a nodding junkie)?
+    pub fn is_platform(&self) -> bool {
+        matches!(self.state, EnemyState::Nod(_) | EnemyState::Wake(_))
+    }
+
+    /// Bonk a pedestrian: stars, then a shuffle away from `from_x`. Returns
+    /// false (and does nothing) for anything that cannot be bonked.
+    pub fn bonk(&mut self, from_x: f32) -> bool {
+        let out = matches!(
+            self.state,
+            EnemyState::Squashed(_) | EnemyState::Bonked(_) | EnemyState::Shuffle(_)
+        );
+        if self.class() != EnemyClass::Pedestrian || out {
+            return false;
+        }
+        self.facing = if from_x < self.center().x { 1 } else { -1 };
+        self.state = EnemyState::Bonked(pedestrian::BONK);
+        true
+    }
+
+    /// Has been bonked (stars or shuffling away).
+    pub fn is_bonked(&self) -> bool {
+        matches!(self.state, EnemyState::Bonked(_) | EnemyState::Shuffle(_))
     }
 
     pub fn is_defeated(&self) -> bool {
@@ -178,7 +248,8 @@ impl Enemy {
 
     /// Gone for good (squash animation finished) or fell out of the level.
     pub fn is_gone(&self, map: &Tilemap) -> bool {
-        matches!(self.state, EnemyState::Squashed(0)) || self.pos.y > map.pixel_size().y + 32.0
+        matches!(self.state, EnemyState::Squashed(0) | EnemyState::Shuffle(0))
+            || self.pos.y > map.pixel_size().y + 32.0
     }
 
     /// Defeat this enemy (it squashes, then disappears).
@@ -195,11 +266,80 @@ impl Enemy {
 
     /// Advance one fixed step; may fire a projectile.
     pub fn step(&mut self, map: &Tilemap, player: Aabb) -> Option<Projectile> {
+        // Every pedestrian leaves the same way once bonked.
+        if self.step_bonked(map) {
+            return None;
+        }
         match self.kind {
             EnemyKind::Crab => self.step_crab(map, player),
             EnemyKind::Octopus => self.step_octopus(map, player),
             EnemyKind::Spider => self.step_spider(map, player),
+            EnemyKind::Junkie => self.step_junkie(map, player),
         }
+    }
+
+    /// Bonked pedestrians: stars for a moment, then shuffle off. Returns true
+    /// if the enemy is in one of those states (so the caller skips its AI).
+    fn step_bonked(&mut self, map: &Tilemap) -> bool {
+        match self.state {
+            EnemyState::Bonked(left) => {
+                self.fall(map);
+                self.state = if left > 1 {
+                    EnemyState::Bonked(left - 1)
+                } else {
+                    EnemyState::Shuffle(pedestrian::SHUFFLE)
+                };
+                true
+            }
+            EnemyState::Shuffle(left) => {
+                self.walk_blindly(map, pedestrian::SHUFFLE_SPEED);
+                self.state = EnemyState::Shuffle(left.saturating_sub(1));
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Shambles back and forth, nods off, jolts awake, lunges, repeat.
+    fn step_junkie(&mut self, map: &Tilemap, player: Aabb) -> Option<Projectile> {
+        match self.state {
+            EnemyState::Patrol => {
+                self.walk(map, junkie::PATROL_SPEED);
+                self.clock += 1;
+                if self.clock >= junkie::PATROL {
+                    self.clock = 0;
+                    self.state = EnemyState::Nod(junkie::NOD);
+                }
+            }
+            EnemyState::Nod(left) => {
+                self.fall(map);
+                self.state = if left > 1 {
+                    EnemyState::Nod(left - 1)
+                } else {
+                    // Faces the player as he jolts, so the lunge is telegraphed.
+                    self.face_player(player);
+                    EnemyState::Wake(junkie::WAKE)
+                };
+            }
+            EnemyState::Wake(left) => {
+                self.fall(map);
+                self.state = if left > 1 {
+                    EnemyState::Wake(left - 1)
+                } else {
+                    EnemyState::Lunge(junkie::LUNGE)
+                };
+            }
+            EnemyState::Lunge(left) => {
+                let blocked = self.walk_blindly(map, junkie::LUNGE_SPEED);
+                self.state = if left > 1 && !blocked {
+                    EnemyState::Lunge(left - 1)
+                } else {
+                    EnemyState::Patrol
+                };
+            }
+            _ => {}
+        }
+        None
     }
 
     /// Hangs from the ceiling; when the player walks underneath it shakes, drops
@@ -272,6 +412,7 @@ impl Enemy {
                 }
                 None
             }
+            _ => None,
         }
     }
 
@@ -315,8 +456,8 @@ impl Enemy {
                 };
                 None
             }
-            // Spider-only states: never entered by this enemy.
-            EnemyState::Shake(_) | EnemyState::Dropping | EnemyState::Climbing => None,
+            // States belonging to other enemies are never entered.
+            _ => None,
         }
     }
 
@@ -327,7 +468,7 @@ impl Enemy {
                 None
             }
             EnemyState::Patrol => {
-                self.walk(map);
+                self.walk(map, crab::SPEED);
                 if self.sees(player) {
                     self.face_player(player);
                     self.state = EnemyState::Windup(crab::WINDUP);
@@ -362,8 +503,8 @@ impl Enemy {
                 };
                 None
             }
-            // Spider-only states: never entered by this enemy.
-            EnemyState::Shake(_) | EnemyState::Dropping | EnemyState::Climbing => None,
+            // States belonging to other enemies are never entered.
+            _ => None,
         }
     }
 
@@ -388,14 +529,29 @@ impl Enemy {
         }
     }
 
+    /// Move forward at `speed` ignoring ledges. Returns true if a wall stopped it.
+    fn walk_blindly(&mut self, map: &Tilemap, speed: f32) -> bool {
+        self.vel_y = (self.vel_y + 900.0 * DT).min(300.0);
+        let moved = move_and_collide(
+            map,
+            self.aabb(),
+            Vec2::new(speed * f32::from(self.facing) * DT, self.vel_y * DT),
+        );
+        self.pos = Vec2::new(moved.aabb.x, moved.aabb.y);
+        if moved.hits.down || moved.hits.up {
+            self.vel_y = 0.0;
+        }
+        moved.hits.left || moved.hits.right
+    }
+
     /// Walk forward; turn around at walls and ledges.
-    fn walk(&mut self, map: &Tilemap) {
+    fn walk(&mut self, map: &Tilemap, speed: f32) {
         let dir = f32::from(self.facing);
         self.vel_y = (self.vel_y + 900.0 * DT).min(300.0);
         let moved = move_and_collide(
             map,
             self.aabb(),
-            Vec2::new(crab::SPEED * dir * DT, self.vel_y * DT),
+            Vec2::new(speed * dir * DT, self.vel_y * DT),
         );
         self.pos = Vec2::new(moved.aabb.x, moved.aabb.y);
         if moved.hits.down || moved.hits.up {
@@ -593,6 +749,162 @@ mod tests {
     #[test]
     fn a_crab_is_a_burpin() {
         assert_eq!(Enemy::crab(0, 0).class(), EnemyClass::Burpin);
+    }
+
+    // ---- junkie
+
+    fn junkie_world() -> (Tilemap, Enemy) {
+        let m = map(&[
+            "S...............................",
+            "################################",
+        ]);
+        let mut e = Enemy::junkie(16, 0);
+        settle(&mut e, &m);
+        e.clock = 0;
+        (m, e)
+    }
+
+    #[test]
+    fn junkie_cycle_has_the_exact_gdd_timings() {
+        let (m, mut e) = junkie_world();
+        let player = Aabb::new(0.0, 0.0, 14.0, 16.0);
+        let mut seen: Vec<(&str, usize)> = Vec::new();
+        let mut last = "";
+        for _ in 0..(180 + 180 + 30 + 36 + 5) {
+            e.step(&m, player);
+            let name = match e.state {
+                EnemyState::Patrol => "patrol",
+                EnemyState::Nod(_) => "nod",
+                EnemyState::Wake(_) => "wake",
+                EnemyState::Lunge(_) => "lunge",
+                other => panic!("unexpected {other:?}"),
+            };
+            if name == last {
+                seen.last_mut().unwrap().1 += 1;
+            } else {
+                seen.push((name, 1));
+                last = name;
+            }
+        }
+        // The state is recorded *after* each step, so each stretch is one step
+        // shorter than its duration, except the one the next state begins in.
+        assert_eq!(seen[0].0, "patrol");
+        assert_eq!(seen[1].0, "nod");
+        assert_eq!(seen[2].0, "wake");
+        assert_eq!(seen[3].0, "lunge");
+        assert_eq!(seen[4].0, "patrol");
+        assert_eq!(seen[0].1, usize::from(junkie::PATROL) - 1);
+        assert_eq!(seen[1].1, usize::from(junkie::NOD));
+        assert_eq!(seen[2].1, usize::from(junkie::WAKE));
+        assert_eq!(seen[3].1, usize::from(junkie::LUNGE));
+    }
+
+    #[test]
+    fn stances_follow_the_state() {
+        let (_, mut e) = junkie_world();
+        let stance = |e: &Enemy| e.target().stance;
+        assert_eq!(stance(&e), Stance::Active, "patrol hurts");
+        e.state = EnemyState::Nod(10);
+        assert_eq!(stance(&e), Stance::Harmless, "nodding is harmless");
+        e.state = EnemyState::Wake(10);
+        assert_eq!(stance(&e), Stance::Harmless, "the jolt is only a warning");
+        e.state = EnemyState::Lunge(10);
+        assert_eq!(stance(&e), Stance::Active, "lunge hurts");
+        e.state = EnemyState::Bonked(10);
+        assert_eq!(stance(&e), Stance::Out);
+        e.state = EnemyState::Shuffle(10);
+        assert_eq!(stance(&e), Stance::Out);
+        assert_eq!(e.class(), EnemyClass::Pedestrian);
+    }
+
+    #[test]
+    fn only_a_sleeping_junkie_is_a_platform() {
+        let (_, mut e) = junkie_world();
+        assert!(!e.is_platform());
+        e.state = EnemyState::Nod(5);
+        assert!(e.is_platform());
+        e.state = EnemyState::Wake(5);
+        assert!(e.is_platform());
+        e.state = EnemyState::Lunge(5);
+        assert!(!e.is_platform());
+    }
+
+    #[test]
+    fn junkie_shambles_slowly() {
+        let (m, mut e) = junkie_world();
+        e.facing = 1;
+        let x0 = e.pos.x;
+        for _ in 0..60 {
+            e.step(&m, FAR);
+        }
+        assert!((e.pos.x - x0 - 30.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_jolt_faces_the_player_and_the_lunge_covers_72_pixels() {
+        let (m, mut e) = junkie_world();
+        e.facing = -1;
+        e.state = EnemyState::Nod(1);
+        let right = Aabb::new(e.pos.x + 100.0, e.pos.y, 14.0, 16.0);
+        e.step(&m, right);
+        assert_eq!(e.state, EnemyState::Wake(junkie::WAKE));
+        assert_eq!(e.facing, 1, "turned toward the player");
+        e.state = EnemyState::Lunge(junkie::LUNGE);
+        let x0 = e.pos.x;
+        for _ in 0..junkie::LUNGE {
+            e.step(&m, right);
+        }
+        assert!(
+            (e.pos.x - x0 - 72.0).abs() < 0.01,
+            "lunged {}",
+            e.pos.x - x0
+        );
+        assert_eq!(e.state, EnemyState::Patrol);
+    }
+
+    #[test]
+    fn a_lunge_stops_at_a_wall() {
+        let m = map(&["S....#", "######"]);
+        let mut e = Enemy::junkie(2, 0);
+        settle(&mut e, &m);
+        e.facing = 1;
+        e.state = EnemyState::Lunge(junkie::LUNGE);
+        for _ in 0..junkie::LUNGE {
+            e.step(&m, FAR);
+            assert!(e.aabb().right() <= 80.0 + 0.01);
+        }
+        assert_eq!(e.state, EnemyState::Patrol, "gave up at the wall");
+    }
+
+    #[test]
+    fn bonk_shows_stars_then_shuffles_away_and_is_gone_on_schedule() {
+        let (m, mut e) = junkie_world();
+        let c = e.center();
+        assert!(e.bonk(c.x - 20.0), "bonked from the left");
+        assert_eq!(e.state, EnemyState::Bonked(pedestrian::BONK));
+        assert_eq!(e.facing, 1, "shuffles away from the player");
+        assert!(e.is_bonked());
+        assert!(!e.bonk(c.x), "cannot be bonked twice");
+        let x0 = e.pos.x;
+        let total = usize::from(pedestrian::BONK + pedestrian::SHUFFLE);
+        for i in 0..total {
+            assert!(!e.is_gone(&m), "still around at step {i}");
+            e.step(&m, FAR);
+            if i < usize::from(pedestrian::BONK) - 1 {
+                assert_eq!(e.pos.x, x0, "stands still under the stars");
+            }
+        }
+        assert!(e.is_gone(&m));
+        assert!(e.pos.x > x0 + 50.0, "walked away");
+    }
+
+    #[test]
+    fn only_pedestrians_can_be_bonked() {
+        let m = map(&["S...............", "################"]);
+        let mut crab = Enemy::crab(8, 0);
+        settle(&mut crab, &m);
+        assert!(!crab.bonk(0.0));
+        assert_eq!(crab.state, EnemyState::Patrol);
     }
 
     // ---- spider

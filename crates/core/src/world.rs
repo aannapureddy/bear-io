@@ -67,6 +67,7 @@ impl World {
                 SpawnKind::Crab => enemies.push(Enemy::crab(s.col, s.row)),
                 SpawnKind::Octopus => enemies.push(Enemy::octopus(s.col, s.row)),
                 SpawnKind::Spider => enemies.push(Enemy::spider(s.col, s.row)),
+                SpawnKind::Junkie => enemies.push(Enemy::junkie(s.col, s.row)),
                 SpawnKind::Milk => items.push(Item::placed(ItemKind::Milk, s.col, s.row)),
                 SpawnKind::Binky => items.push(Item::placed(ItemKind::Binky, s.col, s.row)),
                 _ => {}
@@ -147,6 +148,11 @@ impl World {
     /// Beans collected (score).
     pub fn beans(&self) -> u32 {
         self.beans
+    }
+
+    #[cfg(test)]
+    pub(crate) fn enemies_mut_for_test(&mut self) -> &mut Vec<Enemy> {
+        &mut self.enemies
     }
 
     /// Tests nudge the player directly (positions, binky) without a long run-up.
@@ -241,6 +247,12 @@ impl World {
             }
             // Refreshes the timer; never stacks.
             ItemKind::Binky => self.player.start_binky(self.tuning.binky_frames),
+            // Beans are score only.
+            ItemKind::Bean => {
+                self.beans += 1;
+                events.push(Event::Bean);
+                return;
+            }
             // Already at the top of what this item can give: bonus beans.
             ItemKind::Durpin | ItemKind::Milk => self.beans += BONUS_BEANS,
         }
@@ -270,6 +282,20 @@ impl World {
         self.enemies.retain(|e| !e.is_gone(map));
         self.projectiles.retain(|p| !p.is_expired());
 
+        // Sleeping pedestrians can be stood on: land on one you fell onto.
+        let body = self.player.aabb();
+        let falling = self.player.vel.y >= 0.0;
+        let landing = self
+            .enemies
+            .iter()
+            .filter(|e| e.is_platform())
+            .map(Enemy::aabb)
+            .find(|b| falling && b.overlaps(&body) && prev_bottom <= b.y + 1.0)
+            .map(|b| b.y);
+        if let Some(top) = landing {
+            self.player.land_on(top);
+        }
+
         // Enemy contact.
         let starred = self.player.is_starred();
         for i in 0..self.enemies.len() {
@@ -289,9 +315,20 @@ impl World {
                             self.player.stomp_bounce(input.jump, &self.tuning);
                         }
                     }
-                    if rules::resolve_attack(attack, target) == TargetEffect::Defeat {
-                        self.enemies[i].defeat();
-                        events.push(Event::Defeat);
+                    match rules::resolve_attack(attack, target) {
+                        TargetEffect::Defeat => {
+                            self.enemies[i].defeat();
+                            events.push(Event::Defeat);
+                        }
+                        TargetEffect::Bonk => {
+                            let from = body.x + body.w / 2.0;
+                            if self.enemies[i].bonk(from) {
+                                events.push(Event::Bonk);
+                                let at = self.enemies[i].center();
+                                self.drop_beans(at);
+                            }
+                        }
+                        TargetEffect::BossHit | TargetEffect::None => {}
                     }
                 }
                 Contact::HurtPlayer => {
@@ -328,6 +365,15 @@ impl World {
             } else {
                 i += 1;
             }
+        }
+    }
+
+    /// Toss a few beans out of a bonked pedestrian's pockets.
+    fn drop_beans(&mut self, from: crate::Vec2) {
+        let n = crate::enemies::pedestrian::BEANS;
+        for k in 0..n {
+            let spread = (k as f32 - (n as f32 - 1.0) / 2.0) * 8.0;
+            self.items.push(Item::dropped(ItemKind::Bean, from, spread));
         }
     }
 
@@ -1159,6 +1205,165 @@ mod tests {
         w.hurt_player(); // Small: dies
         step_until(&mut w, &Input::default(), Event::Respawn, 100);
         assert_eq!(w.player().slow_frames(), 0);
+    }
+
+    // ---- junkie and pedestrians in general
+
+    /// A junkie at col 10 and the player at col `px`, on a long floor.
+    fn junkie_level(px: usize) -> World {
+        let mut top: Vec<char> = ".".repeat(25).chars().collect();
+        top[px] = 'S';
+        top[10] = 'J';
+        let top: String = top.into_iter().collect();
+        settled(world_from(&[&top, FLOOR9]))
+    }
+
+    fn set_junkie_state(w: &mut World, state: crate::EnemyState) {
+        w.enemies_mut_for_test()[0].state = state;
+    }
+
+    #[test]
+    fn walking_into_a_shambling_junkie_hurts() {
+        let mut w = junkie_level(6);
+        w.set_player_tier(Tier::Big);
+        let mut hurt = false;
+        for _ in 0..200 {
+            hurt |= w.step(&RIGHT).contains(&Event::Hurt);
+        }
+        assert!(hurt);
+    }
+
+    #[test]
+    fn a_nodding_junkie_can_be_walked_through_unharmed() {
+        let mut w = junkie_level(6);
+        set_junkie_state(&mut w, crate::EnemyState::Nod(10_000));
+        for _ in 0..120 {
+            let ev = w.step(&RIGHT);
+            assert!(!ev.contains(&Event::Hurt) && !ev.contains(&Event::Bonk));
+        }
+        assert!(
+            w.player().pos.x > 10.0 * 16.0 + 14.0,
+            "walked right past him"
+        );
+    }
+
+    #[test]
+    fn you_can_stand_on_a_nodding_junkie_and_jump_off() {
+        let mut w = junkie_level(2);
+        set_junkie_state(&mut w, crate::EnemyState::Nod(10_000));
+        let top = w.enemies()[0].aabb().y;
+        let c = w.enemies()[0].center();
+        w.player_mut_for_test().pos = crate::Vec2::new(c.x - 7.0, top - 40.0);
+        for _ in 0..90 {
+            let ev = w.step(&Input::default());
+            assert!(!ev.contains(&Event::Hurt) && !ev.contains(&Event::Stomp));
+        }
+        assert!(w.player().on_ground, "standing on him");
+        assert_eq!(w.player().pos.y + w.player().size.y, top);
+        // And a jump from there works as from any ground.
+        let mut rose = false;
+        for _ in 0..10 {
+            w.step(&JUMP);
+            rose |= w.player().vel.y < 0.0;
+        }
+        assert!(rose);
+    }
+
+    #[test]
+    fn if_he_wakes_and_lunges_under_you_it_is_a_bonk() {
+        let mut w = junkie_level(2);
+        set_junkie_state(&mut w, crate::EnemyState::Nod(10_000));
+        let top = w.enemies()[0].aabb().y;
+        let c = w.enemies()[0].center();
+        w.player_mut_for_test().pos = crate::Vec2::new(c.x - 7.0, top - 20.0);
+        for _ in 0..30 {
+            w.step(&Input::default());
+        }
+        set_junkie_state(&mut w, crate::EnemyState::Lunge(36));
+        let mut all = Events::new();
+        for _ in 0..30 {
+            all.extend(w.step(&Input::default()));
+        }
+        assert!(!all.contains(&Event::Hurt), "no cheap shot");
+    }
+
+    #[test]
+    fn stomping_a_junkie_bonks_him_drops_beans_and_never_kills() {
+        let mut w = junkie_level(2);
+        let c = w.enemies()[0].center();
+        w.player_mut_for_test().pos = crate::Vec2::new(c.x - 7.0, c.y - 60.0);
+        let mut all = Events::new();
+        for _ in 0..60 {
+            all.extend(w.step(&Input::default()));
+            if all.contains(&Event::Bonk) {
+                break;
+            }
+        }
+        assert!(all.contains(&Event::Stomp) && all.contains(&Event::Bonk));
+        assert!(
+            !all.contains(&Event::Defeat),
+            "pedestrians are never defeated"
+        );
+        assert!(!all.contains(&Event::Hurt));
+        assert!(w.enemies()[0].is_bonked());
+        assert!(w.player().vel.y < 0.0, "bounced");
+        let beans: Vec<_> = w
+            .items()
+            .iter()
+            .filter(|i| i.kind == ItemKind::Bean)
+            .collect();
+        assert_eq!(beans.len(), crate::enemies::pedestrian::BEANS);
+    }
+
+    #[test]
+    fn dropped_beans_can_be_collected_for_score() {
+        let mut w = junkie_level(2);
+        let c = w.enemies()[0].center();
+        w.player_mut_for_test().pos = crate::Vec2::new(c.x - 7.0, c.y - 60.0);
+        for _ in 0..40 {
+            w.step(&Input::default());
+        }
+        // Sweep across the drop area, left then right, to scoop everything up.
+        let mut got = 0;
+        let back = Input {
+            left: true,
+            ..Input::default()
+        };
+        for _ in 0..60 {
+            got += count(&w.step(&back), Event::Bean);
+        }
+        for _ in 0..120 {
+            got += count(&w.step(&RIGHT), Event::Bean);
+        }
+        assert_eq!(got, crate::enemies::pedestrian::BEANS);
+        assert_eq!(w.beans() as usize, got);
+    }
+
+    #[test]
+    fn a_baby_binky_bonks_pedestrians_instead_of_defeating_them() {
+        let mut w = junkie_level(6);
+        w.player_mut_for_test().start_binky(600);
+        let mut all = Events::new();
+        for _ in 0..200 {
+            all.extend(w.step(&RIGHT));
+        }
+        assert!(all.contains(&Event::Bonk));
+        assert!(!all.contains(&Event::Defeat) && !all.contains(&Event::Hurt));
+    }
+
+    #[test]
+    fn a_bonked_junkie_leaves_the_level() {
+        let mut w = junkie_level(2);
+        let c = w.enemies()[0].center();
+        w.player_mut_for_test().pos = crate::Vec2::new(c.x - 7.0, c.y - 60.0);
+        for _ in 0..40 {
+            w.step(&Input::default());
+        }
+        assert!(w.enemies()[0].is_bonked());
+        for _ in 0..200 {
+            w.step(&Input::default());
+        }
+        assert!(w.enemies().is_empty(), "shuffled off");
     }
 
     #[test]

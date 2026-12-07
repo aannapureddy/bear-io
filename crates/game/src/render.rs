@@ -62,6 +62,7 @@ pub fn draw_world(world: &World) {
             | SpawnKind::Crab
             | SpawnKind::Octopus
             | SpawnKind::Spider
+            | SpawnKind::Junkie
             | SpawnKind::CrateDurpin
             | SpawnKind::CrateMilk
             | SpawnKind::CrateBinky
@@ -70,9 +71,7 @@ pub fn draw_world(world: &World) {
             | SpawnKind::Binky => continue,
             SpawnKind::Checkpoint => GREEN,
             SpawnKind::Bean => GOLD,
-            SpawnKind::Junkie | SpawnKind::TechBro | SpawnKind::Barista | SpawnKind::Fishmonger => {
-                ORANGE
-            }
+            SpawnKind::TechBro | SpawnKind::Barista | SpawnKind::Fishmonger => ORANGE,
         };
         let (x, y) = (s.col as f32 * t, s.row as f32 * t);
         draw_rectangle(x + 4.0, y + 4.0, 8.0, 8.0, color);
@@ -83,6 +82,47 @@ pub fn draw_world(world: &World) {
         let (x, y) = (e.pos.x.round(), e.pos.y.round());
         let (w, h) = (e.size().x, e.size().y);
         match e.kind {
+            EnemyKind::Junkie => {
+                let tick = world.tick();
+                let (nod, wake, shuffling) = (
+                    matches!(e.state, EnemyState::Nod(_)),
+                    matches!(e.state, EnemyState::Wake(_)),
+                    matches!(e.state, EnemyState::Shuffle(_)),
+                );
+                let alpha = if shuffling { 0.55 } else { 1.0 };
+                let coat = Color::new(0.50, 0.42, 0.30, alpha);
+                let skin = Color::new(0.90, 0.74, 0.60, alpha);
+                // Slumped when nodding: shorter, head tipped forward.
+                let slump = if nod { 3.0 } else { 0.0 };
+                draw_rectangle(x, y + 6.0 + slump, w, h - 6.0 - slump, coat);
+                draw_rectangle(x + 2.0 + slump, y + slump, 8.0, 6.0, skin);
+                draw_rectangle(x + 4.0 + slump, y + 2.0 + slump, 2.0, 1.0, BLACK);
+                if nod {
+                    // zzz drifting up from his head.
+                    let z = (tick / 12 % 3) as f32 * 4.0;
+                    draw_rectangle(x + 9.0, y - 4.0 - z, 4.0, 1.0, WHITE);
+                    draw_rectangle(x + 11.0, y - 3.0 - z, 1.0, 1.0, WHITE);
+                    draw_rectangle(x + 9.0, y - 2.0 - z, 4.0, 1.0, WHITE);
+                }
+                if wake {
+                    // "!" jolt.
+                    draw_rectangle(x + 5.0, y - 9.0, 2.0, 5.0, YELLOW);
+                    draw_rectangle(x + 5.0, y - 3.0, 2.0, 2.0, YELLOW);
+                }
+                if let EnemyState::Bonked(_) = e.state {
+                    // Stars circling the head.
+                    for k in 0..3 {
+                        let a = (tick as f32 * 0.25) + k as f32 * 2.1;
+                        draw_rectangle(
+                            x + 5.0 + a.cos() * 7.0,
+                            y - 3.0 + a.sin() * 2.0,
+                            2.0,
+                            2.0,
+                            YELLOW,
+                        );
+                    }
+                }
+            }
             EnemyKind::Spider => {
                 // Thread from the anchor to the body, shaking before the drop.
                 let shake = match e.state {
@@ -223,6 +263,23 @@ pub fn draw_world(world: &World) {
                 draw_rectangle(x, y, 12.0, 7.0, Color::new(0.85, 0.25, 0.30, 1.0));
                 draw_rectangle(x + 2.0, y + 2.0, 2.0, 2.0, WHITE);
                 draw_rectangle(x + 7.0, y + 3.0, 2.0, 2.0, WHITE);
+            }
+            ItemKind::Bean => {
+                // Coffee bean: brown oval with a light seam.
+                draw_rectangle(
+                    x + 3.0,
+                    y + 1.0,
+                    6.0,
+                    10.0,
+                    Color::new(0.42, 0.26, 0.14, 1.0),
+                );
+                draw_rectangle(
+                    x + 5.0,
+                    y + 2.0,
+                    1.0,
+                    8.0,
+                    Color::new(0.80, 0.62, 0.40, 1.0),
+                );
             }
             ItemKind::Binky => {
                 // Pacifier: pink shield, yellow ring, tiny nub.
