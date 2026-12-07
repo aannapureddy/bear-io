@@ -37,7 +37,7 @@ pub use anim::{
     Animator, EnemyPose, HeroPose, Manifest, SheetDef, BOSS_POSE_KEYS, ENEMY_KINDS, ITEM_KINDS,
     PROJ_KINDS,
 };
-pub use boss::{Boss, BossState};
+pub use boss::{Boss, BossKind, BossState};
 pub use camera::Camera;
 pub use enemies::{Enemy, EnemyKind, EnemyState, JUNKIE_NAME};
 pub use events::{Event, Events, Source};
