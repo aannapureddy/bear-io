@@ -20,6 +20,7 @@ pub mod juice;
 pub mod level;
 pub mod levels;
 pub mod math;
+pub mod movers;
 pub mod player;
 #[cfg(test)]
 mod playthrough;

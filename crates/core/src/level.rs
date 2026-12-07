@@ -21,6 +21,8 @@
 //! | `G`  | boss door: crossing it closes the arena behind you and starts the fight |
 //! | `K`  | the boss, a Giant Burping Octopus (dormant until the door is crossed) |
 //! | `d`  | where the phase-2 Durpin drops during the boss fight |
+//! | `[` `]` | the two ends of a barge's track on one row (see [`crate::movers`]) |
+//! | `^` `v` | the top and bottom of a lift's track in one column |
 //! | `C` `O` `W` | crab, octopus, spider (web) |
 //! | `J` `T` `B` `M` | junkie, tech-bro, barista, fishmonger (monger) |
 //!
@@ -76,7 +78,12 @@ pub enum SpawnKind {
     Boss,
     /// Where the boss fight's mid-fight Durpin lands.
     DurpinDrop,
+    /// One end of a moving platform's track (`[` `]` across, `^` `v` up and down).
+    Track,
 }
+
+/// A moving platform's track: the (column, row) of each end.
+pub type Track = ((i32, i32), (i32, i32));
 
 /// A spawn marker at a tile coordinate (column, row), row 0 at the top.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,6 +112,13 @@ pub enum LevelError {
         line: usize,
         col: usize,
     },
+    /// A track end with no partner: `[` needs a `]` to its right on the same row, `^` a
+    /// `v` below it in the same column.
+    UnpairedTrack {
+        col: usize,
+        row: usize,
+        ch: char,
+    },
 }
 
 impl fmt::Display for LevelError {
@@ -126,6 +140,9 @@ impl fmt::Display for LevelError {
             Self::MultiplePlayerSpawns { line, col } => {
                 write!(f, "line {line}, col {col}: second player spawn 'S'")
             }
+            Self::UnpairedTrack { col, row, ch } => {
+                write!(f, "track end {ch:?} at col {col}, row {row} has no partner")
+            }
         }
     }
 }
@@ -140,6 +157,8 @@ pub struct Tilemap {
     tiles: Vec<Tile>,
     spawns: Vec<Spawn>,
     player: (i32, i32),
+    /// Moving-platform tracks as (from, to) tile pairs.
+    tracks: Vec<Track>,
 }
 
 impl Tilemap {
@@ -162,6 +181,9 @@ impl Tilemap {
         let mut tiles = Vec::with_capacity(width * height);
         let mut spawns = Vec::new();
         let mut player = None;
+        // Track ends waiting for a partner: ([ or ^ kind, column, row).
+        let mut open: Vec<(char, i32, i32)> = Vec::new();
+        let mut tracks = Vec::new();
 
         for (r, &(line, text)) in rows.iter().enumerate() {
             let found = text.chars().count();
@@ -208,6 +230,26 @@ impl Tilemap {
                             'G' => SpawnKind::BossDoor,
                             'K' => SpawnKind::Boss,
                             'd' => SpawnKind::DurpinDrop,
+                            '[' | '^' => {
+                                open.push((other, col, row));
+                                SpawnKind::Track
+                            }
+                            ']' | 'v' => {
+                                let want = if other == ']' { '[' } else { '^' };
+                                let at = open.iter().rposition(|&(k, c, r)| {
+                                    k == want && if other == ']' { r == row } else { c == col }
+                                });
+                                let Some(at) = at else {
+                                    return Err(LevelError::UnpairedTrack {
+                                        col: c + 1,
+                                        row: r + 1,
+                                        ch: other,
+                                    });
+                                };
+                                let (_, c0, r0) = open.remove(at);
+                                tracks.push(((c0, r0), (col, row)));
+                                SpawnKind::Track
+                            }
                             ch => {
                                 return Err(LevelError::UnknownChar {
                                     line,
@@ -230,11 +272,20 @@ impl Tilemap {
             }
         }
 
+        if let Some(&(ch, c, r)) = open.first() {
+            return Err(LevelError::UnpairedTrack {
+                col: c as usize + 1,
+                row: r as usize + 1,
+                ch,
+            });
+        }
+
         Ok(Self {
             width,
             height,
             tiles,
             spawns,
+            tracks,
             player: player.ok_or(LevelError::MissingPlayerSpawn)?,
         })
     }
@@ -260,6 +311,11 @@ impl Tilemap {
     /// Player start tile (column, row).
     pub fn player_spawn(&self) -> (i32, i32) {
         self.player
+    }
+
+    /// The moving-platform tracks, as (from, to) tile pairs.
+    pub fn tracks(&self) -> &[Track] {
+        &self.tracks
     }
 
     /// Every spawn marker in reading order (includes the player's).
@@ -421,6 +477,24 @@ mod tests {
     fn empty_input_is_an_error() {
         assert_eq!(parse(""), Err(LevelError::Empty));
         assert_eq!(parse("; only a comment\n\n"), Err(LevelError::Empty));
+    }
+
+    #[test]
+    fn track_markers_pair_up_across_a_row_and_down_a_column() {
+        let m = Tilemap::parse("S.....\n.[...]\n^.....\n......\nv.....").unwrap();
+        assert_eq!(m.tracks(), &[((1, 1), (5, 1)), ((0, 2), (0, 4))]);
+        assert!(!m.is_solid(1, 1), "track ends are empty tiles");
+    }
+
+    #[test]
+    fn an_unpaired_track_end_is_an_error() {
+        for bad in ["S[...", "S.]..", "S^\n..", "Sv\n..", "[S..]\n.[...\n"] {
+            let e = Tilemap::parse(bad);
+            assert!(
+                matches!(e, Err(LevelError::UnpairedTrack { .. })),
+                "{bad:?} gave {e:?}"
+            );
+        }
     }
 
     #[test]
