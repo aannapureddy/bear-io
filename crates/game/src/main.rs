@@ -297,10 +297,10 @@ async fn main() {
                 let wob = if g.world.tick() % 2 == 0 { 1.0 } else { -1.0 };
                 view.begin_world(cam.x + wob * rattle, cam.y - wob * rattle * 0.5);
                 let look = g.hero_look(&sprites);
-                render::draw_world(&g.world, &sprites, look);
+                render::draw_world(&g.world, &sprites, look, g.level.theme());
                 render::draw_particles(&g.juice);
                 if g.rain {
-                    render::draw_rain(g.world.camera(), g.world.tick());
+                    render::draw_rain(g.world.camera(), g.world.tick(), g.level.theme());
                 }
                 if show_debug {
                     debug::draw_hitboxes(&g.world);

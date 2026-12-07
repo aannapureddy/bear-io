@@ -14,6 +14,38 @@ pub enum Theme {
     Square,
 }
 
+impl Theme {
+    pub const ALL: [Theme; 3] = [Theme::Market, Theme::Docks, Theme::Square];
+
+    /// Prefix of this theme's clip names in the sprite manifest (`docks.tile.solid_top`).
+    /// The market's art has no prefix: it is the default every other theme falls back to.
+    pub fn prefix(self) -> Option<&'static str> {
+        match self {
+            Theme::Market => None,
+            Theme::Docks => Some("docks"),
+            Theme::Square => Some("square"),
+        }
+    }
+
+    /// Sky colour behind the parallax, as (r, g, b) in 0..1.
+    pub fn sky(self) -> [f32; 3] {
+        match self {
+            Theme::Market => [0.10, 0.14, 0.24],
+            Theme::Docks => [0.19, 0.26, 0.32],
+            Theme::Square => [0.15, 0.12, 0.20],
+        }
+    }
+
+    /// Rain colour and opacity, as (r, g, b, a).
+    pub fn rain(self) -> [f32; 4] {
+        match self {
+            Theme::Market => [0.75, 0.85, 1.0, 0.35],
+            Theme::Docks => [0.80, 0.92, 0.95, 0.42],
+            Theme::Square => [0.82, 0.80, 0.92, 0.30],
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LevelId {
     Market,
@@ -107,6 +139,23 @@ impl LevelId {
 mod tests {
     use super::*;
     use crate::{level::SpawnKind, Tilemap};
+
+    #[test]
+    fn every_theme_has_a_distinct_look_and_only_the_market_is_unprefixed() {
+        let skies: std::collections::HashSet<String> = Theme::ALL
+            .iter()
+            .map(|t| format!("{:?}", t.sky()))
+            .collect();
+        assert_eq!(skies.len(), Theme::ALL.len());
+        assert_eq!(Theme::Market.prefix(), None);
+        for t in [Theme::Docks, Theme::Square] {
+            assert!(t.prefix().is_some());
+        }
+        for t in Theme::ALL {
+            assert!(t.sky().iter().all(|c| (0.0..=1.0).contains(c)));
+            assert!(t.rain().iter().all(|c| (0.0..=1.0).contains(c)));
+        }
+    }
 
     #[test]
     fn every_level_parses_and_has_one_spawn_one_door_and_one_boss() {

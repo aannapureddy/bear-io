@@ -2,14 +2,15 @@
 //! Replaced by sprites in M4 (issue #35 onward).
 
 use bear_core::{
-    EnemyKind, EnemyState, ItemKind, ProjKind, SpawnKind, Tier, Tile, World, TILE, VIEW_H, VIEW_W,
+    EnemyKind, EnemyState, ItemKind, ProjKind, SpawnKind, Theme, Tier, Tile, World, TILE, VIEW_H,
+    VIEW_W,
 };
 use macroquad::prelude::*;
 
 use bear_core::{boss_pose_key, enemy_pose, gull, PIG_COLS};
 
 use crate::screens::hero_color;
-use crate::sprites::Sprites;
+use crate::sprites::{Sprites, WorldArt};
 
 /// Per-frame drawing inputs that are not part of the world: the hero's clip and
 /// how far into it (from the animator).
@@ -25,8 +26,8 @@ fn variant(col: i32, row: i32) -> u64 {
 }
 
 /// Two parallax layers, glued to the ground line: slow far sky, faster market.
-fn draw_parallax(sprites: &Sprites, cam_x: f32) {
-    for (clip, factor) in [(sprites.art.bg_far, 0.12), (sprites.art.bg_mid, 0.4)] {
+fn draw_parallax(art: WorldArt, sprites: &Sprites, cam_x: f32) {
+    for (clip, factor) in [(art.bg_far, 0.12), (art.bg_mid, 0.4)] {
         let Some(clip) = clip else { continue };
         let Some((w, h)) = sprites.frame_size(clip) else {
             continue;
@@ -98,9 +99,10 @@ fn draw_gags(world: &World, sprites: &Sprites) {
 
 /// Rain streaks, computed from the tick alone (no state, no allocation), in front
 /// of everything. Toggled with R.
-pub fn draw_rain(cam: &bear_core::Camera, tick: u64) {
+pub fn draw_rain(cam: &bear_core::Camera, tick: u64, theme: Theme) {
     const DROPS: u64 = 56;
-    let col = Color::new(0.75, 0.85, 1.0, 0.35);
+    let [r, g, b, a] = theme.rain();
+    let col = Color::new(r, g, b, a);
     for i in 0..DROPS {
         let x = (i * 37 + tick / 2) % (VIEW_W as u64 + 12);
         let y = (tick * (4 + i % 3) + i * 53) % (VIEW_H as u64 + 12);
@@ -109,7 +111,6 @@ pub fn draw_rain(cam: &bear_core::Camera, tick: u64) {
     }
 }
 
-const SKY: Color = Color::new(0.10, 0.14, 0.24, 1.0);
 const SOLID: Color = Color::new(0.36, 0.33, 0.40, 1.0);
 const SOLID_EDGE: Color = Color::new(0.48, 0.45, 0.54, 1.0);
 const AWNING: Color = Color::new(0.85, 0.35, 0.30, 1.0);
@@ -118,13 +119,14 @@ const CRATE: Color = Color::new(0.90, 0.72, 0.20, 1.0);
 const CRATE_USED: Color = Color::new(0.38, 0.30, 0.18, 1.0);
 
 /// Draw the level and player. The caller has already set the world camera.
-pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook) {
-    clear_background(SKY);
+pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme) {
+    let [r, g, b] = theme.sky();
+    clear_background(Color::new(r, g, b, 1.0));
     let cam = world.camera();
     let t = TILE as f32;
     let map = world.map();
-    let art = sprites.art;
-    draw_parallax(sprites, cam.x);
+    let art = sprites.art(theme);
+    draw_parallax(art, sprites, cam.x);
     // A tile from art if present (variant picks a static frame), else the greybox rect.
     let tile = |clip: Option<usize>, ticks: u64, x: f32, y: f32| {
         clip.is_some_and(|c| sprites.draw_tl(c, ticks, x, y))
