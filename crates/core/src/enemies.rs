@@ -27,6 +27,8 @@ pub enum EnemyKind {
     Fishmonger,
     /// The Docks' dive-bomber.
     Seagull,
+    /// A deckhand who lobs anchors (the thrower machine in a sailor suit).
+    Sailor,
 }
 
 impl EnemyKind {
@@ -41,6 +43,7 @@ impl EnemyKind {
             EnemyKind::Barista => "Latte Barista",
             EnemyKind::Fishmonger => "Fishmonger",
             EnemyKind::Seagull => "Dive-Bomb Gull",
+            EnemyKind::Sailor => "Anchor Sailor",
         }
     }
 }
@@ -250,8 +253,14 @@ impl Enemy {
         match self.kind {
             EnemyKind::Barista => Some(ProjKind::Latte),
             EnemyKind::Fishmonger => Some(ProjKind::Fish),
+            EnemyKind::Sailor => Some(ProjKind::Anchor),
             _ => None,
         }
+    }
+
+    /// A sailor at his post on tile (`col`, `row`): lobs anchors.
+    pub fn sailor(col: i32, row: i32) -> Self {
+        Self::standing(EnemyKind::Sailor, thrower::SIZE, col, row)
     }
 
     /// A tech-bro on a scooter at the floor of tile (`col`, `row`).
@@ -334,9 +343,11 @@ impl Enemy {
             EnemyKind::Crab | EnemyKind::Octopus | EnemyKind::Spider | EnemyKind::Seagull => {
                 EnemyClass::Burpin
             }
-            EnemyKind::Junkie | EnemyKind::TechBro | EnemyKind::Barista | EnemyKind::Fishmonger => {
-                EnemyClass::Pedestrian
-            }
+            EnemyKind::Junkie
+            | EnemyKind::TechBro
+            | EnemyKind::Barista
+            | EnemyKind::Fishmonger
+            | EnemyKind::Sailor => EnemyClass::Pedestrian,
         }
     }
 
@@ -411,7 +422,9 @@ impl Enemy {
             EnemyKind::Seagull => self.step_seagull(map, player),
             EnemyKind::Junkie => self.step_junkie(map, player),
             EnemyKind::TechBro => self.step_techbro(map, player),
-            EnemyKind::Barista | EnemyKind::Fishmonger => self.step_thrower(map, player),
+            EnemyKind::Barista | EnemyKind::Fishmonger | EnemyKind::Sailor => {
+                self.step_thrower(map, player)
+            }
         }
     }
 
@@ -529,7 +542,11 @@ impl Enemy {
                 let kind = self.thrown()?;
                 let c = self.center();
                 let hand = Vec2::new(c.x + f32::from(self.facing) * 6.0, self.pos.y + 2.0);
-                let steps = crate::projectiles::lob_steps(self.aim.x - hand.x);
+                let mut steps = crate::projectiles::lob_steps(self.aim.x - hand.x);
+                if kind == ProjKind::Anchor {
+                    // Heavy and thrown hard: a flatter, faster arc than a latte's.
+                    steps = (steps * 2 / 3).max(24);
+                }
                 Some(Projectile::lob(kind, hand, self.aim, steps))
             }
             EnemyState::Cooldown(left) => {
@@ -891,7 +908,7 @@ mod tests {
     fn every_enemy_has_a_distinct_display_name_and_the_junkie_uses_the_constant() {
         use super::{EnemyKind::*, JUNKIE_NAME};
         let kinds = [
-            Crab, Octopus, Spider, Junkie, TechBro, Barista, Fishmonger, Seagull,
+            Crab, Octopus, Spider, Junkie, TechBro, Barista, Fishmonger, Seagull, Sailor,
         ];
         let names: std::collections::HashSet<_> = kinds.iter().map(|k| k.display_name()).collect();
         assert_eq!(names.len(), kinds.len());
@@ -1218,13 +1235,14 @@ mod tests {
         let m = map(&FLAT);
         let mut e = match skin {
             EnemyKind::Barista => Enemy::barista(16, 0),
+            EnemyKind::Sailor => Enemy::sailor(16, 0),
             _ => Enemy::fishmonger(16, 0),
         };
         settle(&mut e, &m);
         (m, e)
     }
 
-    const BOTH: [EnemyKind; 2] = [EnemyKind::Barista, EnemyKind::Fishmonger];
+    const BOTH: [EnemyKind; 3] = [EnemyKind::Barista, EnemyKind::Fishmonger, EnemyKind::Sailor];
 
     #[test]
     fn the_two_throwers_run_the_very_same_state_machine() {
@@ -1248,6 +1266,7 @@ mod tests {
         for (skin, want) in [
             (EnemyKind::Barista, ProjKind::Latte),
             (EnemyKind::Fishmonger, ProjKind::Fish),
+            (EnemyKind::Sailor, ProjKind::Anchor),
         ] {
             let (m, mut e) = thrower_at(skin);
             assert_eq!(e.thrown(), Some(want));
@@ -1256,6 +1275,30 @@ mod tests {
             assert_eq!(shot.kind, want);
         }
         assert_eq!(Enemy::junkie(0, 0).thrown(), None);
+    }
+
+    #[test]
+    fn an_anchor_arrives_sooner_than_a_latte_thrown_the_same_distance() {
+        let flight = |skin: EnemyKind| {
+            let (m, mut e) = thrower_at(skin);
+            let p = player_at(Vec2::new(e.center().x - 120.0, e.center().y));
+            let mut shot = (0..100).find_map(|_| e.step(&m, p)).expect("throws");
+            let mut n = 0;
+            while !shot.is_expired() && n < 400 {
+                shot.step(&m);
+                n += 1;
+            }
+            n
+        };
+        assert!(flight(EnemyKind::Sailor) < flight(EnemyKind::Barista));
+    }
+
+    #[test]
+    fn the_sailor_is_a_pedestrian_you_bonk() {
+        let mut s = Enemy::sailor(0, 0);
+        assert_eq!(s.class(), EnemyClass::Pedestrian);
+        assert!(s.bonk(0.0));
+        assert!(s.is_bonked());
     }
 
     #[test]

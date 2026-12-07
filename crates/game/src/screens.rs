@@ -271,11 +271,18 @@ pub fn draw_pause_overlay() {
         EnemyKind::Barista,
         EnemyKind::Fishmonger,
         EnemyKind::Seagull,
+        EnemyKind::Sailor,
     ]
     .iter()
     .map(|k| k.display_name())
     .collect();
     centered("Locals", h * 0.74, u * 0.035, WHITE);
-    centered(&names[..4].join("  -  "), h * 0.80, u * 0.03, DIM);
-    centered(&names[4..].join("  -  "), h * 0.85, u * 0.03, DIM);
+    for (i, line) in names.chunks(3).enumerate() {
+        centered(
+            &line.join("  -  "),
+            h * (0.79 + 0.045 * i as f32),
+            u * 0.03,
+            DIM,
+        );
+    }
 }

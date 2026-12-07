@@ -301,14 +301,19 @@ pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
             }
         }
         match e.kind {
-            EnemyKind::Barista | EnemyKind::Fishmonger => {
+            EnemyKind::Barista | EnemyKind::Fishmonger | EnemyKind::Sailor => {
                 let tick = world.tick();
                 let shuffling = matches!(e.state, EnemyState::Shuffle(_));
                 let alpha = if shuffling { 0.55 } else { 1.0 };
                 let barista = e.kind == EnemyKind::Barista;
                 let face = f32::from(e.facing);
                 // Apron / waders over a shirt, head, and a hat.
-                let (apron, hat) = if barista {
+                let (apron, hat) = if e.kind == EnemyKind::Sailor {
+                    (
+                        Color::new(0.14, 0.25, 0.42, alpha),
+                        Color::new(0.95, 0.95, 0.95, alpha),
+                    )
+                } else if barista {
                     (
                         Color::new(0.20, 0.45, 0.30, alpha),
                         Color::new(0.25, 0.18, 0.12, alpha),
@@ -606,6 +611,11 @@ pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
             draw_rectangle(x, y + 1.0, b.w, b.h - 1.0, WHITE);
             draw_rectangle(x, y, b.w, 2.0, brown);
             draw_rectangle(x + 2.0, y - 3.0, 1.0, 2.0, Color::new(1.0, 1.0, 1.0, 0.6));
+        } else if p.kind == ProjKind::Anchor {
+            let steel = Color::new(0.30, 0.34, 0.40, 1.0);
+            draw_rectangle(x + 4.0, y, 2.0, b.h, steel);
+            draw_rectangle(x + 1.0, y + 2.0, 8.0, 2.0, steel);
+            draw_rectangle(x, y + b.h - 3.0, b.w, 2.0, steel);
         } else if p.kind == ProjKind::Puddle {
             draw_rectangle(x, y, b.w, b.h, Color::new(0.45, 0.28, 0.15, 0.9));
             draw_rectangle(x + 3.0, y, 4.0, 1.0, Color::new(0.75, 0.60, 0.45, 0.9));

@@ -133,6 +133,7 @@ impl World {
                 SpawnKind::Octopus => enemies.push(Enemy::octopus(s.col, s.row)),
                 SpawnKind::Spider => enemies.push(Enemy::spider(s.col, s.row)),
                 SpawnKind::Seagull => enemies.push(Enemy::seagull(s.col, s.row)),
+                SpawnKind::Sailor => enemies.push(Enemy::sailor(s.col, s.row)),
                 SpawnKind::Junkie => enemies.push(Enemy::junkie(s.col, s.row)),
                 SpawnKind::TechBro => enemies.push(Enemy::techbro(s.col, s.row)),
                 SpawnKind::Barista => enemies.push(Enemy::barista(s.col, s.row)),

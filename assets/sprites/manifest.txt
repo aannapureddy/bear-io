@@ -137,6 +137,12 @@ anim enemy.fishmonger.windup fishmonger 1 2 8 loop
 anim enemy.fishmonger.rest fishmonger 2 1 1 loop
 anim enemy.fishmonger.bonked fishmonger 3 2 8 loop
 anim enemy.fishmonger.shuffle fishmonger 4 2 4 loop
+sheet sailor sailor.png 24 28
+anim enemy.sailor.walk sailor 0 2 3 loop
+anim enemy.sailor.windup sailor 1 2 8 loop
+anim enemy.sailor.rest sailor 2 1 1 loop
+anim enemy.sailor.bonked sailor 3 2 8 loop
+anim enemy.sailor.shuffle sailor 4 2 4 loop
 sheet seagull seagull.png 30 24
 anim enemy.seagull.walk seagull 0 2 6 loop
 anim enemy.seagull.shake seagull 1 2 20 loop
@@ -168,6 +174,7 @@ anim fx.fish fx 6 1 1 loop
 anim fx.flop fx 7 2 6 loop
 anim fx.webglob fx 8 1 1 loop
 anim fx.webpuddle fx 9 1 1 loop
+anim fx.anchor fx 10 1 1 loop
 sheet decor decor.png 32 24
 anim decor.pig decor 0 2 1 loop
 anim decor.gull decor 1 2 8 loop

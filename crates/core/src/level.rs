@@ -26,6 +26,7 @@
 //! | `[` `]` | the two ends of a barge's track on one row (see [`crate::movers`]) |
 //! | `^` `v` | the top and bottom of a lift's track in one column |
 //! | `C` `O` `W` | crab, octopus, spider (web) |
+//! | `N`  | a sailor, who lobs anchors (like the barista, a pedestrian: bonk, don't stomp) |
 //! | `Y`  | a seagull, hovering in the middle of its tile (dive-bombs from above) |
 //! | `J` `T` `B` `M` | junkie, tech-bro, barista, fishmonger (monger) |
 //!
@@ -58,6 +59,7 @@ pub enum SpawnKind {
     Octopus,
     Spider,
     Seagull,
+    Sailor,
     Junkie,
     TechBro,
     Barista,
@@ -225,6 +227,7 @@ impl Tilemap {
                             'O' => SpawnKind::Octopus,
                             'W' => SpawnKind::Spider,
                             'Y' => SpawnKind::Seagull,
+                            'N' => SpawnKind::Sailor,
                             'J' => SpawnKind::Junkie,
                             'T' => SpawnKind::TechBro,
                             'B' => SpawnKind::Barista,
