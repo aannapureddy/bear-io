@@ -16,6 +16,7 @@ Browser build (auto-deployed from `main`): https://aannapureddy.github.io/bear-i
 | Input | Action |
 |---|---|
 | A / D or Left / Right | Move (and choose a hero on the select screen) |
+| N (twice) | On the title screen, once you have progress: erase it and start a new game |
 | W / S or arrows | On the map: walk the path to the previous or next level (a level opens when the one before it is cleared) |
 | Space | Jump (hold for height) |
 | X | Your hero's ability: Murpin zaps, Spawn tosses a binky, Bear dashes. The meter in the top-left corner fills as the cooldown ends |
@@ -27,7 +28,7 @@ Browser build (auto-deployed from `main`): https://aannapureddy.github.io/bear-i
 | - and = | Volume down / up |
 | E | Effects on / off (particles, hit-stop, boss screen shake) for anyone who finds them tiring |
 | R | Toggle the rain |
-| F1 or ` | Debug overlay (hitbox, state, FPS); then F2 = take a hit, F3 = cycle tier, F4 = warp ahead (Act 2, Act 3, boss door), F5 = open every level on the map (or `BEARIO_UNLOCK=1` natively) |
+| F1 or ` | Debug overlay (hitbox, state, FPS); then F2 = take a hit, F3 = cycle tier, F4 = warp ahead (Act 2, Act 3, boss door), F5 = open every level on the map (or `BEARIO_UNLOCK=1` natively), F6 = jump to the ending |
 
 ## What is in it
 
