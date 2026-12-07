@@ -8,7 +8,7 @@
 
 use bear_core::{
     enemy_key, item_key, proj_key, tier_key, EnemyKind, EnemyPose, Hero, HeroPose, ItemKind,
-    Manifest, ProjKind, Tier, BOSS_POSE_KEYS, ENEMY_KINDS, ITEM_KINDS, PROJ_KINDS,
+    Manifest, ProjKind, Theme, Tier, BOSS_POSE_KEYS, ENEMY_KINDS, ITEM_KINDS, PROJ_KINDS,
 };
 use macroquad::prelude::*;
 
@@ -66,8 +66,36 @@ pub struct WorldArt {
     pub bg_mid: Option<usize>,
 }
 
+impl WorldArt {
+    /// The clips for `theme`: its own art where the manifest has it (`docks.tile.awning`),
+    /// the Market's for anything it lacks, so a theme can be built up one tile at a time.
+    pub fn resolve(manifest: &Manifest, theme: Theme) -> WorldArt {
+        let find = |name: &str| {
+            theme
+                .prefix()
+                .and_then(|p| manifest.anim_index(&format!("{p}.{name}")))
+                .or_else(|| manifest.anim_index(name))
+        };
+        WorldArt {
+            solid_top: find("tile.solid_top"),
+            solid_mid: find("tile.solid_mid"),
+            awning: find("tile.awning"),
+            water_top: find("tile.water_top"),
+            water_deep: find("tile.water_deep"),
+            crate_full: find("tile.crate"),
+            crate_used: find("tile.crate_used"),
+            fragile: find("tile.fragile"),
+            flag_off: find("flag.off"),
+            flag_on: find("flag.on"),
+            bg_far: find("bg.far"),
+            bg_mid: find("bg.mid"),
+        }
+    }
+}
+
 pub struct Sprites {
-    pub art: WorldArt,
+    /// World art per theme, indexed by position in `Theme::ALL`.
+    art: [WorldArt; 3],
     manifest: Manifest,
     /// One per manifest sheet; `None` if the PNG is not embedded or fails to decode.
     textures: Vec<Option<Texture2D>>,
@@ -132,21 +160,7 @@ impl Sprites {
         for (i, k) in PROJ_KINDS.iter().enumerate() {
             fx_clips[i] = manifest.anim_index(&format!("fx.{}", proj_key(*k)));
         }
-        let find = |n: &str| manifest.anim_index(n);
-        let art = WorldArt {
-            solid_top: find("tile.solid_top"),
-            solid_mid: find("tile.solid_mid"),
-            awning: find("tile.awning"),
-            water_top: find("tile.water_top"),
-            water_deep: find("tile.water_deep"),
-            crate_full: find("tile.crate"),
-            crate_used: find("tile.crate_used"),
-            fragile: find("tile.fragile"),
-            flag_off: find("flag.off"),
-            flag_on: find("flag.on"),
-            bg_far: find("bg.far"),
-            bg_mid: find("bg.mid"),
-        };
+        let art = Theme::ALL.map(|t| WorldArt::resolve(&manifest, t));
         let (pig, gull, gull_fish) = (
             manifest.anim_index("decor.pig"),
             manifest.anim_index("decor.gull"),
@@ -165,6 +179,12 @@ impl Sprites {
             gull,
             gull_fish,
         }
+    }
+
+    /// The level art for `theme`.
+    pub fn art(&self, theme: Theme) -> WorldArt {
+        let i = Theme::ALL.iter().position(|t| *t == theme).unwrap_or(0);
+        self.art[i]
     }
 
     /// An enemy's clip for a pose, falling back to its walk clip, then to nothing.
@@ -272,5 +292,50 @@ impl Sprites {
             },
         );
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn manifest(extra: &str) -> Manifest {
+        let base = "sheet t t.png 16 16\nanim tile.awning t 0 1 1 loop\nanim tile.solid_top t 1 1 1 loop\n";
+        Manifest::parse(&format!("{base}{extra}")).unwrap()
+    }
+
+    #[test]
+    fn a_theme_without_its_own_art_uses_the_markets() {
+        let m = manifest("");
+        let market = WorldArt::resolve(&m, Theme::Market);
+        for theme in [Theme::Docks, Theme::Square] {
+            let art = WorldArt::resolve(&m, theme);
+            assert_eq!(art.awning, market.awning);
+            assert_eq!(art.solid_top, market.solid_top);
+        }
+        assert!(market.awning.is_some());
+        assert!(
+            market.water_top.is_none(),
+            "missing everywhere stays missing"
+        );
+    }
+
+    #[test]
+    fn a_theme_overrides_only_the_clips_it_defines() {
+        let m = manifest("anim docks.tile.awning t 2 1 1 loop\n");
+        let docks = WorldArt::resolve(&m, Theme::Docks);
+        let market = WorldArt::resolve(&m, Theme::Market);
+        assert_ne!(docks.awning, market.awning);
+        assert_eq!(docks.awning, m.anim_index("docks.tile.awning"));
+        assert_eq!(docks.solid_top, market.solid_top, "falls back per clip");
+        assert_eq!(WorldArt::resolve(&m, Theme::Square).awning, market.awning);
+    }
+
+    #[test]
+    fn the_shipped_manifest_resolves_a_full_market_set() {
+        let m = Manifest::parse(include_str!("../../../assets/sprites/manifest.txt")).unwrap();
+        let art = WorldArt::resolve(&m, Theme::Market);
+        assert!(art.solid_top.is_some() && art.awning.is_some() && art.flag_on.is_some());
+        assert!(art.bg_far.is_some() && art.bg_mid.is_some());
     }
 }
