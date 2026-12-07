@@ -390,4 +390,101 @@ mod tests {
             );
         }
     }
+
+    /// One human-style attempt at the fish gap: walk to the edge, wait `wait`
+    /// frames for a fish, run up to `jx`, hop onto the floating fish (holding
+    /// jump `h1` frames), walk on for `d` frames, then hop to the far bank
+    /// (holding jump `h2` frames). Plain inputs only, no search.
+    fn fish_gap_attempt(
+        map: &Tilemap,
+        wait: usize,
+        jx: f32,
+        h1: usize,
+        d: usize,
+        h2: usize,
+    ) -> bool {
+        let idle = Input::default();
+        let right = Input {
+            right: true,
+            ..idle
+        };
+        let mut w = start_at(map, Hero::Murpin, 123, 9, Tier::Small);
+        for _ in 0..200 {
+            if w.player().pos.x >= 2022.0 {
+                break;
+            }
+            w.step(&right);
+        }
+        for _ in 0..wait {
+            w.step(&idle);
+        }
+        for _ in 0..200 {
+            if w.player().pos.x >= jx {
+                break;
+            }
+            w.step(&right);
+        }
+        for k in 0..60 {
+            w.step(&Input {
+                right: true,
+                jump: k < h1,
+                ..idle
+            });
+            if w.is_dead() {
+                return false;
+            }
+            if k > 6 && w.player().vel.y == 0.0 {
+                break;
+            }
+        }
+        for _ in 0..d {
+            w.step(&right);
+        }
+        for k in 0..80 {
+            w.step(&Input {
+                right: true,
+                jump: k < h2,
+                ..idle
+            });
+            if w.is_dead() {
+                return false;
+            }
+            if w.player().pos.x > 2180.0 && w.player().vel.y == 0.0 {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The fish gap is a real jump, not a bot trick: ordinary run-up hops get a
+    /// player across for a healthy share of input patterns, and every moment a
+    /// fish is afloat offers at least one way over. (An earlier layout needed a
+    /// mid-air stomp on the fishmonger and only about 1 pattern in 10 worked.)
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_fish_gap_is_crossable_with_plain_hops() {
+        let map = level1();
+        let (mut ok, mut total, mut waits_with_a_way, mut waits) = (0, 0, 0, 0);
+        for wait in (0..190).step_by(2) {
+            waits += 1;
+            let mut any = false;
+            for jx in [2030.0, 2036.0, 2041.0, 2045.0] {
+                for h1 in [10, 14, 18, 24] {
+                    for d in [0, 4, 8, 14] {
+                        for h2 in [14, 24] {
+                            total += 1;
+                            if fish_gap_attempt(&map, wait, jx, h1, d, h2) {
+                                ok += 1;
+                                any = true;
+                            }
+                        }
+                    }
+                }
+            }
+            waits_with_a_way += any as usize;
+        }
+        println!("Fish gap: {ok}/{total} input patterns cross; {waits_with_a_way}/{waits} start times have a way");
+        assert!(ok * 100 / total >= 20, "only {ok}/{total} patterns cross");
+        assert!(waits_with_a_way * 100 / waits >= 60);
+    }
 }
