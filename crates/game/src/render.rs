@@ -162,6 +162,9 @@ const UNDERGROUND_DARK: f32 = 0.80;
 /// The hero's lantern, and a hanging lamp: radius in px (full light inside 40% of it).
 const LANTERN: f32 = 88.0;
 const LAMP: f32 = 60.0;
+/// The boss's glow and the glow around a thrown or racing hazard, radius in px.
+const BOSS_GLOW: f32 = 110.0;
+const SHOT_GLOW: f32 = 36.0;
 
 /// Darkness over everything below the street: a coarse grid of black cells whose opacity
 /// falls off around the player's lantern and the level's hanging lamps. Quantised to a few
@@ -188,6 +191,17 @@ fn draw_darkness(world: &World, first_row: i32) {
                 }),
         )
         .collect();
+    // What can hurt you glows enough to be read: the boss (its eyes and crown catch the
+    // light) and everything it or the enemies throw. Ordinary enemies stay in the shadows.
+    let mut lights = lights;
+    if let Some(boss) = world.boss().filter(|b| b.is_started() && !b.is_defeated()) {
+        let c = boss.center();
+        lights.push(((c.x, c.y), BOSS_GLOW));
+    }
+    for p in world.projectiles() {
+        let b = p.aabb();
+        lights.push(((b.x + b.w / 2.0, b.y + b.h / 2.0), SHOT_GLOW));
+    }
     let falloff = |d: f32, radius: f32| 1.0 - ((d - radius * 0.4) / (radius * 0.6)).clamp(0.0, 1.0);
     for cy in 0..(VIEW_H as f32 / CELL) as i32 {
         let wy = cam.y + cy as f32 * CELL + CELL / 2.0;

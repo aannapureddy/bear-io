@@ -33,6 +33,10 @@ pub enum ProjKind {
     Spout,
     /// A sailor's anchor: lobbed fast and heavy; it hurts, and bites into the deck where it lands.
     Anchor,
+    /// One of the Rat King's scurriers: a rat that races along the floor. Jump it.
+    Scurrier,
+    /// The Rat King's stink cloud: a fat green puff drifting at head height. Do not jump it.
+    Stink,
 }
 
 /// Flight time, in steps, for a lob that must cover `dx` pixels sideways:
@@ -66,6 +70,8 @@ impl ProjKind {
             ProjKind::WebPuddle => Vec2::new(24.0, 4.0),
             ProjKind::Anchor => Vec2::new(10.0, 10.0),
             ProjKind::Spout => Vec2::new(12.0, 36.0),
+            ProjKind::Scurrier => Vec2::new(10.0, 6.0),
+            ProjKind::Stink => Vec2::new(18.0, 14.0),
         }
     }
 
@@ -73,7 +79,12 @@ impl ProjKind {
         match self {
             ProjKind::Bubble | ProjKind::Ink => Effect::Hurt,
             ProjKind::Web | ProjKind::WebGlob | ProjKind::WebPuddle => Effect::Slow,
-            ProjKind::Latte | ProjKind::Puddle | ProjKind::Anchor | ProjKind::Spout => Effect::Hurt,
+            ProjKind::Latte
+            | ProjKind::Puddle
+            | ProjKind::Anchor
+            | ProjKind::Spout
+            | ProjKind::Scurrier
+            | ProjKind::Stink => Effect::Hurt,
             ProjKind::Scooter | ProjKind::Fish | ProjKind::FishFlop => Effect::None,
         }
     }
@@ -81,7 +92,7 @@ impl ProjKind {
     /// Downward acceleration, px/s^2 (0 = floats).
     pub fn gravity(self) -> f32 {
         match self {
-            ProjKind::Bubble | ProjKind::Web => 0.0,
+            ProjKind::Bubble | ProjKind::Web | ProjKind::Scurrier | ProjKind::Stink => 0.0,
             ProjKind::Ink
             | ProjKind::Scooter
             | ProjKind::Latte
@@ -103,7 +114,9 @@ impl ProjKind {
             ProjKind::WebPuddle => 300, // 5 s
             ProjKind::Puddle => 180,    // 3 s
             ProjKind::Spout => 50,      // a little under a second
-            ProjKind::FishFlop => 120,  // 2 s
+            ProjKind::Scurrier => 260,  // long enough to cross any arena
+            ProjKind::Stink => 210,
+            ProjKind::FishFlop => 120, // 2 s
         }
     }
 }
@@ -226,7 +239,12 @@ impl Projectile {
                     Vec2::default(),
                 ))
             }
-            ProjKind::Bubble | ProjKind::Ink | ProjKind::Web | ProjKind::Scooter => {
+            ProjKind::Bubble
+            | ProjKind::Ink
+            | ProjKind::Web
+            | ProjKind::Scooter
+            | ProjKind::Scurrier
+            | ProjKind::Stink => {
                 self.vel.y += self.kind.gravity() * DT;
                 self.pos.x += self.vel.x * DT;
                 self.pos.y += self.vel.y * DT;
