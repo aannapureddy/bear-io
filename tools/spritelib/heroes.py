@@ -13,6 +13,7 @@ WHITE = rgb("#ffffff")
 GOLD = rgb("#ffd23f")
 GOLD_HI = rgb("#fff3a8")
 HURT_RED = rgb("#ff5a5a")
+RIM = (238, 234, 255, 120)
 
 TIERS = ("small", "big", "powered")
 POSES = ("idle", "run", "rise", "fall", "hurt", "dash", "cast")
@@ -97,6 +98,8 @@ def paint(hero, tier, pose, p):
         sparkle(c, p, head_cy)
     outline = GOLD if tier == "powered" else INK
     c.outline(outline)
+    # A pale rim so a dark hero (Bear) never vanishes into the dusk backdrop.
+    c.rim(RIM)
     if p["eyes"] == "x":
         c.tint(HURT_RED, 0.25)
     return c

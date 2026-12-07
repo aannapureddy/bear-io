@@ -9,27 +9,51 @@
 use bear_core::{tier_key, Hero, HeroPose, Manifest, Tier};
 use macroquad::prelude::*;
 
-/// Every sheet the manifest may name, embedded: (file name, PNG bytes).
+/// One embedded sheet: (file name, PNG bytes).
+macro_rules! sheet {
+    ($file:literal) => {
+        (
+            $file,
+            include_bytes!(concat!("../../../assets/sprites/", $file)) as &[u8],
+        )
+    };
+}
+
+/// Every sheet the manifest may name, embedded.
 const SHEETS: &[(&str, &[u8])] = &[
-    (
-        "murpin.png",
-        include_bytes!("../../../assets/sprites/murpin.png"),
-    ),
-    (
-        "spawn.png",
-        include_bytes!("../../../assets/sprites/spawn.png"),
-    ),
-    (
-        "bear.png",
-        include_bytes!("../../../assets/sprites/bear.png"),
-    ),
+    sheet!("murpin.png"),
+    sheet!("spawn.png"),
+    sheet!("bear.png"),
+    sheet!("tiles.png"),
+    sheet!("flags.png"),
+    sheet!("bg_far.png"),
+    sheet!("bg_mid.png"),
 ];
 
 const MANIFEST: &str = include_str!("../../../assets/sprites/manifest.txt");
 
 const TIERS: [Tier; 3] = [Tier::Small, Tier::Big, Tier::Powered];
 
+/// Clips for the level itself, resolved once. Each is `None` if the art is missing.
+/// Static variants (fps 1) are chosen by passing `ticks = 60 * variant`.
+#[derive(Default, Clone, Copy)]
+pub struct WorldArt {
+    pub solid_top: Option<usize>,
+    pub solid_mid: Option<usize>,
+    pub awning: Option<usize>,
+    pub water_top: Option<usize>,
+    pub water_deep: Option<usize>,
+    pub crate_full: Option<usize>,
+    pub crate_used: Option<usize>,
+    pub fragile: Option<usize>,
+    pub flag_off: Option<usize>,
+    pub flag_on: Option<usize>,
+    pub bg_far: Option<usize>,
+    pub bg_mid: Option<usize>,
+}
+
 pub struct Sprites {
+    pub art: WorldArt,
     manifest: Manifest,
     /// One per manifest sheet; `None` if the PNG is not embedded or fails to decode.
     textures: Vec<Option<Texture2D>>,
@@ -68,7 +92,23 @@ impl Sprites {
                 }
             }
         }
+        let find = |n: &str| manifest.anim_index(n);
+        let art = WorldArt {
+            solid_top: find("tile.solid_top"),
+            solid_mid: find("tile.solid_mid"),
+            awning: find("tile.awning"),
+            water_top: find("tile.water_top"),
+            water_deep: find("tile.water_deep"),
+            crate_full: find("tile.crate"),
+            crate_used: find("tile.crate_used"),
+            fragile: find("tile.fragile"),
+            flag_off: find("flag.off"),
+            flag_on: find("flag.on"),
+            bg_far: find("bg.far"),
+            bg_mid: find("bg.mid"),
+        };
         Self {
+            art,
             manifest,
             textures,
             hero_clips,
@@ -80,6 +120,22 @@ impl Sprites {
         let ti = TIERS.iter().position(|t| *t == tier)?;
         let pi = HeroPose::ALL.iter().position(|p| *p == pose)?;
         self.hero_clips[hi][ti][pi]
+    }
+
+    /// Frame size of a clip's sheet (for tiling backgrounds).
+    pub fn frame_size(&self, clip: usize) -> Option<(f32, f32)> {
+        let a = self.manifest.anims.get(clip)?;
+        let s = self.manifest.sheets.get(a.sheet)?;
+        Some((s.frame_w as f32, s.frame_h as f32))
+    }
+
+    /// Draw a clip with its top-left corner at `(x, y)`. False if the art is missing.
+    pub fn draw_tl(&self, clip: usize, ticks: u64, x: f32, y: f32) -> bool {
+        let Some((fw, fh)) = self.frame_size(clip) else {
+            return false;
+        };
+        // draw() anchors bottom-centre; convert.
+        self.draw(clip, ticks, x + fw / 2.0, y + fh, false, WHITE)
     }
 
     /// Draw frame `ticks` steps into clip `clip`, its bottom-centre at `(x, y)`.

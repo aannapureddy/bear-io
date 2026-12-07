@@ -67,3 +67,19 @@ anim bear.powered.fall bear 17 1 1 once
 anim bear.powered.hurt bear 18 1 1 once
 anim bear.powered.dash bear 19 1 1 once
 anim bear.powered.cast bear 20 2 12 once
+sheet tiles tiles.png 16 16
+anim tile.solid_top tiles 0 2 1 loop
+anim tile.solid_mid tiles 1 2 1 loop
+anim tile.awning tiles 2 2 1 loop
+anim tile.water_top tiles 3 4 4 loop
+anim tile.water_deep tiles 4 2 1 loop
+anim tile.crate tiles 5 1 1 loop
+anim tile.crate_used tiles 6 1 1 loop
+anim tile.fragile tiles 7 1 1 loop
+sheet flags flags.png 16 32
+anim flag.off flags 0 2 3 loop
+anim flag.on flags 1 2 4 loop
+sheet bg_far bg_far.png 640 128
+anim bg.far bg_far 0 1 1 loop
+sheet bg_mid bg_mid.png 480 112
+anim bg.mid bg_mid 0 1 1 loop

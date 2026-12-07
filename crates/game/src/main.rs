@@ -72,6 +72,8 @@ struct Game {
     latch: Input,
     /// Restarts the hero's clip whenever their pose changes.
     hero_anim: Animator<HeroPose>,
+    /// Rain streaks on/off (R).
+    rain: bool,
 }
 
 impl Game {
@@ -82,6 +84,7 @@ impl Game {
             stepper: FixedStepper::new(),
             latch: read_input(),
             hero_anim: Animator::default(),
+            rain: true,
         }
     }
 
@@ -175,6 +178,9 @@ async fn main() {
                 if show_debug {
                     g.debug_keys();
                 }
+                if is_key_pressed(KeyCode::R) {
+                    g.rain = !g.rain;
+                }
                 g.update();
                 if g.world.is_won() {
                     flow.win();
@@ -195,6 +201,9 @@ async fn main() {
                 view.begin_world(cam.x + wob * rattle, cam.y - wob * rattle * 0.5);
                 let look = g.hero_look(&sprites);
                 render::draw_world(&g.world, &sprites, look);
+                if g.rain {
+                    render::draw_rain(g.world.camera(), g.world.tick());
+                }
                 if show_debug {
                     debug::draw_hitboxes(&g.world);
                 }

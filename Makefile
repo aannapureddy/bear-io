@@ -27,8 +27,9 @@ web: dist ## Build wasm and serve at http://localhost:$(PORT)
 	@echo "Serving http://localhost:$(PORT)  (Ctrl-C to stop)"
 	python3 -m http.server $(PORT) -d dist
 
-test: ## Run unit tests
+test: ## Run unit tests (Rust and the Python art checks)
 	cargo test --workspace
+	python3 tools/test_sprites.py
 
 fmt:
 	cargo fmt --all

@@ -9,11 +9,46 @@ use macroquad::prelude::*;
 use crate::screens::hero_color;
 use crate::sprites::Sprites;
 
-/// Which hero clip to show and how far into it (from the animator).
+/// Per-frame drawing inputs that are not part of the world: the hero's clip and
+/// how far into it (from the animator).
 #[derive(Clone, Copy)]
 pub struct HeroLook {
     pub clip: Option<usize>,
     pub ticks: u64,
+}
+
+/// Cheap variant picker so neighbouring tiles do not repeat.
+fn variant(col: i32, row: i32) -> u64 {
+    ((col.wrapping_mul(7) ^ row.wrapping_mul(13)) & 1) as u64
+}
+
+/// Two parallax layers, glued to the ground line: slow far sky, faster market.
+fn draw_parallax(sprites: &Sprites, cam_x: f32) {
+    for (clip, factor) in [(sprites.art.bg_far, 0.12), (sprites.art.bg_mid, 0.4)] {
+        let Some(clip) = clip else { continue };
+        let Some((w, h)) = sprites.frame_size(clip) else {
+            continue;
+        };
+        let y = 10.0 * TILE as f32 - h;
+        let mut x = cam_x - (cam_x * factor).rem_euclid(w);
+        while x < cam_x + VIEW_W as f32 {
+            sprites.draw_tl(clip, 0, x.round(), y);
+            x += w;
+        }
+    }
+}
+
+/// Rain streaks, computed from the tick alone (no state, no allocation), in front
+/// of everything. Toggled with R.
+pub fn draw_rain(cam: &bear_core::Camera, tick: u64) {
+    const DROPS: u64 = 56;
+    let col = Color::new(0.75, 0.85, 1.0, 0.35);
+    for i in 0..DROPS {
+        let x = (i * 37 + tick / 2) % (VIEW_W as u64 + 12);
+        let y = (tick * (4 + i % 3) + i * 53) % (VIEW_H as u64 + 12);
+        let (x, y) = (cam.x + x as f32 - 6.0, cam.y + y as f32 - 6.0);
+        draw_line(x, y, x - 1.0, y + 4.0, 1.0, col);
+    }
 }
 
 const SKY: Color = Color::new(0.10, 0.14, 0.24, 1.0);
@@ -30,6 +65,12 @@ pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook) {
     let cam = world.camera();
     let t = TILE as f32;
     let map = world.map();
+    let art = sprites.art;
+    draw_parallax(sprites, cam.x);
+    // A tile from art if present (variant picks a static frame), else the greybox rect.
+    let tile = |clip: Option<usize>, ticks: u64, x: f32, y: f32| {
+        clip.is_some_and(|c| sprites.draw_tl(c, ticks, x, y))
+    };
 
     // Only the columns that can be on screen.
     let c0 = ((cam.x / t).floor() as i32 - 1).max(0);
@@ -42,14 +83,37 @@ pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook) {
             match map.tile_at(col, row) {
                 Tile::Empty => {}
                 Tile::Solid => {
-                    draw_rectangle(x, y, t, t, SOLID);
-                    // 1px top highlight when open above, so single tiles read as blocks.
-                    if !map.is_solid(col, row - 1) {
-                        draw_rectangle(x, y, t, 1.0, SOLID_EDGE);
+                    let open_above = !map.is_solid(col, row - 1);
+                    let clip = if open_above {
+                        art.solid_top
+                    } else {
+                        art.solid_mid
+                    };
+                    if !tile(clip, 60 * variant(col, row), x, y) {
+                        draw_rectangle(x, y, t, t, SOLID);
+                        // 1px top highlight when open above, so single tiles read as blocks.
+                        if open_above {
+                            draw_rectangle(x, y, t, 1.0, SOLID_EDGE);
+                        }
                     }
                 }
-                Tile::OneWay => draw_rectangle(x, y, t, 4.0, AWNING),
-                Tile::Pit => draw_rectangle(x, y, t, t, PIT),
+                Tile::OneWay => {
+                    if !tile(art.awning, 60 * (col & 1) as u64, x, y) {
+                        draw_rectangle(x, y, t, 4.0, AWNING);
+                    }
+                }
+                Tile::Pit => {
+                    let surface = map.tile_at(col, row - 1) != Tile::Pit;
+                    let drawn = if surface {
+                        tile(art.water_top, world.tick(), x, y)
+                    } else {
+                        tile(art.water_deep, 60 * variant(col, row), x, y)
+                    };
+                    if !drawn {
+                        draw_rectangle(x, y, t, t, PIT);
+                    }
+                }
+                Tile::Fragile if tile(art.fragile, 0, x, y) => {}
                 Tile::Fragile => {
                     // Cracked planks: breakable by a powered dash.
                     draw_rectangle(x, y, t, t, Color::new(0.62, 0.45, 0.25, 1.0));
@@ -64,7 +128,14 @@ pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook) {
                     );
                 }
                 Tile::Crate => {
-                    if world.crate_opened(col, row) {
+                    let opened = world.crate_opened(col, row);
+                    let clip = if opened {
+                        art.crate_used
+                    } else {
+                        art.crate_full
+                    };
+                    if tile(clip, 0, x, y) {
+                    } else if opened {
                         draw_rectangle(x, y, t, t, CRATE_USED);
                     } else {
                         draw_rectangle(x, y, t, t, CRATE);
@@ -93,6 +164,10 @@ pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook) {
     // Checkpoint flags: a pole with a pennant that turns green once reached.
     for f in world.flags() {
         let (x, y) = (f.col as f32 * t, (f.row - 1) as f32 * t);
+        let clip = if f.reached { art.flag_on } else { art.flag_off };
+        if tile(clip, world.tick(), x, y) {
+            continue;
+        }
         draw_rectangle(x + 4.0, y, 2.0, 2.0 * t, Color::new(0.85, 0.85, 0.9, 1.0));
         let pennant = if f.reached {
             GREEN

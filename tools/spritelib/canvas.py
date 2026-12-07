@@ -65,6 +65,19 @@ class Canvas:
         for x, y in add:
             self.p[y][x] = c
 
+    def rim(self, c):
+        """A soft outer glow: colour c on every empty pixel touching the sprite."""
+        add = []
+        for y in range(self.h):
+            for x in range(self.w):
+                if self.p[y][x][3] == 0:
+                    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        if self.get(x + dx, y + dy)[3] == 255:
+                            add.append((x, y))
+                            break
+        for x, y in add:
+            self.p[y][x] = c
+
     def tint(self, c, amount):
         """Blend every opaque pixel toward colour c by amount (0..1)."""
         for y in range(self.h):
