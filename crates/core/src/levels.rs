@@ -202,6 +202,20 @@ mod tests {
     }
 
     #[test]
+    fn the_docks_use_their_movers_gulls_and_sailors() {
+        let map = Tilemap::parse(LevelId::Docks.source()).unwrap();
+        let count = |k: SpawnKind| map.spawns().iter().filter(|s| s.kind == k).count();
+        assert!(map.tracks().len() >= 6, "barges and a lift");
+        assert!(
+            map.tracks().iter().any(|((c0, _), (c1, _))| c0 == c1),
+            "at least one lift"
+        );
+        assert!(count(SpawnKind::Seagull) >= 6);
+        assert!(count(SpawnKind::Sailor) >= 5);
+        assert!(count(SpawnKind::Checkpoint) >= 2);
+    }
+
+    #[test]
     fn selection_wraps_both_ways() {
         let mut l = LevelId::Market;
         for _ in 0..3 {

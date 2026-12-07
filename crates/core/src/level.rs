@@ -291,6 +291,17 @@ impl Tilemap {
             });
         }
 
+        // A track end sits on whatever is beneath it: a lift's bottom marker set into the
+        // floor leaves the floor solid, so it does not punch a hole in the pier.
+        for &((c0, r0), (c1, r1)) in &tracks {
+            for (c, r) in [(c0, r0), (c1, r1)] {
+                let below = (r as usize + 1) * width + c as usize;
+                if below < tiles.len() && tiles[below] == Tile::Solid {
+                    tiles[r as usize * width + c as usize] = Tile::Solid;
+                }
+            }
+        }
+
         Ok(Self {
             width,
             height,
@@ -495,6 +506,15 @@ mod tests {
         let m = Tilemap::parse("S.....\n.[...]\n^.....\n......\nv.....").unwrap();
         assert_eq!(m.tracks(), &[((1, 1), (5, 1)), ((0, 2), (0, 4))]);
         assert!(!m.is_solid(1, 1), "track ends are empty tiles");
+    }
+
+    #[test]
+    fn a_track_end_set_into_the_floor_leaves_the_floor_solid() {
+        let m = Tilemap::parse("S^..\n....\n.v..\n####").unwrap_or_else(|e| panic!("{e}"));
+        assert!(!m.is_solid(1, 0), "a track end in the air is empty");
+        assert!(m.is_solid(1, 2), "the lift's foot does not dig a hole");
+        let over_water = Tilemap::parse("S[.]\n~~~~").unwrap();
+        assert!(!over_water.is_solid(1, 0));
     }
 
     #[test]
