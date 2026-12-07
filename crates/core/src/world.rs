@@ -239,7 +239,8 @@ impl World {
             Hurt::Shrunk => events.push(Event::Hurt),
             Hurt::Died => {
                 events.push(Event::Hurt);
-                self.die(&mut events);
+                let frames = self.tuning.death_frames;
+                self.die(&mut events, frames);
             }
         }
         events
@@ -306,9 +307,10 @@ impl World {
         events.push(Event::PowerUp);
     }
 
-    fn die(&mut self, events: &mut Events) {
+    /// Die, to respawn after `frames` steps.
+    fn die(&mut self, events: &mut Events, frames: u16) {
         events.push(Event::Died);
-        self.dead_timer = Some(self.tuning.death_frames);
+        self.dead_timer = Some(frames);
     }
 
     /// Step enemies and their projectiles, then resolve every contact with
@@ -615,7 +617,8 @@ impl World {
             // falling out of the bottom of the level.
             let fell = self.player.pos.y > self.map.pixel_size().y + 32.0;
             if !self.is_dead() && (fell || touches_pit(&self.map, self.player.aabb())) {
-                self.die(&mut events);
+                let frames = self.tuning.pit_respawn_frames;
+                self.die(&mut events, frames);
             }
         }
         // Enemies, items and abilities hook in here in later issues.
@@ -791,7 +794,7 @@ mod tests {
         w.set_player_tier(Tier::Big);
         step_until(&mut w, &RIGHT, Event::Died, 200);
         let respawned = step_until(&mut w, &RIGHT, Event::Respawn, 200);
-        assert_eq!(respawned + 1, w.tuning().death_frames as usize);
+        assert_eq!(respawned + 1, w.tuning().pit_respawn_frames as usize);
         assert!(!w.is_dead());
         assert_eq!(w.player().tier, Tier::Small, "always back as Small");
         assert_eq!(w.player().pos, Player::at_tile(0, 0).pos);

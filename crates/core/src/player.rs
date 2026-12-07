@@ -46,6 +46,9 @@ pub struct Tuning {
     pub hurt_invuln_frames: u16,
     /// Frames between dying and respawning.
     pub death_frames: u16,
+    /// Frames between falling in the water (or off the level) and respawning:
+    /// a quick splash, much shorter than dying to a hit.
+    pub pit_respawn_frames: u16,
     /// Length of Baby Binky invincibility, frames (~10 s).
     pub binky_frames: u16,
     /// How long a web slows the player, frames (2 s).
@@ -71,6 +74,7 @@ impl Default for Tuning {
             stomp_bounce_held: 330.0,
             hurt_invuln_frames: 90,
             death_frames: 45,
+            pit_respawn_frames: 15,
             binky_frames: 600,
             slow_frames: 120,
             slow_factor: 0.5,

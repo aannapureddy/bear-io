@@ -290,6 +290,23 @@ mod tests {
         }
     }
 
+    /// Act 3, from the mid-level flag to the boss door, with no hits.
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn act_three_is_beatable_by_every_hero() {
+        let map = level1();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 278, 9, Tier::Small);
+            let run = find_run(start, reached_col(370), &Search::default())
+                .unwrap_or_else(|| panic!("{hero:?} cannot clear Act 3"));
+            println!(
+                "Act 3, {hero:?}: {:.1} s, {} beans",
+                secs(run.frames),
+                run.beans
+            );
+        }
+    }
+
     /// The 7-wide water gap really does need the fishmonger's fish, for the
     /// heroes without a dash. (Bear can jump and air-dash across it: a skill
     /// route that is fine to leave open.)

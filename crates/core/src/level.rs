@@ -324,6 +324,25 @@ mod tests {
         ] {
             assert!(count(kind) >= 1, "Level 1 has no {name}");
         }
+        // Act 3 ends at the boss door, with a Durpin and a Milk before it.
+        let door = map
+            .spawns()
+            .iter()
+            .find(|s| s.kind == SpawnKind::BossDoor)
+            .expect("a boss door");
+        for kind in [
+            SpawnKind::CrateDurpin,
+            SpawnKind::CrateMilk,
+            SpawnKind::Durpin,
+            SpawnKind::Milk,
+        ] {
+            assert!(
+                map.spawns()
+                    .iter()
+                    .any(|s| s.kind == kind && s.col > 279 && s.col < door.col),
+                "no {kind:?} between the flag and the door"
+            );
+        }
         // The mid-level flag closes Act 2.
         let flag = map
             .spawns()
