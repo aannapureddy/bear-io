@@ -121,3 +121,13 @@ The same rules, heroes and boss template, three places in Seattle. Level select 
 **Level 3, Pioneer Square, above and below ground.** A tall map. The street is brick, a plaza and a totem; a hatch drops you into the buried city under it, lit only by your lantern and the odd wall lamp (a dithered darkness; the boss and projectiles glow so nothing important is unreadable). New: the **rat** (patrols, then a squeak, then a short charge you can hop; packs of three arrive one after another) and a **cistern** you fall into and climb out of. Boss: **the Rat King**, who sends trains of scurriers along the floor, stink clouds above them, and a stampede in its last phase; same rule.
 
 **Cross-level rules.** A level's theme (`Market`, `Docks`, `Square`) picks its tiles, parallax, sky, music, death one-liners and title-screen lines, falling back to Market art for anything it lacks. Every level is proven beatable by all three heroes with no hits by the bot (`make playthrough`), and each trick a level requires has a negative proof that skipping it fails.
+
+## 15. The full game (plan, after v0.2.0)
+The roadmap for turning the three-level game into a complete one. Details, dependencies and acceptance criteria live in the milestone epics (see [ROADMAP.md](ROADMAP.md), M7-M16).
+
+**Structure.** Seven levels in the order the map unlocks them: Pike Place Market, the Docks, Pioneer Square, **Judkins Park / Beacon Hill** (five acts; instead of a boss, a plaza finale of escalating waves of Sleepies), **Ballard Locks** (water, lock gates, a salmon ladder, seals and burpins; the Lockmaster boss is a proposal), **Bellevue** (swarms of scooter tech-bros, elevators, conveyors; a generic Tech CEO boss) and **Mt. Rainier** (ice, wind, an avalanche chase; the Mountain itself, burping, ends the game). Levels 1-3 get more acts once the new moves exist. Each new level has four to five acts.
+
+**Systems.** An overworld map of Seattle with progress saved across sessions and an ending; new moves (duck, ground-pound, an Umbrella glide, maybe wall-jump); Golden Beans, bean and time medals and badges; gamepad and touch controls so the web build works on phones and tablets.
+
+**Rules that do not change.** No real brands, companies or people; Burpins die when stomped and pedestrians are only bonked; every attack is telegraphed; every act and boss is proven beatable by all three heroes with a bot, with negative proofs for the tricks a level requires; numbers are starting values to tune.
+
