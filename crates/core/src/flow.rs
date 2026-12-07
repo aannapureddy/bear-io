@@ -16,6 +16,8 @@ pub enum Screen {
     Paused,
     /// The boss is beaten: time, beans and bonks.
     Results,
+    /// After the last level: the epilogue and the credits.
+    Ending,
 }
 
 /// Menu input for one frame. Every field is "pressed this frame" (an edge), not held.
@@ -103,6 +105,12 @@ impl Flow {
         crate::demo_for(self.level, self.hero).is_some()
     }
 
+    /// Jump to the ending (the debug overlay's F6): to look at it without beating the game.
+    pub fn show_ending(&mut self) {
+        self.demo = false;
+        self.screen = Screen::Ending;
+    }
+
     /// The bot's run is over (or was stopped): back to the select screen.
     pub fn end_demo(&mut self) {
         if self.demo {
@@ -180,7 +188,7 @@ impl Flow {
                             Some(FlowEvent::BeginLevel(self.hero, self.level))
                         }
                         None => {
-                            self.screen = Screen::Map;
+                            self.screen = Screen::Ending;
                             None
                         }
                     }
@@ -190,6 +198,15 @@ impl Flow {
                 } else {
                     None
                 }
+            }
+            Screen::Ending => {
+                // Enter plays again (a fresh hero choice); Esc goes back to the map.
+                if ui.confirm {
+                    self.screen = Screen::CharSelect;
+                } else if ui.cancel {
+                    self.screen = Screen::Map;
+                }
+                None
             }
             Screen::Paused => {
                 if ui.quit {
@@ -490,9 +507,19 @@ mod tests {
         assert_eq!(f.handle(CONFIRM), None);
         assert_eq!(
             f.screen,
-            Screen::Map,
-            "there is nothing after the last level"
+            Screen::Ending,
+            "after the last level comes the ending"
         );
+        // Enter from the ending plays again from the hero choice; Esc is back to the map.
+        let mut again = f;
+        again.handle(CONFIRM);
+        assert_eq!(again.screen, Screen::CharSelect);
+        f.handle(CANCEL);
+        assert_eq!(f.screen, Screen::Map);
+        // The debug jump lands there too.
+        let mut g = on_the_map();
+        g.show_ending();
+        assert_eq!(g.screen, Screen::Ending);
     }
 
     #[test]

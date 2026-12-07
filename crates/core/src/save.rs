@@ -211,6 +211,24 @@ impl Save {
         new != 0
     }
 
+    /// Forget all progress (a new game), keeping only the last hero.
+    pub fn new_game(&mut self) {
+        *self = Save {
+            hero: self.hero,
+            ..Save::default()
+        };
+    }
+
+    /// Has any level been beaten?
+    pub fn has_progress(&self) -> bool {
+        self.cleared_count() > 0
+    }
+
+    /// Where Continue picks up: the first level not yet beaten (the last one when all are).
+    pub fn continue_level(&self) -> LevelId {
+        LevelId::ALL[self.unlocked_count(false) - 1]
+    }
+
     /// Remember the hero; true if that changed anything (so the caller knows to save).
     pub fn set_hero(&mut self, hero: Hero) -> bool {
         let changed = self.hero != Some(hero);
@@ -402,6 +420,31 @@ mod tests {
             "capped at the last level"
         );
         assert_eq!(Save::default().unlocked_count(true), LevelId::ALL.len());
+    }
+
+    #[test]
+    fn continue_picks_up_at_the_first_unbeaten_level_and_a_new_game_keeps_only_the_hero() {
+        let mut s = Save::default();
+        s.set_hero(Hero::Bear);
+        assert!(!s.has_progress());
+        assert_eq!(s.continue_level(), LevelId::Market);
+        s.record_run(LevelId::Market, 4_000, 20);
+        s.record_run(LevelId::Docks, 4_000, 20);
+        assert!(s.has_progress());
+        assert_eq!(s.continue_level(), LevelId::Square);
+        for level in LevelId::ALL {
+            s.record_run(level, 4_000, 20);
+        }
+        assert_eq!(
+            s.continue_level(),
+            LevelId::Rainier,
+            "the last, once all are beaten"
+        );
+        s.new_game();
+        assert_eq!(s.hero, Some(Hero::Bear));
+        assert_eq!(s.cleared_count(), 0);
+        assert_eq!(s.best_for(LevelId::Market), None);
+        assert_eq!(Save::parse(&s.to_text()), s);
     }
 
     #[test]

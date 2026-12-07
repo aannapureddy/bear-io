@@ -30,7 +30,10 @@ fn centered(text: &str, y: f32, size: f32, color: Color) {
     draw_text(text, (screen_width() - m.width) / 2.0, y, size, color);
 }
 
-pub fn draw_title(visit: u32, level: LevelId) {
+/// The title screen. `progress` is how many levels have been cleared (None for a fresh
+/// save, which says "start" instead of "continue"); `confirm_new` asks the player to press N
+/// again to erase their progress.
+pub fn draw_title(visit: u32, level: LevelId, progress: Option<usize>, confirm_new: bool) {
     clear_background(BACKDROP);
     let h = screen_height();
     let u = unit();
@@ -43,7 +46,29 @@ pub fn draw_title(visit: u32, level: LevelId) {
     );
     // Blink the prompt.
     if (get_time() * 1.6) as i64 % 2 == 0 {
-        centered("Press Enter or click to start", h * 0.72, u * 0.05, WHITE);
+        let prompt = if progress.is_some() {
+            "Press Enter or click to continue"
+        } else {
+            "Press Enter or click to start"
+        };
+        centered(prompt, h * 0.72, u * 0.05, WHITE);
+    }
+    if let Some(cleared) = progress {
+        centered(
+            &format!("{cleared} of {} levels cleared", LevelId::ALL.len()),
+            h * 0.79,
+            u * 0.035,
+            Color::new(0.36, 0.80, 0.46, 1.0),
+        );
+        let (text, color) = if confirm_new {
+            (
+                "Press N again to erase your progress and start over",
+                Color::new(1.0, 0.55, 0.45, 1.0),
+            )
+        } else {
+            ("N: new game", DIM)
+        };
+        centered(text, h * 0.85, u * 0.03, color);
     }
 }
 
@@ -135,6 +160,7 @@ pub fn draw_results(
     s: RunStats,
     best: Option<u64>,
     new_best: bool,
+    cleared: usize,
     sprites: &Sprites,
 ) {
     clear_background(BACKDROP);
@@ -146,14 +172,9 @@ pub fn draw_results(
         u * 0.09,
         WHITE,
     );
-    centered(
-        &format!("{} saved Pike Place. Mostly.", hero.name()),
-        h * 0.29,
-        u * 0.04,
-        DIM,
-    );
+    centered(&level.cleared_line(hero.name()), h * 0.29, u * 0.04, DIM);
     let ticks = (get_time() * 60.0) as u64;
-    if !sprites.draw_portrait(hero, ticks, w * 0.5, h * 0.55, u * 0.22) {
+    if !sprites.draw_portrait(hero, ticks, w * 0.5, h * 0.50, u * 0.20) {
         draw_rectangle(
             w * 0.5 - u * 0.08,
             h * 0.34,
@@ -169,7 +190,7 @@ pub fn draw_results(
         ("Falls & hits", s.deaths.to_string()),
     ];
     for (i, (label, value)) in rows.iter().enumerate() {
-        let y = h * 0.62 + i as f32 * u * 0.065;
+        let y = h * 0.57 + i as f32 * u * 0.058;
         let size = u * 0.05;
         draw_text(label, w * 0.5 - u * 0.4, y, size, DIM);
         let m = measure_text(value, None, size as u16, 1.0);
@@ -187,19 +208,145 @@ pub fn draw_results(
         };
         centered(
             &text,
-            h * 0.62 + 4.0 * u * 0.065 + u * 0.01,
+            h * 0.57 + 4.0 * u * 0.058 + u * 0.005,
             u * 0.05,
             color,
         );
     }
+    // Progress through the whole game: a star per level, lit once cleared.
+    let total = LevelId::ALL.len();
+    let gap = u * 0.055;
+    let x0 = w * 0.5 - gap * (total as f32 - 1.0) / 2.0;
+    for i in 0..total {
+        let lit = i < cleared || LevelId::ALL[i] == level;
+        let color = if lit {
+            Color::new(1.0, 0.85, 0.25, 1.0)
+        } else {
+            Color::new(0.25, 0.27, 0.36, 1.0)
+        };
+        draw_poly(x0 + gap * i as f32, h * 0.895, 5, u * 0.02, 18.0, color);
+    }
+    centered(
+        &format!("{cleared} of {total} levels cleared"),
+        h * 0.935,
+        u * 0.028,
+        DIM,
+    );
     let hint = match level.next() {
         Some(next) => format!(
-            "Enter: next level ({})     R: replay     Esc: title",
+            "Enter: next level ({})     R: replay     Esc: map",
             next.name()
         ),
-        None => "Enter or R: play again     Esc: title".to_string(),
+        None => "Enter: the ending     R: replay     Esc: map".to_string(),
     };
-    centered(&hint, h * 0.96, u * 0.032, DIM);
+    centered(&hint, h * 0.98, u * 0.03, DIM);
+}
+
+/// The ending: the epilogue one line at a time over a dawn behind the Mountain, then the
+/// credits scrolling up and repeating. `secs` is the time since the ending began.
+pub fn draw_ending(hero: Hero, secs: f32, sprites: &Sprites) {
+    let (w, h) = (screen_width(), screen_height());
+    let u = unit();
+    // A dawn that brightens over the first twenty seconds: stacked bands from night to peach.
+    let dawn = (secs / 20.0).min(1.0);
+    let bands = 24;
+    for i in 0..bands {
+        let f = i as f32 / bands as f32;
+        let night = (0.07 + 0.05 * f, 0.08 + 0.08 * f, 0.18 + 0.10 * f);
+        let day = (0.30 + 0.65 * f, 0.42 + 0.38 * f, 0.62 + 0.18 * f);
+        let c = Color::new(
+            night.0 + (day.0 - night.0) * dawn,
+            night.1 + (day.1 - night.1) * dawn,
+            night.2 + (day.2 - night.2) * dawn,
+            1.0,
+        );
+        draw_rectangle(0.0, h * f, w, h / bands as f32 + 1.0, c);
+    }
+    // The sun climbs behind the Mountain.
+    draw_circle(
+        w * 0.5,
+        h * (0.78 - 0.30 * dawn),
+        u * 0.09,
+        Color::new(1.0, 0.92, 0.62, 0.9),
+    );
+    let base = h * 0.86;
+    draw_triangle(
+        vec2(w * 0.5 - u * 0.55, base),
+        vec2(w * 0.5 + u * 0.55, base),
+        vec2(w * 0.5, h * 0.42),
+        Color::new(0.30, 0.33, 0.48, 1.0),
+    );
+    draw_triangle(
+        vec2(w * 0.5 - u * 0.14, h * 0.56),
+        vec2(w * 0.5 + u * 0.14, h * 0.56),
+        vec2(w * 0.5, h * 0.42),
+        WHITE,
+    );
+    draw_rectangle(0.0, base, w, h - base, Color::new(0.12, 0.20, 0.16, 1.0));
+    let ticks = (secs * 60.0) as u64;
+    if !sprites.draw_portrait(hero, ticks, w * 0.5, base + u * 0.02, u * 0.16) {
+        draw_rectangle(
+            w * 0.5 - u * 0.04,
+            base - u * 0.12,
+            u * 0.08,
+            u * 0.14,
+            hero_color(hero),
+        );
+    }
+
+    let ink = Color::new(0.05, 0.06, 0.12, 0.55);
+    let epilogue = bear_core::credits::EPILOGUE;
+    let epilogue_secs = epilogue.len() as f32 * 3.0 + 2.0;
+    if secs < epilogue_secs {
+        // One line fades in every three seconds and they stay.
+        for (i, line) in epilogue.iter().enumerate() {
+            let alpha = ((secs - i as f32 * 3.0) / 1.0).clamp(0.0, 1.0);
+            if alpha > 0.0 {
+                let y = h * 0.12 + i as f32 * u * 0.075;
+                let m = measure_text(line, None, (u * 0.05) as u16, 1.0);
+                draw_rectangle(
+                    (w - m.width) / 2.0 - u * 0.02,
+                    y - u * 0.045,
+                    m.width + u * 0.04,
+                    u * 0.065,
+                    Color::new(ink.r, ink.g, ink.b, ink.a * alpha),
+                );
+                centered(line, y, u * 0.05, Color::new(1.0, 1.0, 1.0, alpha));
+            }
+        }
+    } else {
+        // The credits scroll up from below and start over once they have gone past.
+        let lines = bear_core::credits::credit_lines();
+        let step = u * 0.062;
+        let total = lines.len() as f32 * step + h;
+        let offset = ((secs - epilogue_secs) * u * 0.07) % total;
+        for (i, (heading, text)) in lines.iter().enumerate() {
+            let y = h * 1.02 + i as f32 * step - offset;
+            if y < -step || y > h * 1.05 || text.is_empty() {
+                continue;
+            }
+            let (size, color) = if *heading {
+                (u * 0.05, Color::new(1.0, 0.85, 0.25, 1.0))
+            } else {
+                (u * 0.04, WHITE)
+            };
+            let m = measure_text(text, None, size as u16, 1.0);
+            draw_rectangle(
+                (w - m.width) / 2.0 - u * 0.02,
+                y - size * 0.85,
+                m.width + u * 0.04,
+                size * 1.2,
+                ink,
+            );
+            centered(text, y, size, color);
+        }
+    }
+    centered(
+        "Enter: play again     Esc: back to the map",
+        h * 0.975,
+        u * 0.03,
+        Color::new(1.0, 1.0, 1.0, 0.8),
+    );
 }
 
 /// The title card shown as a level begins: fades out over its last 40 frames.

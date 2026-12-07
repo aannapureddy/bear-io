@@ -213,6 +213,10 @@ async fn main() {
     let mut unlock_all = std::env::var("BEARIO_UNLOCK").is_ok();
     #[cfg(target_arch = "wasm32")]
     let mut unlock_all = false;
+    // When the player last pressed N on the title (a second press within a few seconds starts
+    // a new game), and when the ending began (for its timings).
+    let mut new_game_asked: Option<f64> = None;
+    let mut ending_started = 0.0f64;
     // Where the hero stands on the overworld; it glides toward the highlighted level.
     let mut map_token = flow.level.map_pos();
     let mut last_ambient: Option<u64> = None;
@@ -238,7 +242,23 @@ async fn main() {
                 90,
             );
         }
+        if show_debug && is_key_pressed(KeyCode::F6) {
+            flow.show_ending();
+        }
         flow.set_unlocked(save.unlocked_count(unlock_all));
+        // N twice on the title erases progress (the second press must come within 4 seconds).
+        if flow.screen == Screen::Title && save.has_progress() && is_key_pressed(KeyCode::N) {
+            match new_game_asked {
+                Some(at) if get_time() - at < 4.0 => {
+                    save.new_game();
+                    storage::store(&save);
+                    flow.level = LevelId::Market;
+                    new_game_asked = None;
+                    notice = ("NEW GAME".to_string(), 90);
+                }
+                _ => new_game_asked = Some(get_time()),
+            }
+        }
 
         let before = flow.screen;
         let ui = read_ui();
@@ -246,6 +266,11 @@ async fn main() {
             // A key press or click: the browser now allows audio, so decode the sounds.
             // Nothing plays or even loads before this.
             Some(FlowEvent::StartPressed) => {
+                // Continue: the map starts on the first level not beaten yet.
+                if save.has_progress() {
+                    flow.level = save.continue_level();
+                }
+                new_game_asked = None;
                 audio.unlock().await;
                 audio.play(Cue::UiConfirm);
             }
@@ -275,6 +300,9 @@ async fn main() {
             && !flow.level_is_open()
         {
             notice = ("LOCKED: CLEAR THE LEVEL BEFORE IT FIRST".to_string(), 90);
+        }
+        if before != Screen::Ending && flow.screen == Screen::Ending {
+            ending_started = get_time();
         }
         if before != Screen::Map && flow.screen == Screen::Map {
             map_token = flow.level.map_pos();
@@ -363,16 +391,24 @@ async fn main() {
         audio.set_music(track);
 
         match (flow.screen, game.as_mut()) {
-            (Screen::Title, _) => screens::draw_title(visits, flow.level),
+            (Screen::Title, _) => {
+                let confirming = new_game_asked.is_some_and(|at| get_time() - at < 4.0);
+                let progress = save.has_progress().then(|| save.cleared_count());
+                screens::draw_title(visits, flow.level, progress, confirming);
+            }
+            (Screen::Ending, _) => {
+                screens::draw_ending(flow.hero, (get_time() - ending_started) as f32, &sprites);
+            }
             (Screen::Results, Some(g)) => screens::draw_results(
                 flow.hero,
                 flow.level,
                 g.world.stats(),
                 save.best_for(flow.level),
                 new_best,
+                save.cleared_count(),
                 &sprites,
             ),
-            (Screen::Results, None) => screens::draw_title(visits, flow.level),
+            (Screen::Results, None) => screens::draw_title(visits, flow.level, None, false),
             (Screen::CharSelect, _) => screens::draw_char_select(flow.hero, &sprites),
             (Screen::Map, _) => {
                 let goal = flow.level.map_pos();
@@ -427,7 +463,9 @@ async fn main() {
                 }
             }
             // Unreachable by construction (BeginLevel always creates a game).
-            (Screen::Playing | Screen::Paused, None) => screens::draw_title(visits, flow.level),
+            (Screen::Playing | Screen::Paused, None) => {
+                screens::draw_title(visits, flow.level, None, false)
+            }
         }
         if notice.1 > 0 {
             notice.1 -= 1;

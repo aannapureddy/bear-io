@@ -163,6 +163,19 @@ impl LevelId {
         usize::from(self.number()) - 1
     }
 
+    /// What the results screen says about `hero` and this level.
+    pub fn cleared_line(self, hero: &str) -> String {
+        match self {
+            LevelId::Market => format!("{hero} saved Pike Place. Mostly."),
+            LevelId::Docks => format!("{hero} sent the Geoduck back to bed."),
+            LevelId::Square => format!("{hero} took the rats' crown. Politely."),
+            LevelId::Hill => format!("{hero} woke up the neighbourhood."),
+            LevelId::Locks => format!("{hero} got everyone through the locks."),
+            LevelId::Bellevue => format!("{hero} out-pivoted the Eastside."),
+            LevelId::Rainier => format!("{hero} climbed the big one."),
+        }
+    }
+
     /// A short lowercase id for file names: `market`, `docks`, `square`.
     pub fn slug(self) -> &'static str {
         match self {

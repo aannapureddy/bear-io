@@ -8,6 +8,7 @@ pub mod anim;
 pub mod boss;
 pub mod camera;
 pub mod collide;
+pub mod credits;
 pub mod demo;
 pub mod enemies;
 pub mod events;
