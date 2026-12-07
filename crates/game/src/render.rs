@@ -689,6 +689,16 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
                     draw_rectangle(x + w - 5.0, y + 4.0, 1.0, 2.0, BLACK);
                 }
             }
+            EnemyKind::Rat => {
+                // Greybox rat: a brown loaf with ears that stand up for the squeak.
+                let up = matches!(e.state, EnemyState::Windup(_));
+                draw_rectangle(x, y + 2.0, w, h - 2.0, Color::new(0.49, 0.42, 0.38, 1.0));
+                let nose = if e.facing > 0 { x + w - 1.0 } else { x - 1.0 };
+                draw_rectangle(nose, y + 3.0, 2.0, 2.0, Color::new(0.91, 0.56, 0.60, 1.0));
+                if up {
+                    draw_rectangle(x + w / 2.0 - 1.0, y - 3.0, 2.0, 5.0, WHITE);
+                }
+            }
             EnemyKind::Seagull => {
                 let flap = (world.tick() / 8) % 2 == 0;
                 let beak = if e.facing > 0 { x + w - 1.0 } else { x - 2.0 };

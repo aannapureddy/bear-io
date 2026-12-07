@@ -595,6 +595,69 @@ def fx_sheet():
     return s
 
 
+# ---------------------------------------------------------------- rat (Pioneer Square)
+def rat(pose, f):
+    """A sewer rat facing right, 12x8 hitbox, bottom-centre anchored."""
+    c = Canvas(24, 14)
+    r = Rel(c)
+    fur, shade = rgb("#7d6b60"), rgb("#54463f")
+    belly, pink = rgb("#b9a79a"), rgb("#e8909a")
+    if pose == "squashed":
+        r.ellipse(0, -2, 7, 2, fur)
+        r.rect(-11, -1, 5, 1, pink)  # the tail, flat out
+        r.rect(3, -3, 2, 1, INK)
+        c.outline(INK)
+        return c
+    run = pose == "lunge"
+    # Body: long and low; stretched out when running.
+    if run:
+        r.ellipse(-1, -4, 7, 3, fur)
+        r.rect(-12 + (f % 2), -3, 6, 1, pink)  # tail streaming
+    else:
+        r.ellipse(-1, -4, 6, 3, fur)
+        r.rect(-11, -3 - (f % 2 if pose == "walk" else 0), 5, 1, pink)
+    r.rect(-5, -2, 7, 1, belly)
+    # Head with a pointed snout on the right.
+    r.ellipse(6, -5, 3, 2, fur)
+    r.rect(9, -5, 2, 1, pink)  # the nose
+    r.px(7, -6, INK)  # the eye
+    if pose == "windup":
+        # Ears straight up and mouth open: the squeak.
+        r.rect(4, -10, 2, 4, fur)
+        r.px(5, -9, pink)
+        r.rect(7, -9, 2, 3, fur)
+        r.px(8, -8, pink)
+        r.rect(8, -4, 3, 1, INK)
+        r.rect(12, -8, 1, 1, WHITE)  # a squeak mark
+        r.rect(13, -6, 1, 1, WHITE)
+    else:
+        r.rect(4, -8, 2, 2, fur)
+        r.px(5, -7, pink)
+    # Legs: a scurry cycle, or splayed and flat when running.
+    if run:
+        r.rect(-5 + (f % 2) * 3, -1, 3, 1, shade)
+        r.rect(2 - (f % 2) * 3, -1, 3, 1, shade)
+    elif pose == "walk":
+        r.rect(-4 + (f % 2) * 2, -1, 1, 1, shade)
+        r.rect(2 - (f % 2) * 2, -1, 1, 1, shade)
+        r.rect(-1, -1, 1, 1, shade)
+    else:
+        r.rect(-3, -1, 1, 1, shade)
+        r.rect(2, -1, 1, 1, shade)
+    c.outline(INK)
+    return c
+
+
+def rat_sheet():
+    s = Sheet("rat", 24, 14)
+    s.add("enemy.rat.walk", [rat("walk", i) for i in range(2)], 5, True)
+    s.add("enemy.rat.windup", [rat("windup", i) for i in range(2)], 10, True)
+    s.add("enemy.rat.lunge", [rat("lunge", i) for i in range(2)], 4, True)
+    s.add("enemy.rat.rest", [rat("rest", 0)], 1, True)
+    s.add("enemy.rat.squashed", [rat("squashed", 0)], 1, True)
+    return s
+
+
 # ---------------------------------------------------------------- seagull (Docks)
 def seagull(pose, f):
     """The dive-bomber, facing right. Its hitbox is 14x10, bottom-centre anchored."""
@@ -775,5 +838,5 @@ def spout_sheet():
 def sheets():
     return [
         crab_sheet(), octopus_sheet(), spider_sheet(), junkie_sheet(), techbro_sheet(),
-        thrower_sheet("barista"), thrower_sheet("fishmonger"), thrower_sheet("sailor"), seagull_sheet(), boss_sheet(), geoduck_sheet(), item_sheet(), fx_sheet(), spout_sheet(),
+        thrower_sheet("barista"), thrower_sheet("fishmonger"), thrower_sheet("sailor"), seagull_sheet(), rat_sheet(), boss_sheet(), geoduck_sheet(), item_sheet(), fx_sheet(), spout_sheet(),
     ]

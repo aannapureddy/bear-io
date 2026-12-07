@@ -272,6 +272,7 @@ pub fn draw_pause_overlay() {
         EnemyKind::Fishmonger,
         EnemyKind::Seagull,
         EnemyKind::Sailor,
+        EnemyKind::Rat,
     ]
     .iter()
     .map(|k| k.display_name())

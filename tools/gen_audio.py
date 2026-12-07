@@ -216,6 +216,8 @@ def build_sfx():
     # --- the Docks
     s["tell_gull"] = mix(tone("saw", 1500, 2300, 0.34, 0.7, vib=0.1, vib_hz=19, curve=0.0, release=0.05),
                          tone("square", 760, 1150, 0.34, 0.3, duty=0.2, vib=0.1, vib_hz=19, curve=0.0))
+    s["tell_rat"] = seq(tone("square", 1800, 2600, 0.05, 0.55, duty=0.2, curve=0.0), tone("square", 2000, 2900, 0.05, 0.55, duty=0.2, curve=0.0),
+                        tone("square", 2200, 3200, 0.07, 0.55, duty=0.2, curve=0.0), gap=0.015)
     s["throw_anchor"] = mix(noise(0.2, vol=0.7, sweep=(900, 3500), curve=1.4, seed=31), tone("saw", 150, 70, 0.22, 0.6, curve=1.3),
                             tone("square", 2100, 900, 0.05, 0.4, duty=0.15))
     s["spout"] = mix(noise(0.55, vol=0.9, sweep=(700, 6000), curve=1.1, seed=32), tone("sine", 90, 260, 0.4, 0.7, curve=1.2),

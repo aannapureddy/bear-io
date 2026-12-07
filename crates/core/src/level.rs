@@ -28,6 +28,7 @@
 //! | `C` `O` `W` | crab, octopus, spider (web) |
 //! | `N`  | a sailor, who lobs anchors (like the barista, a pedestrian: bonk, don't stomp) |
 //! | `L`  | a hanging lamp (lights the underground; no collision) |
+//! | `r`  | a rat; `Z` a pack of three in a staggered line |
 //! | `Y`  | a seagull, hovering in the middle of its tile (dive-bombs from above) |
 //! | `J` `T` `B` `M` | junkie, tech-bro, barista, fishmonger (monger) |
 //!
@@ -63,6 +64,10 @@ pub enum SpawnKind {
     Sailor,
     /// A hanging lamp: a light source underground.
     Lamp,
+    /// One rat.
+    Rat,
+    /// A staggered line of three rats.
+    RatPack,
     Junkie,
     TechBro,
     Barista,
@@ -231,6 +236,8 @@ impl Tilemap {
                             'W' => SpawnKind::Spider,
                             'Y' => SpawnKind::Seagull,
                             'L' => SpawnKind::Lamp,
+                            'r' => SpawnKind::Rat,
+                            'Z' => SpawnKind::RatPack,
                             'N' => SpawnKind::Sailor,
                             'J' => SpawnKind::Junkie,
                             'T' => SpawnKind::TechBro,

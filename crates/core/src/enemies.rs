@@ -29,6 +29,8 @@ pub enum EnemyKind {
     Seagull,
     /// A deckhand who lobs anchors (the thrower machine in a sailor suit).
     Sailor,
+    /// A scurrying Pioneer Square rat: patrols, hears you, charges in short bursts.
+    Rat,
 }
 
 impl EnemyKind {
@@ -44,6 +46,7 @@ impl EnemyKind {
             EnemyKind::Fishmonger => "Fishmonger",
             EnemyKind::Seagull => "Dive-Bomb Gull",
             EnemyKind::Sailor => "Anchor Sailor",
+            EnemyKind::Rat => "Square Rat",
         }
     }
 }
@@ -57,6 +60,25 @@ pub mod thrower {
     pub const SIGHT_Y: f32 = 80.0;
     pub const WINDUP: u16 = 30; // 0.5 s
     pub const COOLDOWN: u16 = 150; // 2.5 s
+}
+
+/// The Pioneer Square rat: the fastest thing in the game, but it always squeaks first.
+pub mod rat {
+    pub const SIZE: (f32, f32) = (12.0, 8.0);
+    pub const PATROL_SPEED: f32 = 30.0;
+    /// Hears you within 9 tiles sideways and 2 up or down: same street, roughly.
+    pub const SIGHT_X: f32 = 144.0;
+    pub const SIGHT_Y: f32 = 32.0;
+    /// Ears up and a squeak before every charge (0.4 s): the dodge window.
+    pub const TELL: u16 = 24;
+    /// Extra frames of tell per place in a pack, so a pack arrives one after another.
+    pub const STAGGER: u16 = 10;
+    pub const CHARGE_SPEED: f32 = 160.0;
+    /// A burst lasts this long at most (about 3.5 tiles), then it catches its breath.
+    pub const CHARGE: u16 = 22;
+    pub const BREATHER: u16 = 40;
+    /// Packs are three rats this many pixels apart.
+    pub const PACK_GAP: f32 = 22.0;
 }
 
 /// Tech-bro on a scooter (GDD section 7): a charger.
@@ -300,6 +322,26 @@ impl Enemy {
         e
     }
 
+    /// A rat scurrying on the floor of tile (`col`, `row`).
+    pub fn rat(col: i32, row: i32) -> Self {
+        Self::standing(EnemyKind::Rat, rat::SIZE, col, row)
+    }
+
+    /// Three rats in a staggered line starting at tile (`col`, `row`): each hears you a
+    /// little later than the one in front, so they come one at a time.
+    pub fn rat_pack(col: i32, row: i32) -> [Self; 3] {
+        let mut pack = [
+            Self::rat(col, row),
+            Self::rat(col, row),
+            Self::rat(col, row),
+        ];
+        for (i, r) in pack.iter_mut().enumerate() {
+            r.pos.x += i as f32 * rat::PACK_GAP;
+            r.clock = i as u16 * rat::STAGGER;
+        }
+        pack
+    }
+
     /// A crab standing on the floor of tile (`col`, `row`).
     pub fn crab(col: i32, row: i32) -> Self {
         Self::standing(EnemyKind::Crab, crab::SIZE, col, row)
@@ -340,9 +382,11 @@ impl Enemy {
 
     pub fn class(&self) -> EnemyClass {
         match self.kind {
-            EnemyKind::Crab | EnemyKind::Octopus | EnemyKind::Spider | EnemyKind::Seagull => {
-                EnemyClass::Burpin
-            }
+            EnemyKind::Crab
+            | EnemyKind::Octopus
+            | EnemyKind::Spider
+            | EnemyKind::Seagull
+            | EnemyKind::Rat => EnemyClass::Burpin,
             EnemyKind::Junkie
             | EnemyKind::TechBro
             | EnemyKind::Barista
@@ -420,6 +464,7 @@ impl Enemy {
             EnemyKind::Octopus => self.step_octopus(map, player),
             EnemyKind::Spider => self.step_spider(map, player),
             EnemyKind::Seagull => self.step_seagull(map, player),
+            EnemyKind::Rat => self.step_rat(map, player),
             EnemyKind::Junkie => self.step_junkie(map, player),
             EnemyKind::TechBro => self.step_techbro(map, player),
             EnemyKind::Barista | EnemyKind::Fishmonger | EnemyKind::Sailor => {
@@ -593,9 +638,61 @@ impl Enemy {
         None
     }
 
+    /// Scurry -> ears up and squeak -> a short burst -> catch its breath -> repeat.
+    fn step_rat(&mut self, map: &Tilemap, player: Aabb) -> Option<Projectile> {
+        match self.state {
+            EnemyState::Squashed(left) => {
+                self.state = EnemyState::Squashed(left.saturating_sub(1));
+            }
+            EnemyState::Patrol => {
+                self.walk(map, rat::PATROL_SPEED);
+                let c = self.center();
+                let p = Vec2::new(player.x + player.w / 2.0, player.y + player.h / 2.0);
+                if (p.x - c.x).abs() <= rat::SIGHT_X && (p.y - c.y).abs() <= rat::SIGHT_Y {
+                    self.face_player(player);
+                    self.state = EnemyState::Windup(rat::TELL + self.clock);
+                }
+            }
+            EnemyState::Windup(left) => {
+                self.fall(map);
+                // It keeps watching, so a dodge to the other side is answered.
+                self.face_player(player);
+                self.state = if left > 1 {
+                    EnemyState::Windup(left - 1)
+                } else {
+                    EnemyState::Lunge(rat::CHARGE)
+                };
+            }
+            EnemyState::Lunge(left) => {
+                let blocked = self.ledge_ahead_at(map, rat::CHARGE_SPEED)
+                    || self.walk_blindly(map, rat::CHARGE_SPEED);
+                self.state = if blocked || left <= 1 {
+                    EnemyState::Cooldown(rat::BREATHER)
+                } else {
+                    EnemyState::Lunge(left - 1)
+                };
+            }
+            EnemyState::Cooldown(left) => {
+                self.fall(map);
+                self.state = if left > 1 {
+                    EnemyState::Cooldown(left - 1)
+                } else {
+                    EnemyState::Patrol
+                };
+            }
+            _ => {}
+        }
+        None
+    }
+
     /// Is there no floor under the leading edge a step ahead?
     fn ledge_ahead(&self, map: &Tilemap) -> bool {
-        let step = techbro::CHARGE_SPEED * DT;
+        self.ledge_ahead_at(map, techbro::CHARGE_SPEED)
+    }
+
+    /// Is there no floor under the leading edge a step ahead at `speed`?
+    fn ledge_ahead_at(&self, map: &Tilemap, speed: f32) -> bool {
+        let step = speed * DT;
         let front = if self.facing > 0 {
             self.pos.x + self.size.x + step
         } else {
@@ -908,7 +1005,7 @@ mod tests {
     fn every_enemy_has_a_distinct_display_name_and_the_junkie_uses_the_constant() {
         use super::{EnemyKind::*, JUNKIE_NAME};
         let kinds = [
-            Crab, Octopus, Spider, Junkie, TechBro, Barista, Fishmonger, Seagull, Sailor,
+            Crab, Octopus, Spider, Junkie, TechBro, Barista, Fishmonger, Seagull, Sailor, Rat,
         ];
         let names: std::collections::HashSet<_> = kinds.iter().map(|k| k.display_name()).collect();
         assert_eq!(names.len(), kinds.len());
@@ -1076,6 +1173,105 @@ mod tests {
         let e = Enemy::crab(2, 1);
         assert_eq!(e.pos, Vec2::new(33.0, 20.0));
         assert_eq!(e.aabb().bottom(), 32.0);
+    }
+
+    /// A player box at tile column `col` standing on row `row`'s floor.
+    fn player_box(col: f32, row: i32) -> Aabb {
+        Aabb::new(col * 16.0, (row + 1) as f32 * 16.0 - 16.0, 14.0, 16.0)
+    }
+
+    #[test]
+    fn a_rat_squeaks_for_the_whole_tell_before_it_charges() {
+        let m = map(&["S..............", "###############"]);
+        let mut e = Enemy::rat(10, 0);
+        settle(&mut e, &m);
+        let me = player_box(2.0, 0);
+        let mut told = 0;
+        let mut charged_after = None;
+        for i in 0..200 {
+            e.step(&m, me);
+            match e.state {
+                EnemyState::Windup(_) => told += 1,
+                EnemyState::Lunge(_) => {
+                    charged_after = Some(i);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(told, usize::from(rat::TELL), "ears up for the full tell");
+        assert!(charged_after.is_some(), "then it charges");
+    }
+
+    #[test]
+    fn a_rat_is_faster_than_anything_else_and_its_bursts_are_short() {
+        // Tuning relationships, checked when the crate compiles.
+        const _: () = {
+            assert!(rat::CHARGE_SPEED > techbro::CHARGE_SPEED);
+            assert!(rat::CHARGE_SPEED > junkie::LUNGE_SPEED);
+            // A burst covers under four tiles...
+            assert!(rat::CHARGE_SPEED * (rat::CHARGE as f32) / 60.0 < 64.0);
+            // ...and the tell leaves at least a quarter of a second to react.
+            assert!(rat::TELL >= 15);
+        };
+        // And it is a Burpin: a stomp defeats it.
+        assert_eq!(Enemy::rat(0, 0).class(), EnemyClass::Burpin);
+    }
+
+    #[test]
+    fn a_rat_stops_a_burst_at_a_ledge_and_never_falls() {
+        let m = map(&["S....", "###.."]);
+        let mut e = Enemy::rat(1, 0);
+        e.facing = 1;
+        settle(&mut e, &m);
+        let me = player_box(4.0, 0);
+        for _ in 0..600 {
+            e.step(&m, me);
+            assert!(!e.is_gone(&m), "fell off the ledge");
+            assert!(e.aabb().x < 48.0 + rat::SIZE.0, "stays on the floor");
+        }
+    }
+
+    #[test]
+    fn a_rat_catches_its_breath_between_bursts_then_charges_again() {
+        let m = map(&[&format!("S{}", ".".repeat(39)), &"#".repeat(40)]);
+        let mut e = Enemy::rat(10, 0);
+        settle(&mut e, &m);
+        let me = player_box(2.0, 0);
+        let mut bursts = 0;
+        let mut was_lunging = false;
+        for _ in 0..600 {
+            e.step(&m, me);
+            let lunging = matches!(e.state, EnemyState::Lunge(_));
+            if lunging && !was_lunging {
+                bursts += 1;
+            }
+            was_lunging = lunging;
+        }
+        assert!(bursts >= 3, "{bursts} bursts");
+    }
+
+    #[test]
+    fn a_pack_of_three_hears_you_one_after_another() {
+        let m = map(&[&format!("S{}", ".".repeat(39)), &"#".repeat(40)]);
+        let mut pack = Enemy::rat_pack(6, 0);
+        for r in &mut pack {
+            settle(r, &m);
+        }
+        let xs: Vec<f32> = pack.iter().map(|r| r.pos.x).collect();
+        assert!(xs[1] - xs[0] >= rat::PACK_GAP - 0.01 && xs[2] - xs[1] >= rat::PACK_GAP - 0.01);
+        let me = player_box(1.0, 0);
+        let mut first_lunge = [None; 3];
+        for i in 0..200 {
+            for (k, r) in pack.iter_mut().enumerate() {
+                r.step(&m, me);
+                if matches!(r.state, EnemyState::Lunge(_)) && first_lunge[k].is_none() {
+                    first_lunge[k] = Some(i);
+                }
+            }
+        }
+        let t: Vec<i32> = first_lunge.iter().map(|f| f.expect("charged")).collect();
+        assert!(t[0] < t[1] && t[1] < t[2], "staggered: {t:?}");
     }
 
     #[test]
