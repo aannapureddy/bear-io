@@ -764,6 +764,9 @@ impl World {
         }
         if !tick.burp.is_empty() {
             events.push(Event::Burp(Source::Boss));
+            if tick.burp.iter().any(|p| p.kind == crate::ProjKind::Spout) {
+                events.push(Event::Spout);
+            }
             self.projectiles.extend(tick.burp);
         }
         if let Some(phase) = tick.new_phase {
@@ -1278,29 +1281,44 @@ mod tests {
 
     #[test]
     fn the_music_follows_the_game() {
-        use crate::{music_for, Music};
+        use crate::{music_for, Music, Theme};
         let mut w = durpin_world(Tier::Small);
-        assert_eq!(music_for(&w), Music::Level);
+        assert_eq!(music_for(&w, Theme::Market), Music::Level);
         w.player_mut_for_test().start_binky(600);
         assert_eq!(
-            music_for(&w),
+            music_for(&w, Theme::Market),
             Music::LevelFast,
             "Binky lifts the tempo and pitch"
         );
         let mut arena = arena();
         assert_eq!(
-            music_for(&arena),
+            music_for(&arena, Theme::Market),
             Music::Level,
             "the boss sleeps behind its door"
         );
         start_fight(&mut arena);
-        assert_eq!(music_for(&arena), Music::Boss);
+        assert_eq!(music_for(&arena, Theme::Market), Music::Boss);
         arena.player_mut_for_test().start_binky(600);
         assert_eq!(
-            music_for(&arena),
+            music_for(&arena, Theme::Market),
             Music::Boss,
             "the boss track wins over Binky"
         );
+    }
+
+    #[test]
+    fn the_docks_have_their_own_music_with_the_same_rules() {
+        use crate::{music_for, Music, Theme};
+        let mut w = durpin_world(Tier::Small);
+        assert_eq!(music_for(&w, Theme::Docks), Music::DocksLevel);
+        w.player_mut_for_test().start_binky(600);
+        assert_eq!(music_for(&w, Theme::Docks), Music::DocksFast);
+        let mut arena = arena();
+        assert_eq!(music_for(&arena, Theme::Docks), Music::DocksLevel);
+        start_fight(&mut arena);
+        assert_eq!(music_for(&arena, Theme::Docks), Music::DocksBoss);
+        arena.player_mut_for_test().start_binky(600);
+        assert_eq!(music_for(&arena, Theme::Docks), Music::DocksBoss);
     }
 
     #[test]

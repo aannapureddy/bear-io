@@ -6,7 +6,7 @@
 A tiny chiptune synthesizer: square/pulse, triangle, saw, sine and noise oscillators with
 pitch sweeps and envelopes. Everything is deterministic (fixed noise seed), so the committed
 WAVs reproduce exactly. Burps are pitch-swept saw plus noise. 8-bit mono keeps the whole set
-well under 1 MB. The cue names here must match crates/core/src/sound.rs (a Rust test
+a couple of MB. The cue names here must match crates/core/src/sound.rs (a Rust test
 checks that every cue has a file).
 """
 import math
@@ -213,6 +213,13 @@ def build_sfx():
     s["tell_wake"] = seq(tone("square", 420, 700, 0.1, 0.6, duty=0.35), tone("square", 700, 1000, 0.1, 0.6, duty=0.35), gap=0.01)
     s["tell_boss"] = mix(tone("saw", 40, 170, 0.8, 0.75, tremolo=0.5, trem_hz=16, curve=0.0, release=0.06),
                          noise(0.8, rate=700, vol=0.3, curve=0.0, seed=14))
+    # --- the Docks
+    s["tell_gull"] = mix(tone("saw", 1500, 2300, 0.34, 0.7, vib=0.1, vib_hz=19, curve=0.0, release=0.05),
+                         tone("square", 760, 1150, 0.34, 0.3, duty=0.2, vib=0.1, vib_hz=19, curve=0.0))
+    s["throw_anchor"] = mix(noise(0.2, vol=0.7, sweep=(900, 3500), curve=1.4, seed=31), tone("saw", 150, 70, 0.22, 0.6, curve=1.3),
+                            tone("square", 2100, 900, 0.05, 0.4, duty=0.15))
+    s["spout"] = mix(noise(0.55, vol=0.9, sweep=(700, 6000), curve=1.1, seed=32), tone("sine", 90, 260, 0.4, 0.7, curve=1.2),
+                     tone("sine", 600, 1500, 0.25, 0.25, vib=0.1, vib_hz=25))
     s["bonk"] = mix(tone("tri", 520, 150, 0.2, 0.95, curve=1.7), tone("square", 1600, 600, 0.04, 0.4, duty=0.2))
     s["pickup_durpin"] = seq_notes(["C5", "E5", "G5", "C6"], 0.07, "square", 0.6, duty=0.35)
     s["pickup_milk"] = seq(tone("sine", 260, 520, 0.09, 0.9), tone("sine", 300, 600, 0.09, 0.9),
@@ -339,7 +346,41 @@ BOSS_LEAD = [
 ]
 
 
+DOCKS_CHORDS = [(50, "min"), (46, "maj"), (53, "maj"), (48, "maj"), (50, "min"), (45, "dom7"), (46, "maj"), (45, "dom7")]
+DOCKS_LEAD = [
+    "D5 -  F5 A5 G5 -  F5 D5",
+    "Bb4 - D5 F5 E5 -  D5 Bb4",
+    "C5 -  F5 A5 C6 -  A5 F5",
+    "E5 -  G5 E5 C5 -  E5 G5",
+    "D5 -  A5 -  F5 D5 F5 A5",
+    "A4 C#5 E5 A5 G5 -  E5 -",
+    "F5 -  D5 Bb4 D5 -  F5 D5",
+    "E5 -  C#5 A4 C#5 E5 A5 -",
+]
+GEODUCK_CHORDS = [(38, "min"), (38, "min"), (34, "maj"), (36, "maj"), (38, "min"), (41, "maj"), (34, "maj"), (33, "dom7")]
+GEODUCK_LEAD = [
+    "D5 D5 . D5 F5 -  E5 -",
+    "D5 . A4 . D5 -  . .",
+    "F5 F5 . F5 D5 -  C5 -",
+    "E5 -  . G5 E5 C5 . .",
+    "D5 D5 . D5 A5 -  G5 -",
+    "F5 -  D5 A4 D5 -  F5 -",
+    "Bb5 - F5 D5 F5 -  Bb5 -",
+    "A5 G5 F5 E5 D5 -  . .",
+]
+
+
 def build_music():
+    return {
+        # The Docks: slower and saltier, a sea-shanty lilt in D minor.
+        "music_docks": render_track(100, 8, DOCKS_CHORDS, DOCKS_LEAD, "walk", "level", lead_kind="tri", lead_vol=0.65),
+        "music_docks_fast": render_track(100 * 1.3, 8, DOCKS_CHORDS, DOCKS_LEAD, "walk", "level", transpose=2,
+                                         lead_kind="square", lead_duty=0.4, lead_vol=0.5),
+        "music_geoduck": render_track(138, 8, GEODUCK_CHORDS, GEODUCK_LEAD, "drive", "boss", lead_kind="saw", lead_vol=0.4),
+    } | build_market_music()
+
+
+def build_market_music():
     return {
         "music_level": render_track(124, 8, LEVEL_CHORDS, LEVEL_LEAD, "walk", "level", lead_duty=0.5),
         # The Binky mix: faster and a major third's worth brighter.
@@ -358,7 +399,7 @@ def main():
         write_wav(name, samples, MUSIC_SR)
     total = sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT) if f.endswith(".wav"))
     print(f"wrote {len(sfx)} sound effects and {len(music)} music loops, {total} bytes ({total / 1024:.0f} KiB)")
-    assert total < 1_000_000, "audio must stay under 1 MB"
+    assert total < 2_400_000, "audio must stay under its budget (2.4 MB; see AUDIO_BUDGET in sound.rs)"
 
 
 if __name__ == "__main__":
