@@ -12,10 +12,26 @@ pub enum Theme {
     Docks,
     /// Pioneer Square: brick streets above, the old city below.
     Square,
+    /// Judkins Park and Beacon Hill: terraced streets, gardens and the light rail.
+    Hill,
+    /// The Ballard Locks: lock walls, gates, water and the fish ladder.
+    Locks,
+    /// Bellevue: glass towers, garages and office parks.
+    Eastside,
+    /// Mt. Rainier: forest, meadow, glacier and the summit crater.
+    Mountain,
 }
 
 impl Theme {
-    pub const ALL: [Theme; 3] = [Theme::Market, Theme::Docks, Theme::Square];
+    pub const ALL: [Theme; 7] = [
+        Theme::Market,
+        Theme::Docks,
+        Theme::Square,
+        Theme::Hill,
+        Theme::Locks,
+        Theme::Eastside,
+        Theme::Mountain,
+    ];
 
     /// Prefix of this theme's clip names in the sprite manifest (`docks.tile.solid_top`).
     /// The market's art has no prefix: it is the default every other theme falls back to.
@@ -24,6 +40,10 @@ impl Theme {
             Theme::Market => None,
             Theme::Docks => Some("docks"),
             Theme::Square => Some("square"),
+            Theme::Hill => Some("hill"),
+            Theme::Locks => Some("locks"),
+            Theme::Eastside => Some("bellevue"),
+            Theme::Mountain => Some("rainier"),
         }
     }
 
@@ -31,7 +51,12 @@ impl Theme {
     /// Docks are 12 rows tall with their floor at row 10; Pioneer Square is taller.
     pub fn ground_row(self) -> i32 {
         match self {
-            Theme::Market | Theme::Docks => 10,
+            Theme::Market
+            | Theme::Docks
+            | Theme::Hill
+            | Theme::Locks
+            | Theme::Eastside
+            | Theme::Mountain => 10,
             Theme::Square => 14,
         }
     }
@@ -51,6 +76,10 @@ impl Theme {
             Theme::Market => [0.10, 0.14, 0.24],
             Theme::Docks => [0.19, 0.26, 0.32],
             Theme::Square => [0.15, 0.12, 0.20],
+            Theme::Hill => [0.30, 0.38, 0.52],
+            Theme::Locks => [0.22, 0.34, 0.40],
+            Theme::Eastside => [0.20, 0.28, 0.40],
+            Theme::Mountain => [0.40, 0.52, 0.68],
         }
     }
 
@@ -60,6 +89,10 @@ impl Theme {
             Theme::Market => [0.75, 0.85, 1.0, 0.35],
             Theme::Docks => [0.80, 0.92, 0.95, 0.42],
             Theme::Square => [0.82, 0.80, 0.92, 0.30],
+            Theme::Hill => [0.80, 0.88, 1.0, 0.22],
+            Theme::Locks => [0.78, 0.92, 0.96, 0.40],
+            Theme::Eastside => [0.80, 0.86, 0.95, 0.25],
+            Theme::Mountain => [0.92, 0.95, 1.0, 0.45],
         }
     }
 }
@@ -69,17 +102,33 @@ pub enum LevelId {
     Market,
     Docks,
     Square,
+    Hill,
+    Locks,
+    Bellevue,
+    Rainier,
 }
 
 impl LevelId {
-    pub const ALL: [LevelId; 3] = [LevelId::Market, LevelId::Docks, LevelId::Square];
+    pub const ALL: [LevelId; 7] = [
+        LevelId::Market,
+        LevelId::Docks,
+        LevelId::Square,
+        LevelId::Hill,
+        LevelId::Locks,
+        LevelId::Bellevue,
+        LevelId::Rainier,
+    ];
 
-    /// 1, 2 or 3.
+    /// 1 to 7.
     pub fn number(self) -> u8 {
         match self {
             LevelId::Market => 1,
             LevelId::Docks => 2,
             LevelId::Square => 3,
+            LevelId::Hill => 4,
+            LevelId::Locks => 5,
+            LevelId::Bellevue => 6,
+            LevelId::Rainier => 7,
         }
     }
 
@@ -88,6 +137,10 @@ impl LevelId {
             LevelId::Market => "Pike Place Market",
             LevelId::Docks => "The Docks",
             LevelId::Square => "Pioneer Square",
+            LevelId::Hill => "Beacon Hill",
+            LevelId::Locks => "Ballard Locks",
+            LevelId::Bellevue => "Bellevue",
+            LevelId::Rainier => "Mt. Rainier",
         }
     }
 
@@ -97,6 +150,10 @@ impl LevelId {
             LevelId::Market => "market",
             LevelId::Docks => "docks",
             LevelId::Square => "square",
+            LevelId::Hill => "hill",
+            LevelId::Locks => "locks",
+            LevelId::Bellevue => "bellevue",
+            LevelId::Rainier => "rainier",
         }
     }
 
@@ -106,6 +163,10 @@ impl LevelId {
             LevelId::Market => "Fresh fish, fresh burps.",
             LevelId::Docks => "Ferries, fog and a very large clam.",
             LevelId::Square => "The city on top. The city underneath. The rats.",
+            LevelId::Hill => "Judkins Park to the hilltop. Mind the Sleepies.",
+            LevelId::Locks => "Seals, salmon and a very busy staircase of water.",
+            LevelId::Bellevue => "Glass towers, standing desks and a great many scooters.",
+            LevelId::Rainier => "The big one. It has been waiting. It burps.",
         }
     }
 
@@ -115,6 +176,10 @@ impl LevelId {
             LevelId::Market => crate::BossKind::Octopus,
             LevelId::Docks => crate::BossKind::Geoduck,
             LevelId::Square => crate::BossKind::RatKing,
+            // Placeholders until each level gets its own finale (see the epics).
+            LevelId::Hill | LevelId::Locks | LevelId::Bellevue | LevelId::Rainier => {
+                crate::BossKind::Octopus
+            }
         }
     }
 
@@ -123,6 +188,10 @@ impl LevelId {
             LevelId::Market => Theme::Market,
             LevelId::Docks => Theme::Docks,
             LevelId::Square => Theme::Square,
+            LevelId::Hill => Theme::Hill,
+            LevelId::Locks => Theme::Locks,
+            LevelId::Bellevue => Theme::Eastside,
+            LevelId::Rainier => Theme::Mountain,
         }
     }
 
@@ -132,6 +201,10 @@ impl LevelId {
             LevelId::Market => include_str!("../../../assets/levels/level1.txt"),
             LevelId::Docks => include_str!("../../../assets/levels/level2.txt"),
             LevelId::Square => include_str!("../../../assets/levels/level3.txt"),
+            LevelId::Hill => include_str!("../../../assets/levels/level4.txt"),
+            LevelId::Locks => include_str!("../../../assets/levels/level5.txt"),
+            LevelId::Bellevue => include_str!("../../../assets/levels/level6.txt"),
+            LevelId::Rainier => include_str!("../../../assets/levels/level7.txt"),
         }
     }
 
@@ -140,20 +213,28 @@ impl LevelId {
         match self {
             LevelId::Market => Some(LevelId::Docks),
             LevelId::Docks => Some(LevelId::Square),
-            LevelId::Square => None,
+            LevelId::Rainier => None,
+            LevelId::Square => Some(LevelId::Hill),
+            LevelId::Hill => Some(LevelId::Locks),
+            LevelId::Locks => Some(LevelId::Bellevue),
+            LevelId::Bellevue => Some(LevelId::Rainier),
         }
     }
 
-    /// Selection order wraps: Square -> Market.
+    /// Selection order wraps: Mt. Rainier -> Market.
     pub fn cycle_next(self) -> LevelId {
         self.next().unwrap_or(LevelId::Market)
     }
 
     pub fn cycle_prev(self) -> LevelId {
         match self {
-            LevelId::Market => LevelId::Square,
+            LevelId::Market => LevelId::Rainier,
             LevelId::Docks => LevelId::Market,
             LevelId::Square => LevelId::Docks,
+            LevelId::Hill => LevelId::Square,
+            LevelId::Locks => LevelId::Hill,
+            LevelId::Bellevue => LevelId::Locks,
+            LevelId::Rainier => LevelId::Bellevue,
         }
     }
 
@@ -163,6 +244,10 @@ impl LevelId {
             LevelId::Market => "1",
             LevelId::Docks => "2",
             LevelId::Square => "3",
+            LevelId::Hill => "4",
+            LevelId::Locks => "5",
+            LevelId::Bellevue => "6",
+            LevelId::Rainier => "7",
         }
     }
 
@@ -181,7 +266,7 @@ mod tests {
         for t in Theme::ALL {
             match t.underground_row() {
                 Some(u) => assert!(u > t.ground_row(), "{t:?}: the street floor is above it"),
-                None => assert!(matches!(t, Theme::Market | Theme::Docks)),
+                None => assert!(t != Theme::Square),
             }
         }
         assert!(Theme::Square.underground_row().is_some());
@@ -293,9 +378,22 @@ mod tests {
     fn levels_chain_in_order_and_the_last_has_no_next() {
         assert_eq!(LevelId::Market.next(), Some(LevelId::Docks));
         assert_eq!(LevelId::Docks.next(), Some(LevelId::Square));
-        assert_eq!(LevelId::Square.next(), None);
+        assert_eq!(LevelId::Square.next(), Some(LevelId::Hill));
+        assert_eq!(LevelId::Rainier.next(), None);
         let numbers: Vec<u8> = LevelId::ALL.iter().map(|l| l.number()).collect();
-        assert_eq!(numbers, [1, 2, 3]);
+        assert_eq!(numbers, [1, 2, 3, 4, 5, 6, 7]);
+        // `next` walks the whole list in order and the selection wraps both ways.
+        let mut at = LevelId::Market;
+        for want in &LevelId::ALL[1..] {
+            at = at.next().unwrap();
+            assert_eq!(at, *want);
+        }
+        assert_eq!(LevelId::Rainier.cycle_next(), LevelId::Market);
+        assert_eq!(LevelId::Market.cycle_prev(), LevelId::Rainier);
+        for l in LevelId::ALL {
+            assert_eq!(l.cycle_next().cycle_prev(), l);
+            assert_eq!(LevelId::from_key(l.key()), Some(l));
+        }
     }
 
     #[test]
@@ -383,11 +481,11 @@ mod tests {
     #[test]
     fn selection_wraps_both_ways() {
         let mut l = LevelId::Market;
-        for _ in 0..3 {
+        for _ in 0..LevelId::ALL.len() {
             l = l.cycle_next();
         }
         assert_eq!(l, LevelId::Market);
-        assert_eq!(LevelId::Market.cycle_prev(), LevelId::Square);
+        assert_eq!(LevelId::Market.cycle_prev(), LevelId::Rainier);
         assert_eq!(LevelId::Square.cycle_prev().cycle_next(), LevelId::Square);
     }
 
@@ -398,6 +496,6 @@ mod tests {
         }
         assert_eq!(LevelId::from_key("9"), None);
         let names: std::collections::HashSet<_> = LevelId::ALL.iter().map(|l| l.name()).collect();
-        assert_eq!(names.len(), 3);
+        assert_eq!(names.len(), LevelId::ALL.len());
     }
 }

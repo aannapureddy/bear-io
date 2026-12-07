@@ -647,6 +647,8 @@ mod tests {
                 to_col(351),
                 Leg::Boss,
             ],
+            // Levels still on their placeholder map have no recorded run yet.
+            _ => vec![],
         }
     }
 
