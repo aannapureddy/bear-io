@@ -42,6 +42,19 @@ pub fn draw_world(world: &World) {
                 }
                 Tile::OneWay => draw_rectangle(x, y, t, 4.0, AWNING),
                 Tile::Pit => draw_rectangle(x, y, t, t, PIT),
+                Tile::Fragile => {
+                    // Cracked planks: breakable by a powered dash.
+                    draw_rectangle(x, y, t, t, Color::new(0.62, 0.45, 0.25, 1.0));
+                    draw_rectangle(x, y + 5.0, t, 1.0, Color::new(0.30, 0.20, 0.10, 1.0));
+                    draw_rectangle(x, y + 10.0, t, 1.0, Color::new(0.30, 0.20, 0.10, 1.0));
+                    draw_rectangle(
+                        x + 7.0,
+                        y + 2.0,
+                        1.0,
+                        12.0,
+                        Color::new(0.30, 0.20, 0.10, 1.0),
+                    );
+                }
                 Tile::Crate => {
                     if world.crate_opened(col, row) {
                         draw_rectangle(x, y, t, t, CRATE_USED);
@@ -529,6 +542,21 @@ pub fn draw_world(world: &World) {
         return;
     }
     let (px, py) = (p.pos.x.round(), p.pos.y.round());
+    if p.is_dashing() {
+        // Afterimages trailing behind the dash.
+        let back = -f32::from(p.facing);
+        let (w, h) = (p.aabb().w, p.aabb().h);
+        for k in 1..=3 {
+            let a = 0.45 - 0.12 * k as f32;
+            draw_rectangle(
+                px + back * 6.0 * k as f32,
+                py,
+                w,
+                h,
+                Color::new(0.85, 0.65, 0.40, a),
+            );
+        }
+    }
     let webbed = p.slow_frames() > 0;
     let body = if p.is_starred() && (world.tick() / 3) % 2 == 0 {
         // Binky flash: rainbow-ish cycle between white and gold.

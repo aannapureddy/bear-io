@@ -187,6 +187,14 @@ pub fn fire_zap(
     (beam, hits.into_iter().map(|(i, _)| i).collect())
 }
 
+// ------------------------------------------------------------ Coffee Dash
+
+/// Dash length in steps (0.25 s).
+pub const DASH_FRAMES: u8 = 15;
+/// Dash distance in pixels: 4 tiles, or 8 once powered.
+pub const DASH_DISTANCE: f32 = 64.0;
+pub const DASH_DISTANCE_POWERED: f32 = 128.0;
+
 // -------------------------------------------------------------- Binky Toss
 
 /// Thrown binky hitbox edge, pixels.

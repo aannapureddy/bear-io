@@ -10,6 +10,7 @@
 //! | `#`  | solid |
 //! | `=`  | one-way platform (awning): solid only when landing from above |
 //! | `~`  | pit / water: touching it is deadly (the Puget Sound gap) |
+//! | `b`  | fragile crate (solid; a powered Coffee Dash breaks it) |
 //! | `?`  | crate with a Durpin (solid; opens when bumped from below) |
 //! | `!` `&` | crate with a Milk Bottle / Baby Binky (solid) |
 //! | `D` `V` `P` | Durpin / Milk Bottle / Binky (pacifier) hovering in the level |
@@ -34,6 +35,8 @@ pub enum Tile {
     OneWay,
     Pit,
     Crate,
+    /// A fragile crate (`b`): solid until a Milk-powered Coffee Dash breaks it.
+    Fragile,
 }
 
 /// Things placed in the level that are not terrain.
@@ -164,6 +167,7 @@ impl Tilemap {
                     '#' => Tile::Solid,
                     '=' => Tile::OneWay,
                     '~' => Tile::Pit,
+                    'b' => Tile::Fragile,
                     '?' | '!' | '&' => {
                         let kind = match ch {
                             '?' => SpawnKind::CrateDurpin,
@@ -261,7 +265,17 @@ impl Tilemap {
 
     /// Solid from every direction (solid terrain and crates).
     pub fn is_solid(&self, col: i32, row: i32) -> bool {
-        matches!(self.tile_at(col, row), Tile::Solid | Tile::Crate)
+        matches!(
+            self.tile_at(col, row),
+            Tile::Solid | Tile::Crate | Tile::Fragile
+        )
+    }
+
+    /// Replace one tile (a broken crate becomes air). Out of range is ignored.
+    pub fn set_tile(&mut self, col: i32, row: i32, tile: Tile) {
+        if col >= 0 && (col as usize) < self.width && row >= 0 && (row as usize) < self.height {
+            self.tiles[row as usize * self.width + col as usize] = tile;
+        }
     }
 }
 

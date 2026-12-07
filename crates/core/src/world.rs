@@ -9,10 +9,10 @@ use crate::{
     hero::Hero,
     input::Input,
     items::{CrateState, Item, ItemKind},
-    level::{SpawnKind, Tilemap},
+    level::{SpawnKind, Tile, Tilemap},
     player::{Hurt, Player, Tier, Tuning},
     projectiles::{Effect, Projectile},
-    rules::{self, Attack, Contact, TargetEffect},
+    rules::{self, Attack, Contact, EnemyClass, Stance, TargetEffect},
     TILE,
 };
 
@@ -162,6 +162,10 @@ impl World {
 
     /// Use the hero's X ability if its cooldown is over.
     fn use_ability(&mut self, events: &mut Events) {
+        // A second air dash before landing is refused without costing the cooldown.
+        if self.hero == Hero::Bear && !self.player.can_dash() {
+            return;
+        }
         if !self.ability.try_start(self.hero) {
             return;
         }
@@ -173,8 +177,7 @@ impl World {
         match self.hero {
             Hero::Murpin => self.zap(powered, events),
             Hero::Spawn => self.toss(powered),
-            // Bear's dash arrives with #25.
-            Hero::Bear => {}
+            Hero::Bear => self.dash(powered),
         }
     }
 
@@ -347,7 +350,16 @@ impl World {
             }
             let target = enemy.target();
             let stomping = rules::is_stomp(prev_bottom, self.player.vel.y, &enemy.aabb());
-            match rules::classify_contact(starred, stomping, target) {
+            // A dash plows through anything but the boss and what is already out.
+            let contact = if self.player.is_dashing()
+                && target.class != EnemyClass::Boss
+                && target.stance != Stance::Out
+            {
+                Contact::Attack(Attack::Ability)
+            } else {
+                rules::classify_contact(starred, stomping, target)
+            };
+            match contact {
                 Contact::Ignore => {}
                 Contact::Attack(attack) => {
                     if attack == Attack::Stomp {
@@ -439,6 +451,46 @@ impl World {
         }
     }
 
+    /// Bear's Coffee Dash: a flat, fast burst; twice as far when powered.
+    fn dash(&mut self, powered: bool) {
+        let distance = if powered {
+            abilities::DASH_DISTANCE_POWERED
+        } else {
+            abilities::DASH_DISTANCE
+        };
+        let dir = self.player.facing;
+        self.player
+            .start_dash(dir, distance, abilities::DASH_FRAMES);
+    }
+
+    /// Smash any fragile crate in the way of a powered dash's next step.
+    fn break_fragile_ahead(&mut self, events: &mut Events) {
+        if !self.player.is_powered() {
+            return;
+        }
+        let Some(sweep) = self.player.dash_sweep() else {
+            return;
+        };
+        let t = TILE as f32;
+        let eps = 0.01;
+        let (c0, c1) = (
+            (sweep.x / t).floor() as i32,
+            ((sweep.right() - eps) / t).floor() as i32,
+        );
+        let (r0, r1) = (
+            (sweep.y / t).floor() as i32,
+            ((sweep.bottom() - eps) / t).floor() as i32,
+        );
+        for r in r0..=r1 {
+            for c in c0..=c1 {
+                if self.map.tile_at(c, r) == Tile::Fragile {
+                    self.map.set_tile(c, r, Tile::Empty);
+                    events.push(Event::CrateBroken);
+                }
+            }
+        }
+    }
+
     /// Spawn's Binky Toss: one binky, or a fan of three when powered.
     fn toss(&mut self, powered: bool) {
         let shots = abilities::toss_shots(self.player.aabb(), self.player.facing, powered);
@@ -518,6 +570,7 @@ impl World {
                 self.beam = None;
             }
             let prev_bottom = self.player.aabb().bottom();
+            self.break_fragile_ahead(&mut events);
             let player = self
                 .player
                 .step(&self.map, input, &self.prev_input, &self.tuning);
@@ -2069,6 +2122,145 @@ mod tests {
             w.step(&X);
             assert!(w.shots().is_empty(), "{hero:?}");
         }
+    }
+
+    // ---- Bear's Coffee Dash
+
+    fn dash_level(row: &str) -> World {
+        // `row` is the top row (30 wide); Bear starts at the 'S' in it.
+        let row = format!("{row:.<30}");
+        settled(World::new(
+            Tilemap::parse(&format!("{row}\n{}", "#".repeat(30))).unwrap(),
+            Hero::Bear,
+        ))
+    }
+
+    fn advance(w: &mut World, n: usize, input: &Input) -> Events {
+        let mut all = Events::new();
+        for _ in 0..n {
+            all.extend(w.step(input));
+        }
+        all
+    }
+
+    #[test]
+    fn a_dash_plows_through_crabs_without_hurting_bear_or_stopping() {
+        let mut w = dash_level("..S..CC.....................");
+        let mut ev = w.step(&X);
+        ev.extend(advance(&mut w, 20, &Input::default()));
+        assert_eq!(count(&ev, Event::Defeat), 2, "both crabs");
+        assert!(!ev.contains(&Event::Hurt));
+        assert!(!w.player().is_dashing());
+        let moved = w.player().pos.x - 2.0 * 16.0;
+        assert!(moved > 60.0, "covered the full dash ({moved})");
+    }
+
+    #[test]
+    fn a_dash_bonks_pedestrians_even_sleeping_ones() {
+        let mut w = dash_level("..S...J.....................");
+        w.enemies_mut_for_test()[0].state = crate::EnemyState::Nod(10_000);
+        w.step(&X);
+        let ev = advance(&mut w, 20, &Input::default());
+        assert!(ev.contains(&Event::Bonk));
+        assert!(!ev.contains(&Event::Defeat) && !ev.contains(&Event::Hurt));
+    }
+
+    #[test]
+    fn a_dash_gives_no_protection_against_the_boss_class() {
+        // Class check only: Boss contacts fall through to normal rules.
+        let t = crate::rules::Target {
+            class: EnemyClass::Boss,
+            stance: Stance::Active,
+        };
+        assert_eq!(
+            crate::rules::resolve_attack(Attack::Ability, t),
+            TargetEffect::None
+        );
+    }
+
+    #[test]
+    fn the_dash_cooldown_blocks_a_second_dash_for_60_frames() {
+        let mut w = dash_level("S...........................");
+        w.step(&X);
+        assert!(w.player().is_dashing());
+        advance(&mut w, 20, &Input::default());
+        let ev = w.step(&X);
+        assert!(ev.is_empty(), "cooling down: {ev:?}");
+        assert!(!w.player().is_dashing());
+    }
+
+    #[test]
+    fn a_refused_air_dash_does_not_cost_the_cooldown() {
+        let sky = ".".repeat(30);
+        let map = format!(
+            "{sky}\n{sky}\n{sky}\nS{}\n{}",
+            ".".repeat(29),
+            "#".repeat(30)
+        );
+        let mut w = settled(World::new(Tilemap::parse(&map).unwrap(), Hero::Bear));
+        // Jump, air-dash once, wait out the cooldown, still airborne? Easier:
+        // spend the air dash directly, then press X in the air.
+        let jump = Input {
+            jump: true,
+            ..Input::default()
+        };
+        advance(&mut w, 5, &jump);
+        assert!(!w.player().on_ground);
+        w.player_mut_for_test().start_dash(1, 64.0, 15);
+        advance(&mut w, 15, &jump);
+        assert!(!w.player().on_ground);
+        let ev = w.step(&X);
+        assert!(ev.is_empty(), "air dash already used: {ev:?}");
+        assert!(w.ability().is_ready(), "and the cooldown was not spent");
+    }
+
+    #[test]
+    fn powered_dash_is_twice_as_long() {
+        let mut plain = dash_level("S...........................");
+        plain.step(&X);
+        advance(&mut plain, 20, &Input::default());
+        let mut strong = dash_level("S...........................");
+        strong.set_player_tier(Tier::Powered);
+        strong.step(&X);
+        advance(&mut strong, 20, &Input::default());
+        let a = plain.player().pos.x - 16.0 * 0.0;
+        let b = strong.player().pos.x;
+        assert!(b - a > 55.0, "powered went {} farther", b - a);
+    }
+
+    #[test]
+    fn powered_dash_breaks_fragile_crates_and_plain_dash_does_not() {
+        let row = "S....bb.....................";
+        let mut plain = dash_level(row);
+        plain.step(&X);
+        let ev = advance(&mut plain, 20, &Input::default());
+        assert!(!ev.contains(&Event::CrateBroken));
+        assert_eq!(plain.map().tile_at(5, 0), Tile::Fragile);
+        assert!(
+            plain.player().aabb().right() <= 5.0 * 16.0 + 0.01,
+            "blocked"
+        );
+
+        let mut strong = dash_level(row);
+        strong.set_player_tier(Tier::Powered);
+        strong.step(&X);
+        let ev = advance(&mut strong, 20, &Input::default());
+        assert_eq!(count(&ev, Event::CrateBroken), 2);
+        assert_eq!(strong.map().tile_at(5, 0), Tile::Empty);
+        assert_eq!(strong.map().tile_at(6, 0), Tile::Empty);
+        assert!(strong.player().pos.x > 7.0 * 16.0, "carried on through");
+    }
+
+    #[test]
+    fn walking_into_a_fragile_crate_is_blocked_like_a_wall() {
+        let mut w = dash_level("S.b.........................");
+        let right = Input {
+            right: true,
+            ..Input::default()
+        };
+        advance(&mut w, 120, &right);
+        assert_eq!(w.map().tile_at(2, 0), Tile::Fragile);
+        assert!(w.player().aabb().right() <= 2.0 * 16.0 + 0.01);
     }
 
     #[test]

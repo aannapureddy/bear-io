@@ -149,6 +149,15 @@ pub struct PlayerEvents {
     pub binky_ended: bool,
 }
 
+/// An in-progress Coffee Dash.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Dash {
+    frames_left: u8,
+    dir: i8,
+    /// Pixels covered each step.
+    step_px: f32,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Player {
     /// Top-left of the hitbox, pixels.
@@ -164,6 +173,10 @@ pub struct Player {
     binky: u16,
     /// Frames of web slowdown left.
     slow: u16,
+    /// The dash in progress, if any.
+    dash: Option<Dash>,
+    /// The one air-dash allowed per landing has been spent.
+    air_dash_used: bool,
     /// Velocity, px/s (y grows downward).
     pub vel: Vec2,
     /// Standing on solid ground or a one-way platform (as of the last step).
@@ -201,6 +214,8 @@ impl Player {
             invuln: 0,
             binky: 0,
             slow: 0,
+            dash: None,
+            air_dash_used: false,
             vel: Vec2::default(),
             on_ground: false,
             facing: 1,
@@ -208,6 +223,43 @@ impl Player {
             since_press: NEVER,
             rising: false,
         }
+    }
+
+    /// Mid-dash: moving flat out, gravity suspended, damaging whatever it touches.
+    pub fn is_dashing(&self) -> bool {
+        self.dash.is_some()
+    }
+
+    /// Is a dash allowed now? On the ground always; in the air only once per landing.
+    pub fn can_dash(&self) -> bool {
+        self.dash.is_none() && (self.on_ground || !self.air_dash_used)
+    }
+
+    /// Begin a dash of `distance` pixels over `frames` steps in direction `dir`.
+    /// An air dash spends the one allowed until the next landing.
+    pub fn start_dash(&mut self, dir: i8, distance: f32, frames: u8) {
+        if !self.on_ground {
+            self.air_dash_used = true;
+        }
+        self.dash = Some(Dash {
+            frames_left: frames,
+            dir: if dir < 0 { -1 } else { 1 },
+            step_px: distance / f32::from(frames),
+        });
+        self.facing = if dir < 0 { -1 } else { 1 };
+        self.rising = false;
+    }
+
+    /// The ground the next dash step will sweep over (to break crates in it).
+    pub fn dash_sweep(&self) -> Option<Aabb> {
+        let d = self.dash?;
+        let b = self.aabb();
+        let reach = d.step_px;
+        Some(if d.dir > 0 {
+            Aabb::new(b.x, b.y, b.w + reach, b.h)
+        } else {
+            Aabb::new(b.x - reach, b.y, b.w + reach, b.h)
+        })
     }
 
     /// Frames of web slowdown remaining.
@@ -338,12 +390,65 @@ impl Player {
         self.since_grounded = NEVER;
     }
 
+    fn step_dash(&mut self, map: &Tilemap, dash: Dash, t: &Tuning) -> PlayerEvents {
+        let moved = move_and_collide(
+            map,
+            self.aabb(),
+            Vec2::new(f32::from(dash.dir) * dash.step_px, 0.0),
+        );
+        self.pos = Vec2::new(moved.aabb.x, moved.aabb.y);
+        let blocked = moved.hits.left || moved.hits.right;
+        self.vel.y = 0.0;
+        // Is there still ground underfoot? Probe one pixel down (handles one-ways).
+        self.on_ground = move_and_collide(map, self.aabb(), Vec2::new(0.0, 1.0))
+            .hits
+            .down;
+        if self.on_ground {
+            self.air_dash_used = false;
+        }
+        self.since_grounded = if self.on_ground {
+            0
+        } else {
+            self.since_grounded.saturating_add(1)
+        };
+        // Timers keep running while dashing.
+        self.since_press = self.since_press.saturating_add(1);
+        self.invuln = self.invuln.saturating_sub(1);
+        self.slow = self.slow.saturating_sub(1);
+        let mut events = PlayerEvents::default();
+        if self.binky > 0 {
+            self.binky -= 1;
+            events.binky_ended = self.binky == 0;
+        }
+        if blocked || dash.frames_left <= 1 {
+            // Out of dash (or ran into a wall): carry a walking-speed run on.
+            self.dash = None;
+            self.vel.x = if blocked {
+                0.0
+            } else {
+                f32::from(dash.dir) * t.walk_speed
+            };
+        } else {
+            self.dash = Some(Dash {
+                frames_left: dash.frames_left - 1,
+                ..dash
+            });
+            self.vel.x = f32::from(dash.dir) * dash.step_px / DT;
+        }
+        events
+    }
+
     /// Advance one fixed step. `prev` is last step's input (for press edges).
     pub fn step(&mut self, map: &Tilemap, input: &Input, prev: &Input, t: &Tuning) -> PlayerEvents {
         let mut events = PlayerEvents::default();
 
         // 0. Grow into the taller hitbox once there is room.
         self.grow_if_room(map);
+
+        // A dash overrides everything: straight and flat, no gravity, no steering.
+        if let Some(dash) = self.dash {
+            return self.step_dash(map, dash, t);
+        }
 
         // 1. Horizontal: accelerate toward the held direction, else friction to a stop.
         let dir = f32::from(i8::from(input.right) - i8::from(input.left));
@@ -401,6 +506,9 @@ impl Player {
             self.vel.y = 0.0;
         }
         self.on_ground = moved.hits.down;
+        if self.on_ground {
+            self.air_dash_used = false;
+        }
 
         // 6. Timers.
         self.since_grounded = if self.on_ground {
@@ -490,6 +598,107 @@ mod tests {
     }
 
     // ---- walking
+
+    // ---- Coffee Dash
+
+    #[test]
+    fn a_ground_dash_covers_its_distance_in_fifteen_steps_then_runs_on() {
+        let mut s = Sim::flat(6);
+        s.settle();
+        let x0 = s.p.pos.x;
+        s.p.start_dash(1, 64.0, 15);
+        assert!(s.p.is_dashing());
+        for i in 0..15 {
+            assert!(s.p.is_dashing(), "still dashing at step {i}");
+            s.step(NONE);
+        }
+        assert!(!s.p.is_dashing(), "exactly 15 steps");
+        assert!(
+            (s.p.pos.x - x0 - 64.0).abs() < 0.01,
+            "moved {}",
+            s.p.pos.x - x0
+        );
+        assert!(s.p.on_ground);
+        assert!(
+            (s.p.vel.x - s.t.walk_speed).abs() < 0.01,
+            "carries a run on"
+        );
+    }
+
+    #[test]
+    fn a_dash_ignores_gravity_and_steering() {
+        let mut s = Sim::flat(10);
+        s.settle();
+        s.run(4, JUMP);
+        let y = s.p.pos.y;
+        assert!(!s.p.on_ground);
+        s.p.start_dash(1, 64.0, 15);
+        for _ in 0..14 {
+            s.step(LEFT);
+            assert_eq!(s.p.pos.y, y, "flat, no gravity");
+        }
+        assert!(s.p.pos.x > 20.0 * 16.0, "went right despite pressing left");
+        s.run(10, NONE);
+        assert!(s.p.pos.y > y, "gravity returns afterwards");
+    }
+
+    #[test]
+    fn a_dash_going_left_mirrors() {
+        let mut s = Sim::flat(6);
+        s.settle();
+        let x0 = s.p.pos.x;
+        s.p.start_dash(-1, 64.0, 15);
+        s.run(15, NONE);
+        assert!((x0 - s.p.pos.x - 64.0).abs() < 0.01);
+        assert_eq!(s.p.facing, -1);
+    }
+
+    #[test]
+    fn a_dash_stops_at_a_wall() {
+        let mut s = Sim::new(&["..........", "..........", "..S...#...", "##########"]);
+        s.settle();
+        s.p.start_dash(1, 64.0, 15);
+        s.run(15, NONE);
+        assert!(!s.p.is_dashing());
+        assert!(
+            (s.p.aabb().right() - 6.0 * 16.0).abs() < 0.01,
+            "flush against the wall"
+        );
+        assert_eq!(s.p.vel.x, 0.0);
+    }
+
+    #[test]
+    fn only_one_air_dash_per_landing() {
+        let mut s = Sim::flat(10);
+        s.settle();
+        assert!(s.p.can_dash(), "ground dash always allowed");
+        s.p.start_dash(1, 64.0, 15);
+        s.run(15, NONE);
+        assert!(s.p.can_dash(), "a ground dash does not use the air dash");
+        s.run(4, JUMP);
+        assert!(!s.p.on_ground);
+        assert!(s.p.can_dash(), "first air dash is available");
+        s.p.start_dash(1, 64.0, 15);
+        assert!(!s.p.can_dash(), "cannot dash mid-dash");
+        s.run(15, NONE);
+        assert!(!s.p.on_ground && !s.p.can_dash(), "spent until landing");
+        s.run(120, NONE);
+        assert!(s.p.on_ground);
+        assert!(s.p.can_dash(), "landing refreshes it");
+    }
+
+    #[test]
+    fn dash_sweep_covers_the_next_step_in_the_direction_of_travel() {
+        let mut s = Sim::flat(6);
+        s.settle();
+        s.p.start_dash(1, 150.0, 15); // 10 px a step
+        let b = s.p.aabb();
+        let sweep = s.p.dash_sweep().unwrap();
+        assert_eq!((sweep.x, sweep.right()), (b.x, b.right() + 10.0));
+        s.p.start_dash(-1, 150.0, 15);
+        let sweep = s.p.dash_sweep().unwrap();
+        assert_eq!((sweep.x, sweep.right()), (b.x - 10.0, b.right()));
+    }
 
     #[test]
     fn accelerates_to_walk_speed_and_stops_there() {
