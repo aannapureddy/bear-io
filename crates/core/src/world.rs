@@ -758,9 +758,8 @@ impl World {
 
     /// Smash any fragile crate in the way of a powered dash's next step.
     fn break_fragile_ahead(&mut self, events: &mut Events) {
-        if !self.player.is_powered() {
-            return;
-        }
+        // Any dash opens a secret wall; only a Milk-powered one breaks a fragile crate.
+        let powered = self.player.is_powered();
         let Some(sweep) = self.player.dash_sweep() else {
             return;
         };
@@ -776,7 +775,8 @@ impl World {
         );
         for r in r0..=r1 {
             for c in c0..=c1 {
-                if self.map.tile_at(c, r) == Tile::Fragile {
+                let tile = self.map.tile_at(c, r);
+                if tile == Tile::Secret || (tile == Tile::Fragile && powered) {
                     self.map.set_tile(c, r, Tile::Empty);
                     events.push(Event::CrateBroken);
                 }
@@ -797,7 +797,7 @@ impl World {
             ((body.right() - eps) / t).floor() as i32,
         );
         for c in c0..=c1 {
-            if self.map.tile_at(c, row) == Tile::Fragile {
+            if matches!(self.map.tile_at(c, row), Tile::Fragile | Tile::Secret) {
                 self.map.set_tile(c, row, Tile::Empty);
                 events.push(Event::CrateBroken);
             }
@@ -2991,6 +2991,70 @@ mod tests {
         let ev = pound_down(&mut far);
         assert_eq!(count(&ev, Event::Pound), 1);
         assert!(!far.enemies()[0].is_defeated());
+    }
+
+    // ---- Secret walls
+
+    #[test]
+    fn a_secret_wall_is_solid_to_walk_into_but_any_dash_opens_it() {
+        let row = "S...s.g.....................";
+        // Walking: blocked like any wall.
+        let mut walker = dash_level(row);
+        advance(
+            &mut walker,
+            120,
+            &Input {
+                right: true,
+                ..Input::default()
+            },
+        );
+        assert_eq!(walker.map().tile_at(4, 0), Tile::Secret);
+        assert!(walker.player().aabb().right() <= 4.0 * 16.0 + 0.01);
+        // A plain (unpowered) dash breaks it, unlike a fragile crate.
+        let mut plain = dash_level(row);
+        plain.step(&X);
+        let ev = advance(&mut plain, 20, &Input::default());
+        assert_eq!(count(&ev, Event::CrateBroken), 1);
+        assert_eq!(plain.map().tile_at(4, 0), Tile::Empty);
+        let mut fragile = dash_level("S...b.g.....................");
+        fragile.step(&X);
+        let ev = advance(&mut fragile, 20, &Input::default());
+        assert!(
+            !ev.contains(&Event::CrateBroken),
+            "a plain dash leaves a fragile crate"
+        );
+    }
+
+    #[test]
+    fn a_ground_pound_breaks_a_secret_floor_and_drops_in_on_what_is_below() {
+        let mut w = world_from(&[
+            "..S.....", "........", "........", "........", "..s.....", "........", "........",
+            "########",
+        ]);
+        let ev = pound_down(&mut w);
+        assert_eq!(count(&ev, Event::Pound), 1);
+        assert_eq!(w.map().tile_at(2, 4), Tile::Empty);
+        advance(&mut w, 60, &Input::default());
+        assert!(
+            w.player().pos.y > 5.0 * 16.0,
+            "fell through to the nook below"
+        );
+    }
+
+    #[test]
+    fn a_find_walled_in_by_a_secret_wall_can_be_collected_after_breaking_in() {
+        let mut w = dash_level("S...s.g.....................");
+        w.step(&X);
+        advance(&mut w, 25, &Input::default());
+        advance(
+            &mut w,
+            60,
+            &Input {
+                right: true,
+                ..Input::default()
+            },
+        );
+        assert_eq!(w.finds(), (0b1, 1));
     }
 
     // ---- Golden finds

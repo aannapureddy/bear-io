@@ -340,6 +340,47 @@ mod tests {
         })
     }
 
+    /// Is the find at (`col`, `row`) reachable? In the open level that means a hero can jump to
+    /// it. A find in a small sealed nook (up to 60 cells) needs a secret wall that a hero can
+    /// get to from outside: standing beside it to dash through, or on top of it to
+    /// ground-pound down.
+    fn find_is_reachable(map: &Tilemap, col: i32, row: i32) -> bool {
+        let open = |c: i32, r: i32| {
+            !matches!(
+                map.tile_at(c, r),
+                Tile::Solid | Tile::Crate | Tile::Fragile | Tile::Secret | Tile::OneWay
+            ) && c >= 0
+                && r >= 0
+                && (c as usize) < map.width()
+                && (r as usize) < map.height()
+        };
+        let mut seen = std::collections::HashSet::new();
+        let mut queue = vec![(col, row)];
+        while let Some((c, r)) = queue.pop() {
+            if !seen.insert((c, r)) {
+                continue;
+            }
+            if seen.len() > 60 {
+                // Not a nook: open to the level, so it only needs to be within a jump.
+                return can_touch(map, col, row);
+            }
+            for (dc, dr) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let (nc, nr) = (c + dc, r + dr);
+                if open(nc, nr) {
+                    queue.push((nc, nr));
+                }
+            }
+        }
+        seen.iter().any(|&(c, r)| {
+            [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dc, dr)| {
+                map.tile_at(c + dc, r + dr) == Tile::Secret
+                    && open(c + 2 * dc, r + 2 * dr)
+                    && !seen.contains(&(c + 2 * dc, r + 2 * dr))
+                    && can_touch(map, c + 2 * dc, r + 2 * dr)
+            })
+        })
+    }
+
     #[test]
     fn every_crate_can_be_hit_and_every_pickup_can_be_reached() {
         for id in LevelId::ALL {
@@ -371,11 +412,16 @@ mod tests {
                             sp.row
                         );
                     }
+                    SpawnKind::GoldenBean => assert!(
+                        find_is_reachable(&map, sp.col, sp.row),
+                        "{id:?}: the find at ({}, {}) has no way in",
+                        sp.col,
+                        sp.row
+                    ),
                     SpawnKind::Durpin
                     | SpawnKind::Milk
                     | SpawnKind::Binky
-                    | SpawnKind::Umbrella
-                    | SpawnKind::GoldenBean => assert!(
+                    | SpawnKind::Umbrella => assert!(
                         can_touch(&map, sp.col, sp.row),
                         "{id:?}: pickup at ({}, {}) is out of reach",
                         sp.col,
@@ -398,6 +444,44 @@ mod tests {
                 .count();
             assert!(finds <= crate::world::MAX_FINDS, "{id:?} hides {finds}");
         }
+    }
+
+    #[test]
+    fn a_find_in_a_sealed_nook_needs_a_secret_wall_to_get_in() {
+        // The bean is walled in on the right of the floor: a nook with no way in.
+        let sealed = Tilemap::parse("S....#g#\n#####ss#\n########").unwrap();
+        let g = |m: &Tilemap| {
+            let s = m
+                .spawns()
+                .iter()
+                .find(|s| s.kind == SpawnKind::GoldenBean)
+                .unwrap();
+            (s.col, s.row)
+        };
+        // With plain walls all round it is out of reach.
+        let plain = Tilemap::parse("S....#g#\n########\n########").unwrap();
+        let (c, r) = g(&plain);
+        assert!(!find_is_reachable(&plain, c, r), "no way in");
+        // A secret wall beside it, reachable from the corridor, lets a dash in.
+        let side = Tilemap::parse("S.....sg#\n#########\n#########").unwrap();
+        let (c, r) = g(&side);
+        assert!(
+            find_is_reachable(&side, c, r),
+            "dash through the secret wall"
+        );
+        // A secret floor under a standable cell lets a pound in from above.
+        let below = Tilemap::parse("S....\n.....\n.....\n#sss#\n#g.g#\n#####").unwrap();
+        let (c, r) = g(&below);
+        assert!(
+            find_is_reachable(&below, c, r),
+            "pound through the secret floor"
+        );
+        // Sealed behind a secret wall that nobody can get to is still no way in.
+        let (c, r) = g(&sealed);
+        assert!(
+            !find_is_reachable(&sealed, c, r),
+            "its secret floor is inside the rock"
+        );
     }
 
     #[test]

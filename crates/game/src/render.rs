@@ -266,7 +266,7 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
             let (x, y) = (col as f32 * t, row as f32 * t);
             match map.tile_at(col, row) {
                 Tile::Empty => {}
-                Tile::Solid => {
+                Tile::Solid | Tile::Secret => {
                     let open_above = !map.is_solid(col, row - 1);
                     let clip = match (open_above, row >= under) {
                         (true, true) => art.under_top.or(art.solid_top),
@@ -280,6 +280,13 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
                         if open_above {
                             draw_rectangle(x, y, t, 1.0, SOLID_EDGE);
                         }
+                    }
+                    // A secret wall: the faintest hairline cracks, for the sharp-eyed.
+                    if map.tile_at(col, row) == Tile::Secret {
+                        let crack = Color::new(0.0, 0.0, 0.0, 0.22);
+                        draw_rectangle(x + 5.0, y + 3.0, 1.0, 5.0, crack);
+                        draw_rectangle(x + 6.0, y + 8.0, 3.0, 1.0, crack);
+                        draw_rectangle(x + 9.0, y + 9.0, 1.0, 4.0, crack);
                     }
                 }
                 Tile::OneWay => {
