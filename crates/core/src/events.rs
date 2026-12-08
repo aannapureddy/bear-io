@@ -43,8 +43,10 @@ pub enum Event {
     Hurt,
     /// A crate was bumped open and released its item.
     CrateOpened,
-    /// A powered Coffee Dash smashed a fragile crate.
+    /// A powered Coffee Dash (or a ground-pound) smashed a fragile crate.
     CrateBroken,
+    /// A ground-pound hit the floor.
+    Pound,
     /// Baby Binky invincibility ran out.
     BinkyEnded,
     /// The player died (pit, fall, or a hit while Small).

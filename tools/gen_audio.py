@@ -246,6 +246,8 @@ def build_sfx():
     s["respawn"] = seq_notes(["C5", "G5", "C6"], 0.07, "square", 0.5, duty=0.3)
     s["crate_open"] = seq(tone("sine", 160, 80, 0.07, 0.9, curve=2), mix(note("square", "E6", 0.14, 0.55)), gap=0.0)
     s["crate_break"] = mix(noise(0.24, rate=7000, vol=0.9, curve=2.0, seed=16), tone("square", 300, 90, 0.1, 0.5, duty=0.2))
+    s["pound"] = mix(tone("sine", 120, 34, 0.26, 1.0, curve=1.8), noise(0.12, rate=3500, vol=0.8, seed=31),
+                     tone("square", 200, 60, 0.1, 0.45, duty=0.25))
     s["boss_hit"] = mix(tone("sine", 140, 38, 0.3, 1.0, curve=1.7), noise(0.15, rate=3000, vol=0.7, seed=17),
                         tone("saw", 1400, 300, 0.2, 0.4))
     s["boss_phase"] = mix(burp(130, 40, 0.7, vib=0.1, grit=0.45, seed=22), tone("saw", 70, 190, 0.6, 0.35, tremolo=0.5))

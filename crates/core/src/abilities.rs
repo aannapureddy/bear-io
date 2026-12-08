@@ -195,6 +195,13 @@ pub fn fire_zap(
     (beam, hits.into_iter().map(|(i, _)| i).collect())
 }
 
+// ------------------------------------------------------------ Ground-pound
+
+/// How far (px) from the hero a ground-pound's shockwave stuns things standing on the floor.
+pub const POUND_REACH: f32 = 24.0;
+/// How far (px) an enemy's feet may be from the hero's for the shockwave to reach it.
+pub const POUND_BAND: f32 = 6.0;
+
 // ------------------------------------------------------------ Coffee Dash
 
 /// Dash length in steps (0.25 s).

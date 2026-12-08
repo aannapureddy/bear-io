@@ -145,6 +145,19 @@ impl Juice {
                     self.burst(feet, Spark::Star, 4, 36.0, 24.0, 20);
                     self.freeze(STOP_STOMP);
                 }
+                Event::Pound => {
+                    // A ring of dust along the floor both ways and a short jolt.
+                    self.burst(feet, Spark::Dust, 10, 56.0, 6.0, 20);
+                    // Each hero's pound has its own sparkle: Murpin's probe crackles, Spawn throws
+                    // a tantrum of stars, Bear spills coffee-bean glints.
+                    let (spark, n) = match world.hero() {
+                        crate::Hero::Murpin => (Spark::Glint, 8),
+                        crate::Hero::Spawn => (Spark::Star, 9),
+                        crate::Hero::Bear => (Spark::Glint, 5),
+                    };
+                    self.burst(feet, spark, n, 48.0, 22.0, 22);
+                    self.freeze(STOP_STOMP);
+                }
                 Event::Defeat => self.burst(chest, Spark::Star, 5, 40.0, 20.0, 22),
                 Event::Bonk => {
                     self.burst(chest, Spark::Star, 8, 44.0, 18.0, 24);
