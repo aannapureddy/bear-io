@@ -1,4 +1,4 @@
-"""Murpin, Spawn and Bear: three tiers (small/big/powered) by seven poses.
+"""Murpin, Spawn and Bear: three tiers (small/big/powered) by eight poses.
 
 Frames are 24x32, anchored bottom-centre on the hitbox (14 wide). Sprites face
 right; the game mirrors them for left. Everything is drawn from one skeleton so
@@ -16,7 +16,7 @@ HURT_RED = rgb("#ff5a5a")
 RIM = (238, 234, 255, 120)
 
 TIERS = ("small", "big", "powered")
-POSES = ("idle", "run", "rise", "fall", "hurt", "dash", "cast")
+POSES = ("idle", "run", "rise", "fall", "hurt", "dash", "cast", "duck")
 
 
 def dims(tier):
@@ -26,7 +26,7 @@ def dims(tier):
 
 def pose_frames(pose):
     """A list of frame parameter dicts for a pose."""
-    base = dict(bob=0, up=0, ll=(0, 0), rl=(0, 0), af=(0, 0), ab=(0, 0), lean=0, eyes="open", mouth="smile", glow=0)
+    base = dict(bob=0, up=0, ll=(0, 0), rl=(0, 0), af=(0, 0), ab=(0, 0), lean=0, eyes="open", mouth="smile", glow=0, crouch=0)
     def f(**k):
         d = dict(base)
         d.update(k)
@@ -50,6 +50,8 @@ def pose_frames(pose):
         return [f(ll=(-3, -1), rl=(-1, -2), af=(3, 0), ab=(-1, 0), lean=3, mouth="flat")]
     if pose == "cast":
         return [f(af=(3, -2), lean=1), f(af=(4, -2), lean=1, glow=1)]
+    if pose == "duck":
+        return [f(crouch=1, ll=(-1, 0), rl=(2, 0), af=(2, 0), ab=(-1, 0), mouth="flat"), f(crouch=1, bob=1, ll=(-1, 0), rl=(2, 0), af=(2, 0), ab=(-1, 0), mouth="flat")]
     raise ValueError(pose)
 
 
@@ -64,6 +66,9 @@ def paint(hero, tier, pose, p):
     c = Canvas(FW, FH)
     head_h, torso_h, leg_h = dims(tier)
     big = tier != "small"
+    if p["crouch"]:
+        # Squashed to fit the 12 px ducking hitbox: a shorter head, torso and legs.
+        head_h, torso_h, leg_h = (8, 3, 2) if big else (7, 2, 2)
     palette = PAL[hero]
     lean = p["lean"]
     y_leg = FH - leg_h
@@ -269,7 +274,7 @@ PAL = {
 # How fast each pose plays (frames per second) and whether it loops.
 TIMING = {
     "idle": (2, True), "run": (10, True), "rise": (1, False), "fall": (1, False),
-    "hurt": (1, False), "dash": (1, False), "cast": (12, False),
+    "hurt": (1, False), "dash": (1, False), "cast": (12, False), "duck": (2, True),
 }
 
 

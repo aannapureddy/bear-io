@@ -163,10 +163,11 @@ pub enum HeroPose {
     Hurt,
     Dash,
     Cast,
+    Duck,
 }
 
 impl HeroPose {
-    pub const ALL: [HeroPose; 7] = [
+    pub const ALL: [HeroPose; 8] = [
         HeroPose::Idle,
         HeroPose::Run,
         HeroPose::Rise,
@@ -174,6 +175,7 @@ impl HeroPose {
         HeroPose::Hurt,
         HeroPose::Dash,
         HeroPose::Cast,
+        HeroPose::Duck,
     ];
 
     /// The clip-name suffix used in the manifest.
@@ -186,6 +188,7 @@ impl HeroPose {
             HeroPose::Hurt => "hurt",
             HeroPose::Dash => "dash",
             HeroPose::Cast => "cast",
+            HeroPose::Duck => "duck",
         }
     }
 }
@@ -390,6 +393,8 @@ pub fn hero_pose(p: &Player, ability: &AbilityState, hero: Hero, hurt_invuln: u1
         && !ability.is_ready()
     {
         HeroPose::Cast
+    } else if p.is_ducking() {
+        HeroPose::Duck
     } else if !p.on_ground {
         if p.vel.y < 0.0 {
             HeroPose::Rise

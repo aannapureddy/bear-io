@@ -983,6 +983,7 @@ mod tests {
             right: b & 2 != 0,
             jump: b & 4 != 0,
             x: b & 8 != 0,
+            down: b & 16 != 0,
         }
     }
 
@@ -1073,6 +1074,7 @@ mod tests {
         right: true,
         jump: false,
         x: false,
+        down: false,
     };
 
     fn world_from(rows: &[&str]) -> World {
@@ -1190,6 +1192,7 @@ mod tests {
         right: false,
         jump: true,
         x: false,
+        down: false,
     };
 
     /// Player directly under a `?` crate; floor below.
@@ -2312,6 +2315,7 @@ mod tests {
         right: false,
         jump: false,
         x: true,
+        down: false,
     };
 
     fn ability_events(ev: &Events) -> Vec<(Hero, bool)> {

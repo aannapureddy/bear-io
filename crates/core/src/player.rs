@@ -15,6 +15,9 @@ use crate::{
 /// Counter sentinel meaning "long ago / never".
 const NEVER: u8 = u8::MAX;
 
+/// Hitbox height while ducking (px): under a one-tile (16 px) gap for every tier.
+pub const DUCK_HEIGHT: f32 = 12.0;
+
 /// Every movement constant, in pixels and seconds. Starting values from the GDD.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Tuning {
@@ -55,6 +58,8 @@ pub struct Tuning {
     pub slow_frames: u16,
     /// Walking speed multiplier while slowed.
     pub slow_factor: f32,
+    /// Walking speed multiplier while ducking.
+    pub duck_speed_factor: f32,
 }
 
 impl Default for Tuning {
@@ -78,6 +83,7 @@ impl Default for Tuning {
             binky_frames: 600,
             slow_frames: 120,
             slow_factor: 0.5,
+            duck_speed_factor: 0.5,
         }
     }
 }
@@ -179,6 +185,9 @@ pub struct Player {
     slow: u16,
     /// The dash in progress, if any.
     dash: Option<Dash>,
+    /// Crouching: a lower hitbox that fits under one-tile gaps. Stays on while there is no
+    /// headroom to stand, so the player can never be pushed into a ceiling.
+    ducking: bool,
     /// The one air-dash allowed per landing has been spent.
     air_dash_used: bool,
     /// Velocity, px/s (y grows downward).
@@ -220,6 +229,7 @@ impl Player {
             slow: 0,
             dash: None,
             air_dash_used: false,
+            ducking: false,
             vel: Vec2::default(),
             on_ground: false,
             facing: 1,
@@ -301,12 +311,51 @@ impl Player {
         self.invuln
     }
 
+    /// Is the player crouching?
+    pub fn is_ducking(&self) -> bool {
+        self.ducking
+    }
+
+    /// The hitbox the tier and the crouch ask for.
+    fn wanted_size(&self) -> Vec2 {
+        let full = self.tier.size();
+        if self.ducking {
+            Vec2::new(full.x, DUCK_HEIGHT.min(full.y))
+        } else {
+            full
+        }
+    }
+
+    /// Crouch while S is held on the ground; stand when it is released or Space is pressed,
+    /// as soon as the standing hitbox fits (so a tunnel keeps you low).
+    fn update_duck(&mut self, map: &Tilemap, input: &Input) {
+        if input.down && self.on_ground && !self.ducking && self.dash.is_none() {
+            self.ducking = true;
+            let want = self.wanted_size();
+            if want.y < self.size.y {
+                self.pos.y += self.size.y - want.y;
+                self.size = want;
+            }
+        } else if self.ducking && (!input.down || input.jump || self.dash.is_some()) {
+            let stand = self.tier.size();
+            let grown = Aabb::new(
+                self.pos.x,
+                self.pos.y + self.size.y - stand.y,
+                stand.x,
+                stand.y,
+            );
+            if !overlaps_solid(map, grown) {
+                self.ducking = false;
+            }
+        }
+    }
+
     /// Change tier. Shrinking is immediate (feet stay put); growing happens as
     /// soon as the taller hitbox fits, so a Durpin under a low ceiling never
     /// pushes the player into it.
     pub fn set_tier(&mut self, tier: Tier) {
         self.tier = tier;
-        let want = tier.size();
+        let want = self.wanted_size();
         if want.y < self.size.y {
             self.pos.y += self.size.y - want.y;
             self.size = want;
@@ -314,7 +363,7 @@ impl Player {
     }
 
     fn grow_if_room(&mut self, map: &Tilemap) {
-        let want = self.tier.size();
+        let want = self.wanted_size();
         if want.y > self.size.y {
             let grown = Aabb::new(
                 self.pos.x,
@@ -446,7 +495,8 @@ impl Player {
     pub fn step(&mut self, map: &Tilemap, input: &Input, prev: &Input, t: &Tuning) -> PlayerEvents {
         let mut events = PlayerEvents::default();
 
-        // 0. Grow into the taller hitbox once there is room.
+        // 0. Crouch or stand, then grow into the taller hitbox once there is room.
+        self.update_duck(map, input);
         self.grow_if_room(map);
 
         // A dash overrides everything: straight and flat, no gravity, no steering.
@@ -461,18 +511,24 @@ impl Player {
         }
         let control = if self.on_ground { 1.0 } else { t.air_control };
         let rate = if dir != 0.0 { t.accel } else { t.friction } * control;
-        let top_speed = if self.slow > 0 {
+        let mut top_speed = if self.slow > 0 {
             t.walk_speed * t.slow_factor
         } else {
             t.walk_speed
         };
+        if self.ducking {
+            top_speed *= t.duck_speed_factor;
+        }
         self.vel.x = approach(self.vel.x, dir * top_speed, rate * DT);
 
         // 2. Jump: buffered press + (grounded or within coyote time).
         if input.jump && !prev.jump {
             self.since_press = 0;
         }
-        if self.since_press <= t.jump_buffer_frames && self.since_grounded <= t.coyote_frames {
+        if self.since_press <= t.jump_buffer_frames
+            && self.since_grounded <= t.coyote_frames
+            && !self.ducking
+        {
             self.vel.y = -t.jump_velocity();
             self.rising = true;
             // Consume both so one press can't jump twice and coyote can't re-fire.
@@ -553,6 +609,7 @@ mod tests {
         assert_eq!((t.stomp_bounce, t.stomp_bounce_held), (220.0, 330.0));
         assert_eq!(t.binky_frames, 600, "10 s");
         assert_eq!((t.slow_frames, t.slow_factor), (120, 0.5));
+        assert_eq!((DUCK_HEIGHT, t.duck_speed_factor), (12.0, 0.5));
         assert_eq!((t.death_frames, t.pit_respawn_frames), (45, 15));
         assert_eq!(t.hurt_invuln_frames, 90);
     }
@@ -562,7 +619,9 @@ mod tests {
         right: false,
         jump: false,
         x: false,
+        down: false,
     };
+    const DOWN: Input = Input { down: true, ..NONE };
     const RIGHT: Input = Input {
         right: true,
         ..NONE
@@ -1095,6 +1154,107 @@ mod tests {
         assert_eq!(s.p.pos.y + s.p.size.y, feet);
         s.step(NONE);
         assert!(s.p.on_ground);
+    }
+
+    #[test]
+    fn ducking_lowers_the_hitbox_keeps_the_feet_and_slows_walking() {
+        for tier in [Tier::Small, Tier::Big, Tier::Powered] {
+            let mut s = Sim::flat(10);
+            s.p.set_tier(tier);
+            s.settle();
+            let feet = s.p.pos.y + s.p.size.y;
+            s.step(DOWN);
+            assert!(s.p.is_ducking());
+            assert_eq!(s.p.size, Vec2::new(14.0, DUCK_HEIGHT), "{tier:?}");
+            assert_eq!(s.p.pos.y + s.p.size.y, feet, "feet stay put");
+            // Walking while ducking is slower.
+            s.run(
+                60,
+                Input {
+                    right: true,
+                    down: true,
+                    ..NONE
+                },
+            );
+            near(s.p.vel.x, s.t.walk_speed * s.t.duck_speed_factor, 0.01);
+            // Releasing stands back up to the full hitbox.
+            s.step(NONE);
+            assert!(!s.p.is_ducking());
+            assert_eq!(s.p.size, tier.size());
+            assert_eq!(s.p.pos.y + s.p.size.y, feet);
+        }
+    }
+
+    #[test]
+    fn a_big_hero_fits_a_one_tile_tunnel_only_when_ducking() {
+        // A one-tile tunnel under cols 4-9; the hero starts to its left, Big.
+        let rows = ["....######....", "S.............", "##############"];
+        let mut s = Sim::new(&rows);
+        s.p.set_tier(Tier::Big);
+        s.settle();
+        // Standing and walking right: stopped by the tunnel mouth.
+        s.run(120, RIGHT);
+        assert!(s.p.pos.x < 5.0 * 16.0, "blocked at {}", s.p.pos.x);
+        // Ducking and walking right: through to the far side.
+        let mut s = Sim::new(&rows);
+        s.p.set_tier(Tier::Big);
+        s.settle();
+        s.run(10, DOWN);
+        s.run(
+            400,
+            Input {
+                right: true,
+                down: true,
+                ..NONE
+            },
+        );
+        assert!(s.p.pos.x > 10.0 * 16.0, "got through to {}", s.p.pos.x);
+        assert!(!overlaps_solid(&s.map, s.p.aabb()));
+    }
+
+    #[test]
+    fn the_hero_stays_low_under_a_ceiling_and_cannot_jump_there() {
+        let mut s = Sim::new(&["..######..", "S.........", "##########"]);
+        s.p.set_tier(Tier::Big);
+        s.settle();
+        s.run(10, DOWN);
+        s.run(
+            60,
+            Input {
+                right: true,
+                down: true,
+                ..NONE
+            },
+        );
+        assert!(s.p.pos.x > 2.0 * 16.0, "under the ceiling");
+        // Letting go of S in the tunnel keeps the crouch (no room), and Space does nothing.
+        s.step(NONE);
+        assert!(s.p.is_ducking(), "no headroom to stand");
+        s.step(JUMP);
+        s.step(JUMP);
+        assert!(s.p.on_ground && s.p.vel.y >= 0.0, "no jump inside a tunnel");
+        assert!(!overlaps_solid(&s.map, s.p.aabb()));
+        // Out in the open it stands, and Space then jumps.
+        s.run(200, RIGHT);
+        assert!(!s.p.is_ducking(), "stood up in the open");
+        s.run(30, NONE);
+        s.step(JUMP);
+        assert!(s.p.vel.y < 0.0);
+    }
+
+    #[test]
+    fn jumping_from_a_crouch_stands_up_and_leaps() {
+        let mut s = Sim::flat(10);
+        s.settle();
+        s.step(DOWN);
+        assert!(s.p.is_ducking());
+        s.step(Input {
+            jump: true,
+            down: true,
+            ..NONE
+        });
+        assert!(!s.p.is_ducking());
+        assert!(s.p.vel.y < 0.0, "left the ground");
     }
 
     #[test]

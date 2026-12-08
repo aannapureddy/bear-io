@@ -25,6 +25,7 @@ Frames are 60 Hz simulation steps (1 s = 60 frames).
 | `pit_respawn_frames` | 15 | water or off-level to respawn: a quick splash |
 | `binky_frames` | 600 | Baby Binky invincibility, 10 s |
 | `slow_frames` / `slow_factor` | 120 / 0.5 | web slow, 2 s at half speed |
+| `DUCK_HEIGHT` / `duck_speed_factor` | 12 px / 0.5 | ducking hitbox (all tiers; a one-tile gap is 16 px) and half walking speed while ducking |
 
 ## Heroes: `crates/core/src/abilities.rs`
 
