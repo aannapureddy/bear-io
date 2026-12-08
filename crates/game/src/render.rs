@@ -126,6 +126,19 @@ const CRATE_USED: Color = Color::new(0.38, 0.30, 0.18, 1.0);
 /// Draw the level and player. The caller has already set the world camera.
 /// Draw the level and player, then (in a level with an underground) the darkness over it.
 /// The caller has already set the world camera.
+/// How a variant's art is dyed (the base clip multiplied by this): the jogger runs teal, the
+/// caffeinated Sleepy is a hot orange, pajamas are baby blue, and a crow is near-black.
+fn variant_dye(v: bear_core::Variant) -> (f32, f32, f32) {
+    use bear_core::Variant;
+    match v {
+        Variant::Standard => (1.0, 1.0, 1.0),
+        Variant::Jogger => (0.55, 1.0, 0.95),
+        Variant::Caffeinated => (1.0, 0.65, 0.35),
+        Variant::Pajama => (0.7, 0.8, 1.0),
+        Variant::Crow => (0.35, 0.35, 0.5),
+    }
+}
+
 pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme) {
     draw_world_lit(world, sprites, look, theme);
     if let Some(u) = theme.underground_row() {
@@ -501,7 +514,9 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
             } else {
                 1.0
             };
-            let tint = Color::new(1.0, 1.0, 1.0, alpha);
+            // Each flavour of Sleepy (and the crow) is the base art dyed to tell it apart.
+            let (r, g, b) = variant_dye(e.variant);
+            let tint = Color::new(r, g, b, alpha);
             let ticks = world.tick() + i as u64 * 11;
             if sprites.draw(clip, ticks, x + w / 2.0, y + h, e.facing < 0, tint) {
                 continue;

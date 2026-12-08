@@ -106,6 +106,80 @@ pub mod pedestrian {
     pub const BEANS: usize = 3;
 }
 
+/// A look-and-timing variant of the Sleepy (a junkie on the machine) or the seagull (a crow).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Variant {
+    #[default]
+    Standard,
+    /// A Sleepy jogger: fast on his feet, only ever pauses for a breather.
+    Jogger,
+    /// A caffeinated Sleepy: short patrols, barely nods off, lunges hard.
+    Caffeinated,
+    /// A Sleepy in pajamas: slow, and naps for a long time (a long chance to stand on him).
+    Pajama,
+    /// A crow: a seagull that spots you sooner and dives faster.
+    Crow,
+}
+
+/// The timings of one Sleepy: patrol speed (px/s) and frames, nod, wake and lunge, and the
+/// lunge speed (px/s).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SleepyTiming {
+    pub patrol_speed: f32,
+    pub patrol: u16,
+    pub nod: u16,
+    pub wake: u16,
+    pub lunge: u16,
+    pub lunge_speed: f32,
+}
+
+impl Variant {
+    pub fn sleepy_timing(self) -> SleepyTiming {
+        match self {
+            Variant::Jogger => SleepyTiming {
+                patrol_speed: 70.0,
+                patrol: 120,
+                nod: 60,
+                wake: 20,
+                lunge: 24,
+                lunge_speed: 150.0,
+            },
+            Variant::Caffeinated => SleepyTiming {
+                patrol_speed: 45.0,
+                patrol: 90,
+                nod: 24,
+                wake: 18,
+                lunge: 30,
+                lunge_speed: 160.0,
+            },
+            Variant::Pajama => SleepyTiming {
+                patrol_speed: 20.0,
+                patrol: 120,
+                nod: 480,
+                wake: 45,
+                lunge: 36,
+                lunge_speed: 100.0,
+            },
+            _ => SleepyTiming {
+                patrol_speed: junkie::PATROL_SPEED,
+                patrol: junkie::PATROL,
+                nod: junkie::NOD,
+                wake: junkie::WAKE,
+                lunge: junkie::LUNGE,
+                lunge_speed: junkie::LUNGE_SPEED,
+            },
+        }
+    }
+
+    /// (screech frames before the dive, dive speed px/s) for a seagull-machine bird.
+    pub fn dive(self) -> (u16, f32) {
+        match self {
+            Variant::Crow => (16, 180.0),
+            _ => (seagull::TELL, seagull::DIVE_SPEED),
+        }
+    }
+}
+
 /// Junkie shambler (internal id; display name decided in M4). Non-lethal, stylized.
 pub mod junkie {
     pub const SIZE: (f32, f32) = (12.0, 16.0);
@@ -241,6 +315,8 @@ pub struct Enemy {
     home: Vec2,
     /// Frames spent in the current patrol leg (for cycles that start on a timer).
     clock: u16,
+    /// Which flavour of Sleepy or seagull this is.
+    pub variant: Variant,
 }
 
 impl Enemy {
@@ -257,6 +333,7 @@ impl Enemy {
             aim: Vec2::default(),
             home: Vec2::default(),
             clock: 0,
+            variant: Variant::Standard,
         }
     }
 
@@ -309,6 +386,20 @@ impl Enemy {
     /// A junkie shambling on the floor of tile (`col`, `row`).
     pub fn junkie(col: i32, row: i32) -> Self {
         Self::standing(EnemyKind::Junkie, junkie::SIZE, col, row)
+    }
+
+    /// A Sleepy of the given flavour shambling on the floor of tile (`col`, `row`).
+    pub fn sleepy(col: i32, row: i32, variant: Variant) -> Self {
+        let mut e = Self::junkie(col, row);
+        e.variant = variant;
+        e
+    }
+
+    /// A crow: a seagull that dives sooner and faster.
+    pub fn crow(col: i32, row: i32) -> Self {
+        let mut e = Self::seagull(col, row);
+        e.variant = Variant::Crow;
+        e
     }
 
     /// A seagull hovering at the middle of tile (`col`, `row`).
@@ -502,7 +593,7 @@ impl Enemy {
                 {
                     self.aim = p;
                     self.face_player(player);
-                    self.state = EnemyState::Shake(seagull::TELL);
+                    self.state = EnemyState::Shake(self.variant.dive().0);
                 }
             }
             EnemyState::Shake(left) => {
@@ -516,7 +607,7 @@ impl Enemy {
                 let c = self.center();
                 let to = Vec2::new(self.aim.x - c.x, self.aim.y - c.y);
                 let dist = (to.x * to.x + to.y * to.y).sqrt();
-                let step = seagull::DIVE_SPEED * DT;
+                let step = self.variant.dive().1 * DT;
                 let delta = if dist <= step {
                     to
                 } else {
@@ -725,13 +816,14 @@ impl Enemy {
 
     /// Shambles back and forth, nods off, jolts awake, lunges, repeat.
     fn step_junkie(&mut self, map: &Tilemap, player: Aabb) -> Option<Projectile> {
+        let t = self.variant.sleepy_timing();
         match self.state {
             EnemyState::Patrol => {
-                self.walk(map, junkie::PATROL_SPEED);
+                self.walk(map, t.patrol_speed);
                 self.clock += 1;
-                if self.clock >= junkie::PATROL {
+                if self.clock >= t.patrol {
                     self.clock = 0;
-                    self.state = EnemyState::Nod(junkie::NOD);
+                    self.state = EnemyState::Nod(t.nod);
                 }
             }
             EnemyState::Nod(left) => {
@@ -741,7 +833,7 @@ impl Enemy {
                 } else {
                     // Faces the player as he jolts, so the lunge is telegraphed.
                     self.face_player(player);
-                    EnemyState::Wake(junkie::WAKE)
+                    EnemyState::Wake(t.wake)
                 };
             }
             EnemyState::Wake(left) => {
@@ -749,11 +841,11 @@ impl Enemy {
                 self.state = if left > 1 {
                     EnemyState::Wake(left - 1)
                 } else {
-                    EnemyState::Lunge(junkie::LUNGE)
+                    EnemyState::Lunge(t.lunge)
                 };
             }
             EnemyState::Lunge(left) => {
-                let blocked = self.walk_blindly(map, junkie::LUNGE_SPEED);
+                let blocked = self.walk_blindly(map, t.lunge_speed);
                 self.state = if left > 1 && !blocked {
                     EnemyState::Lunge(left - 1)
                 } else {
@@ -1753,6 +1845,125 @@ mod tests {
         e.state = EnemyState::Shuffle(10);
         assert_eq!(stance(&e), Stance::Out);
         assert_eq!(e.class(), EnemyClass::Pedestrian);
+    }
+
+    /// The length of each stretch of a Sleepy's cycle, in steps, as (patrol, nod, wake, lunge).
+    fn sleepy_cycle(variant: Variant) -> (usize, usize, usize, usize) {
+        let (m, _) = junkie_world();
+        let mut e = Enemy::sleepy(16, 0, variant);
+        settle(&mut e, &m);
+        e.clock = 0;
+        let player = Aabb::new(0.0, 0.0, 14.0, 16.0);
+        let t = variant.sleepy_timing();
+        let total = usize::from(t.patrol) + usize::from(t.nod) + 100;
+        let mut runs: Vec<(&str, usize)> = Vec::new();
+        for _ in 0..total {
+            e.step(&m, player);
+            let name = match e.state {
+                EnemyState::Patrol => "patrol",
+                EnemyState::Nod(_) => "nod",
+                EnemyState::Wake(_) => "wake",
+                EnemyState::Lunge(_) => "lunge",
+                other => panic!("unexpected {other:?}"),
+            };
+            match runs.last_mut() {
+                Some((n, c)) if *n == name => *c += 1,
+                _ => runs.push((name, 1)),
+            }
+        }
+        assert_eq!(
+            runs.iter().take(4).map(|r| r.0).collect::<Vec<_>>(),
+            ["patrol", "nod", "wake", "lunge"]
+        );
+        // As in the standard cycle, the patrol is recorded one step short.
+        (runs[0].1 + 1, runs[1].1, runs[2].1, runs[3].1)
+    }
+
+    #[test]
+    fn each_sleepy_variant_runs_its_own_cycle() {
+        for v in [
+            Variant::Standard,
+            Variant::Jogger,
+            Variant::Caffeinated,
+            Variant::Pajama,
+        ] {
+            let t = v.sleepy_timing();
+            assert_eq!(
+                sleepy_cycle(v),
+                (
+                    usize::from(t.patrol),
+                    usize::from(t.nod),
+                    usize::from(t.wake),
+                    usize::from(t.lunge)
+                ),
+                "{v:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_variants_differ_in_the_ways_their_names_promise() {
+        let std = Variant::Standard.sleepy_timing();
+        let (jog, caf, paj) = (
+            Variant::Jogger.sleepy_timing(),
+            Variant::Caffeinated.sleepy_timing(),
+            Variant::Pajama.sleepy_timing(),
+        );
+        assert!(
+            jog.patrol_speed > 2.0 * std.patrol_speed,
+            "the jogger is quick"
+        );
+        assert!(jog.nod < std.nod, "and barely stops");
+        assert!(
+            caf.nod < std.nod / 4 && caf.wake < std.wake,
+            "the caffeinated barely sleeps"
+        );
+        assert!(caf.lunge_speed > std.lunge_speed, "and lunges hard");
+        assert!(paj.nod > 2 * std.nod, "pajamas nap for a long time");
+        assert!(paj.patrol_speed < std.patrol_speed, "and shuffle slowly");
+    }
+
+    #[test]
+    fn a_pajama_sleepy_is_a_platform_for_much_longer() {
+        let m = map(&[
+            "S...............................",
+            "################################",
+        ]);
+        let mut e = Enemy::sleepy(16, 0, Variant::Pajama);
+        settle(&mut e, &m);
+        e.state = EnemyState::Nod(Variant::Pajama.sleepy_timing().nod);
+        let far = Aabb::new(0.0, 0.0, 14.0, 16.0);
+        for _ in 0..300 {
+            e.step(&m, far);
+        }
+        assert!(
+            matches!(e.state, EnemyState::Nod(_)),
+            "still napping after five seconds"
+        );
+        let mut std = Enemy::junkie(16, 0);
+        settle(&mut std, &m);
+        std.state = EnemyState::Nod(junkie::NOD);
+        for _ in 0..300 {
+            std.step(&m, far);
+        }
+        assert!(
+            !matches!(std.state, EnemyState::Nod(_)),
+            "a standard Sleepy is up by then"
+        );
+    }
+
+    #[test]
+    fn a_crow_screeches_sooner_and_dives_faster_than_a_seagull() {
+        let (tell, speed) = Variant::Crow.dive();
+        assert!(tell < seagull::TELL && speed > seagull::DIVE_SPEED);
+        assert_eq!(
+            Variant::Standard.dive(),
+            (seagull::TELL, seagull::DIVE_SPEED)
+        );
+        let c = Enemy::crow(5, 0);
+        assert_eq!(c.kind, EnemyKind::Seagull);
+        assert_eq!(c.variant, Variant::Crow);
+        assert_eq!(Enemy::seagull(5, 0).variant, Variant::Standard);
     }
 
     #[test]

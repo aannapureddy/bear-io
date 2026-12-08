@@ -31,6 +31,8 @@
 //! | `r`  | a rat; `Z` a pack of three in a staggered line |
 //! | `Y`  | a seagull, hovering in the middle of its tile (dive-bombs from above) |
 //! | `J` `T` `B` `M` | junkie, tech-bro, barista, fishmonger (monger) |
+//! | `j` `k` `p` | Sleepy variants: a jogger, a caffeinated one, one in pajamas (long nap) |
+//! | `c`  | a crow: a seagull that dives sooner and faster |
 //!
 //! Outside the grid: left/right are solid walls, above is open sky, below is open
 //! (falling out of the bottom is handled by the simulation).
@@ -72,6 +74,11 @@ pub enum SpawnKind {
     /// A staggered line of three rats.
     RatPack,
     Junkie,
+    /// A Sleepy jogger, a caffeinated Sleepy, a Sleepy in pajamas, and a crow.
+    Jogger,
+    Caffeinated,
+    Pajama,
+    Crow,
     TechBro,
     Barista,
     Fishmonger,
@@ -267,6 +274,10 @@ impl Tilemap {
                             'Z' => SpawnKind::RatPack,
                             'N' => SpawnKind::Sailor,
                             'J' => SpawnKind::Junkie,
+                            'j' => SpawnKind::Jogger,
+                            'k' => SpawnKind::Caffeinated,
+                            'p' => SpawnKind::Pajama,
+                            'c' => SpawnKind::Crow,
                             'T' => SpawnKind::TechBro,
                             'B' => SpawnKind::Barista,
                             'M' => SpawnKind::Fishmonger,
@@ -562,6 +573,22 @@ mod tests {
                 SpawnKind::TechBro,
                 SpawnKind::Barista,
                 SpawnKind::Fishmonger
+            ]
+        );
+    }
+
+    #[test]
+    fn the_sleepy_variants_and_the_crow_have_their_own_chars() {
+        let m = parse("Sjkpc\n#####").unwrap();
+        let kinds: Vec<_> = m.spawns().iter().map(|s| s.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                SpawnKind::Player,
+                SpawnKind::Jogger,
+                SpawnKind::Caffeinated,
+                SpawnKind::Pajama,
+                SpawnKind::Crow
             ]
         );
     }
