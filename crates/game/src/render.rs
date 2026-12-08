@@ -1032,11 +1032,24 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
     // Player: pixel-snapped hitbox plus a 2px "eye" on the facing side.
     // Hidden while dead; blinks while invulnerable after a hit.
     let p = world.player();
-    let blink_off = p.invuln_frames() > 0 && (world.tick() / 4) % 2 == 0;
+    let calm = crate::options::reduce_flash();
+    let blink_off = !calm && p.invuln_frames() > 0 && (world.tick() / 4) % 2 == 0;
     if world.is_dead() || blink_off {
         return;
     }
     let (px, py) = (p.pos.x.round(), p.pos.y.round());
+    if calm && p.invuln_frames() > 0 {
+        // No blinking when calm: a steady ring around the hero says "you can't be hurt now".
+        let a = p.aabb();
+        draw_rectangle_lines(
+            px - 1.0,
+            py - 1.0,
+            a.w + 2.0,
+            a.h + 2.0,
+            1.0,
+            Color::new(0.55, 0.9, 1.0, 0.9),
+        );
+    }
     if p.is_dashing() {
         // Afterimages trailing behind the dash.
         let back = -f32::from(p.facing);
@@ -1053,9 +1066,9 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
         }
     }
     let webbed = p.slow_frames() > 0;
-    let body = if p.is_starred() && (world.tick() / 3) % 2 == 0 {
-        // Binky flash: rainbow-ish cycle between white and gold.
-        if (world.tick() / 6) % 2 == 0 {
+    let body = if p.is_starred() && (calm || (world.tick() / 3) % 2 == 0) {
+        // Binky flash: rainbow-ish cycle between white and gold (steady gold when calm).
+        if !calm && (world.tick() / 6) % 2 == 0 {
             WHITE
         } else {
             GOLD
@@ -1290,6 +1303,7 @@ fn draw_digits(text: &str, x: f32, y: f32, color: Color) {
 /// The Giant Burping Octopus, greybox style.
 fn draw_boss(boss: &bear_core::Boss, tick: u64, sprites: &Sprites) {
     use bear_core::BossState;
+    let calm = crate::options::reduce_flash();
     let b = boss.aabb();
     // Sprite art when available: it carries the windup puff and the slumped, starry
     // "stomp me" pose itself.
@@ -1327,10 +1341,15 @@ fn draw_boss(boss: &bear_core::Boss, tick: u64, sprites: &Sprites) {
     } else if boss.is_low() && !matches!(boss.state, BossState::Hurt(_)) {
         // Slumped and tired: a paler, vulnerable look.
         body = Color::new(0.80, 0.50, 0.78, 1.0);
-    } else if boss.windup_progress() > 0.0 && (tick / 4) % 2 == 0 {
+    } else if boss.windup_progress() > 0.0 && (calm || (tick / 4) % 2 == 0) {
         body = Color::new(0.85, 0.35, 0.50, 1.0);
     }
-    if boss.is_flashing(tick) {
+    // Hurt: a white strobe, or (calm) one steady pale tint for the whole stun.
+    if calm {
+        if matches!(boss.state, BossState::Hurt(_)) {
+            body = Color::new(1.0, 0.85, 0.85, 1.0);
+        }
+    } else if boss.is_flashing(tick) {
         body = WHITE;
     }
     let fade = if let BossState::Defeated(left) = boss.state {

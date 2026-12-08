@@ -43,6 +43,10 @@ pub struct UiInput {
     pub hero_prev: bool,
     /// E or Tab: swap to the next hero.
     pub hero_next: bool,
+    /// V on the pause screen: toggle reduced flashing.
+    pub reduce_flash: bool,
+    /// T on the pause screen: toggle bigger touch buttons.
+    pub big_touch: bool,
 }
 
 /// Something the frontend must react to (at most one per frame).
@@ -264,6 +268,8 @@ mod tests {
         watch: false,
         hero_prev: false,
         hero_next: false,
+        reduce_flash: false,
+        big_touch: false,
     };
     const NEXT_HERO: UiInput = UiInput {
         hero_next: true,

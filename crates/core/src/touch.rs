@@ -23,6 +23,8 @@ pub enum Button {
     Watch,
     Replay,
     Quit,
+    Flash,
+    Big,
 }
 
 impl Button {
@@ -41,6 +43,8 @@ impl Button {
             Button::Watch => "BOT",
             Button::Replay => "AGAIN",
             Button::Quit => "QUIT",
+            Button::Flash => "FLASH",
+            Button::Big => "BIG",
         }
     }
 }
@@ -77,8 +81,8 @@ impl Rect {
 
 /// The buttons of `layer` on a `w` x `h` screen. Sizes follow the shorter edge so the controls
 /// stay thumb-sized on a phone in either orientation (and never shrink below 44 px).
-pub fn buttons(layer: Layer, w: f32, h: f32) -> Vec<(Button, Rect)> {
-    let s = (h.min(w * 0.55) * 0.2).max(44.0);
+pub fn buttons(layer: Layer, w: f32, h: f32, big: bool) -> Vec<(Button, Rect)> {
+    let s = (h.min(w * 0.55) * 0.2).max(44.0) * if big { 1.3 } else { 1.0 };
     let m = s * 0.25;
     let r = |x: f32, y: f32, w: f32, h: f32| Rect { x, y, w, h };
     match layer {
@@ -113,7 +117,7 @@ pub fn buttons(layer: Layer, w: f32, h: f32) -> Vec<(Button, Rect)> {
                 ],
                 Layer::Results => &[Button::Ok, Button::Swap, Button::Replay, Button::Back],
                 Layer::Ending => &[Button::Ok, Button::Back],
-                _ => &[Button::Ok, Button::Quit],
+                _ => &[Button::Ok, Button::Flash, Button::Big, Button::Quit],
             };
             // A thin strip along the bottom edge, so the menu above it stays readable.
             let row_h = (s * 0.45).max(44.0);
@@ -142,9 +146,9 @@ pub fn buttons(layer: Layer, w: f32, h: f32) -> Vec<(Button, Rect)> {
 }
 
 /// The buttons any of the `points` (finger positions in screen pixels) is on.
-pub fn pressed(layer: Layer, w: f32, h: f32, points: &[(f32, f32)]) -> TouchState {
+pub fn pressed(layer: Layer, w: f32, h: f32, big: bool, points: &[(f32, f32)]) -> TouchState {
     let mut t = TouchState::default();
-    for (button, rect) in buttons(layer, w, h) {
+    for (button, rect) in buttons(layer, w, h, big) {
         if points.iter().any(|p| rect.contains(*p)) {
             match button {
                 Button::Left => t.left = true,
@@ -161,6 +165,8 @@ pub fn pressed(layer: Layer, w: f32, h: f32, points: &[(f32, f32)]) -> TouchStat
                 Button::Watch => t.watch = true,
                 Button::Replay => t.replay = true,
                 Button::Quit => t.quit = true,
+                Button::Flash => t.flash = true,
+                Button::Big => t.big = true,
             }
         }
     }
@@ -174,7 +180,7 @@ mod tests {
     const PHONE: (f32, f32) = (844.0, 390.0);
 
     fn centre(layer: Layer, b: Button, (w, h): (f32, f32)) -> (f32, f32) {
-        let (_, r) = buttons(layer, w, h)
+        let (_, r) = buttons(layer, w, h, false)
             .into_iter()
             .find(|(x, _)| *x == b)
             .unwrap_or_else(|| panic!("{b:?} is not on {layer:?}"));
@@ -183,12 +189,13 @@ mod tests {
 
     #[test]
     fn every_layer_fits_on_phones_and_big_screens_and_nothing_overlaps() {
-        for size in [
+        let sizes = [
             (844.0, 390.0),
             (390.0, 844.0),
             (320.0, 480.0),
             (1920.0, 1080.0),
-        ] {
+        ];
+        for (size, big) in sizes.into_iter().flat_map(|s| [(s, false), (s, true)]) {
             for layer in [
                 Layer::Play,
                 Layer::Watch,
@@ -199,11 +206,11 @@ mod tests {
                 Layer::Ending,
                 Layer::Pause,
             ] {
-                let bs = buttons(layer, size.0, size.1);
+                let bs = buttons(layer, size.0, size.1, big);
                 for (b, r) in &bs {
                     assert!(
                         r.x >= 0.0 && r.y >= 0.0 && r.x + r.w <= size.0 && r.y + r.h <= size.1,
-                        "{b:?} on {layer:?} leaves a {size:?} screen: {r:?}"
+                        "{b:?} on {layer:?} leaves a {size:?} screen (big {big}): {r:?}"
                     );
                     assert!(r.w >= 20.0 && r.h >= 20.0, "{b:?} is too small to touch");
                 }
@@ -213,7 +220,10 @@ mod tests {
                             || rb.x + rb.w <= ra.x
                             || ra.y + ra.h <= rb.y
                             || rb.y + rb.h <= ra.y;
-                        assert!(apart, "{a:?} and {b:?} overlap on {layer:?} at {size:?}");
+                        assert!(
+                            apart,
+                            "{a:?} and {b:?} overlap on {layer:?} at {size:?} (big {big})"
+                        );
                     }
                 }
             }
@@ -223,9 +233,15 @@ mod tests {
     #[test]
     fn a_finger_on_a_button_presses_it_and_only_it() {
         let p = centre(Layer::Play, Button::Jump, PHONE);
-        let t = pressed(Layer::Play, PHONE.0, PHONE.1, &[p]);
+        let t = pressed(Layer::Play, PHONE.0, PHONE.1, false, &[p]);
         assert!(t.jump && !t.left && !t.right && !t.x && !t.down && !t.pause);
-        let t = pressed(Layer::Play, PHONE.0, PHONE.1, &[(PHONE.0 / 2.0, 10.0)]);
+        let t = pressed(
+            Layer::Play,
+            PHONE.0,
+            PHONE.1,
+            false,
+            &[(PHONE.0 / 2.0, 10.0)],
+        );
         assert_eq!(
             t,
             TouchState::default(),
@@ -237,7 +253,7 @@ mod tests {
     fn two_thumbs_press_two_buttons_at_once() {
         let run = centre(Layer::Play, Button::Right, PHONE);
         let jump = centre(Layer::Play, Button::Jump, PHONE);
-        let t = pressed(Layer::Play, PHONE.0, PHONE.1, &[run, jump]);
+        let t = pressed(Layer::Play, PHONE.0, PHONE.1, false, &[run, jump]);
         assert!(t.right && t.jump);
         assert!(t.to_input().right && t.to_input().jump);
     }
@@ -245,12 +261,12 @@ mod tests {
     #[test]
     fn menus_have_their_own_buttons_and_play_buttons_are_gone() {
         let ok = centre(Layer::Map, Button::Ok, PHONE);
-        let t = pressed(Layer::Map, PHONE.0, PHONE.1, &[ok]);
+        let t = pressed(Layer::Map, PHONE.0, PHONE.1, false, &[ok]);
         assert!(t.ok && !t.jump);
         let ui = t.to_ui(&TouchState::default());
         assert!(ui.confirm);
         // The same spot on the play layer is not a menu button.
-        assert!(!pressed(Layer::Play, PHONE.0, PHONE.1, &[ok]).ok);
+        assert!(!pressed(Layer::Play, PHONE.0, PHONE.1, false, &[ok]).ok);
     }
 
     #[test]
@@ -258,7 +274,7 @@ mod tests {
         let none = TouchState::default();
         let ui = |layer, b| {
             let p = centre(layer, b, PHONE);
-            pressed(layer, PHONE.0, PHONE.1, &[p]).to_ui(&none)
+            pressed(layer, PHONE.0, PHONE.1, false, &[p]).to_ui(&none)
         };
         assert!(ui(Layer::Map, Button::MenuLeft).left);
         assert!(ui(Layer::Map, Button::MenuRight).right);
@@ -273,7 +289,7 @@ mod tests {
 
     #[test]
     fn small_screens_keep_buttons_at_least_thumb_sized() {
-        let (_, r) = buttons(Layer::Play, 320.0, 180.0)
+        let (_, r) = buttons(Layer::Play, 320.0, 180.0, false)
             .into_iter()
             .find(|(b, _)| *b == Button::Jump)
             .unwrap();

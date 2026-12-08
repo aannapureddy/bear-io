@@ -2,6 +2,7 @@ mod audio;
 mod debug;
 mod devices;
 mod map;
+mod options;
 mod render;
 mod screens;
 mod sprites;
@@ -193,6 +194,7 @@ async fn main() {
     let mut flow = Flow::new();
     // The last hero and best time, remembered between visits (never fatal if unavailable).
     let mut save = storage::load();
+    options::set(save.options());
     if let Some(hero) = save.hero {
         flow.hero = hero;
     }
@@ -249,6 +251,16 @@ async fn main() {
         flow.set_unlocked(save.unlocked_count(unlock_all));
         devices::begin_frame(touch_layer(&flow, game.as_ref()));
         let ui = read_ui();
+        // The accessibility switches live on the pause screen.
+        if flow.screen == Screen::Paused && (ui.reduce_flash || ui.big_touch) {
+            let mut o = save.options();
+            o.reduce_flash ^= ui.reduce_flash;
+            o.big_touch ^= ui.big_touch;
+            if save.set_options(o) {
+                options::set(o);
+                storage::store(&save);
+            }
+        }
         // N (or the pad's Y) twice on the title erases progress (the second press must come
         // within 4 seconds).
         if flow.screen == Screen::Title
@@ -448,7 +460,7 @@ async fn main() {
             (Screen::Playing | Screen::Paused, Some(g)) => {
                 let cam = g.world.camera();
                 // A boss hit rattles the whole screen.
-                let rattle = if g.juice.enabled() {
+                let rattle = if g.juice.enabled() && !options::reduce_flash() {
                     g.world.shake()
                 } else {
                     0.0

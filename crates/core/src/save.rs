@@ -37,6 +37,8 @@ pub struct Save {
     medals: [u8; N],
     /// Badges earned anywhere, one bit each (see [`crate::badges`]).
     badges: u8,
+    /// Accessibility options as bits (see [`crate::options`]).
+    options: u8,
 }
 
 /// What a finished run changed in the save.
@@ -90,6 +92,15 @@ impl Save {
                     save.hero = Hero::ALL.into_iter().find(|h| hero_key(*h) == value);
                 }
                 "level" => save.level = LevelId::from_key(value),
+                "options" => {
+                    if let Some(n) = value
+                        .parse::<u8>()
+                        .ok()
+                        .filter(|n| *n <= crate::options::ALL_BITS)
+                    {
+                        save.options = n;
+                    }
+                }
                 "badges" => {
                     if let Some(n) = value
                         .parse::<u8>()
@@ -141,6 +152,9 @@ impl Save {
         }
         if self.badges > 0 {
             out += &format!("badges={}\n", self.badges);
+        }
+        if self.options > 0 {
+            out += &format!("options={}\n", self.options);
         }
         for level in LevelId::ALL {
             let i = slot(level);
@@ -218,6 +232,18 @@ impl Save {
         new != 0
     }
 
+    /// The accessibility options.
+    pub fn options(&self) -> crate::options::Options {
+        crate::options::Options::from_bits(self.options)
+    }
+
+    /// Change the options; true if they differ from before.
+    pub fn set_options(&mut self, options: crate::options::Options) -> bool {
+        let changed = self.options != options.bits();
+        self.options = options.bits();
+        changed
+    }
+
     /// Badge bits earned so far.
     pub fn badges(&self) -> u8 {
         self.badges
@@ -245,8 +271,10 @@ impl Save {
 
     /// Forget all progress (a new game), keeping only the last hero.
     pub fn new_game(&mut self) {
+        // Settings (the hero and the accessibility options) are not progress.
         *self = Save {
             hero: self.hero,
+            options: self.options,
             ..Save::default()
         };
     }
@@ -477,6 +505,24 @@ mod tests {
         assert_eq!(s.cleared_count(), 0);
         assert_eq!(s.best_for(LevelId::Market), None);
         assert_eq!(Save::parse(&s.to_text()), s);
+    }
+
+    #[test]
+    fn options_persist_survive_a_new_game_and_ignore_junk() {
+        use crate::options::Options;
+        let mut s = Save::default();
+        assert_eq!(s.options(), Options::default());
+        let on = Options {
+            reduce_flash: true,
+            big_touch: true,
+        };
+        assert!(s.set_options(on));
+        assert!(!s.set_options(on), "no change");
+        assert_eq!(Save::parse(&s.to_text()).options(), on);
+        s.new_game();
+        assert_eq!(s.options(), on, "a new game keeps your settings");
+        assert_eq!(Save::parse("options=9\n").options(), Options::default());
+        assert_eq!(Save::parse("options=x\n").options(), Options::default());
     }
 
     #[test]

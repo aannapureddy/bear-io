@@ -76,6 +76,9 @@ impl PadState {
             watch: edge(self.y, prev.y),
             hero_prev: edge(self.left_shoulder, prev.left_shoulder),
             hero_next: edge(self.right_shoulder, prev.right_shoulder),
+            // On the pause screen the shoulders also flip the two options.
+            reduce_flash: edge(self.left_shoulder, prev.left_shoulder),
+            big_touch: edge(self.right_shoulder, prev.right_shoulder),
         }
     }
 }
@@ -98,6 +101,8 @@ pub struct TouchState {
     pub watch: bool,
     pub replay: bool,
     pub quit: bool,
+    pub flash: bool,
+    pub big: bool,
 }
 
 impl TouchState {
@@ -123,6 +128,8 @@ impl TouchState {
             quit: edge(self.quit, prev.quit),
             watch: edge(self.watch, prev.watch),
             hero_next: edge(self.swap, prev.swap),
+            reduce_flash: edge(self.flash, prev.flash),
+            big_touch: edge(self.big, prev.big),
             ..UiInput::default()
         }
     }
@@ -142,6 +149,8 @@ pub fn merge_ui(a: UiInput, b: UiInput) -> UiInput {
         watch: a.watch || b.watch,
         hero_prev: a.hero_prev || b.hero_prev,
         hero_next: a.hero_next || b.hero_next,
+        reduce_flash: a.reduce_flash || b.reduce_flash,
+        big_touch: a.big_touch || b.big_touch,
     }
 }
 
