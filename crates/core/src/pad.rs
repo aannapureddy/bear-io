@@ -29,7 +29,7 @@ pub struct PadState {
     /// Shoulders: swap hero.
     pub left_shoulder: bool,
     pub right_shoulder: bool,
-    /// Start: pause and confirm on title. Back/Select: replay.
+    /// Start: pause and confirm on title. Select: replay on results, quit from pause.
     pub start: bool,
     pub select: bool,
 }
@@ -71,7 +71,8 @@ impl PadState {
             down: edge(self.down(), prev.down()),
             replay: edge(self.select, prev.select),
             cancel: edge(self.b, prev.b) || edge(self.start, prev.start),
-            quit: false,
+            // Quitting only does anything from the pause screen, so Select can share the job.
+            quit: edge(self.select, prev.select),
             watch: edge(self.y, prev.y),
             hero_prev: edge(self.left_shoulder, prev.left_shoulder),
             hero_next: edge(self.right_shoulder, prev.right_shoulder),
@@ -215,6 +216,15 @@ mod tests {
         };
         let u = b.to_ui(&none);
         assert!(u.cancel && !u.confirm);
+        let select = PadState {
+            select: true,
+            ..PadState::default()
+        };
+        let u = select.to_ui(&none);
+        assert!(
+            u.replay && u.quit,
+            "Select replays on results and quits from pause"
+        );
     }
 
     #[test]
