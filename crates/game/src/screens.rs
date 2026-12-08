@@ -50,8 +50,8 @@ pub fn draw_title(visit: u32, level: LevelId, progress: Option<usize>, confirm_n
         u * 0.04,
         DIM,
     );
-    // Blink the prompt.
-    if (get_time() * 1.6) as i64 % 2 == 0 {
+    // Blink the prompt (steady when flashing is reduced).
+    if crate::options::reduce_flash() || (get_time() * 1.6) as i64 % 2 == 0 {
         let prompt = if progress.is_some() {
             "Press Enter or click to continue"
         } else {
@@ -547,22 +547,34 @@ pub fn draw_pause_overlay() {
     let (w, h) = (screen_width(), screen_height());
     draw_rectangle(0.0, 0.0, w, h, Color::new(0.0, 0.0, 0.0, 0.55));
     let u = unit();
-    centered("PAUSED", h * 0.45, u * 0.12, WHITE);
+    centered("PAUSED", h * 0.38, u * 0.12, WHITE);
     centered(
         "Esc or Enter: resume     Backspace: quit to title",
-        h * 0.55,
+        h * 0.47,
         u * 0.04,
         DIM,
     );
     centered(
         "M: sound     - and =: volume     R: rain     E: effects",
-        h * 0.62,
+        h * 0.54,
         u * 0.032,
         DIM,
     );
+    let opts = crate::options::get();
+    let on = |b: bool| if b { "on" } else { "off" };
+    centered(
+        &format!(
+            "V: reduce flashing ({})     T: bigger touch buttons ({})",
+            on(opts.reduce_flash),
+            on(opts.big_touch)
+        ),
+        h * 0.595,
+        u * 0.032,
+        Color::new(0.95, 0.85, 0.45, 1.0),
+    );
     centered(
         "S: duck     S + Space in the air: ground-pound     Umbrella: hold Space to glide",
-        h * 0.68,
+        h * 0.65,
         u * 0.03,
         Color::new(0.55, 0.85, 0.90, 1.0),
     );
@@ -582,6 +594,10 @@ pub fn draw_pause_overlay() {
     .iter()
     .map(|k| k.display_name())
     .collect();
+    // The touch buttons sit along the bottom edge: leave the list out under them.
+    if crate::devices::touch_mode() {
+        return;
+    }
     centered("Locals", h * 0.74, u * 0.035, WHITE);
     for (i, line) in names.chunks(3).enumerate() {
         centered(

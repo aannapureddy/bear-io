@@ -122,7 +122,13 @@ fn read_touch() -> TouchState {
         return TouchState::default();
     }
     let layer = LAYER.with(Cell::get);
-    touch::pressed(layer, screen_width(), screen_height(), &finger_points())
+    touch::pressed(
+        layer,
+        screen_width(),
+        screen_height(),
+        crate::options::big_touch(),
+        &finger_points(),
+    )
 }
 
 /// Draw the touch buttons for `layer` (only in touch mode), lit while pressed.
@@ -132,7 +138,7 @@ pub fn draw_touch(layer: Layer) {
     }
     let (w, h) = (screen_width(), screen_height());
     let pts = finger_points();
-    for (button, r) in touch::buttons(layer, w, h) {
+    for (button, r) in touch::buttons(layer, w, h, crate::options::big_touch()) {
         let down = pts.iter().any(|p| r.contains(*p));
         let fill = if down {
             Color::new(1.0, 0.85, 0.3, 0.55)
@@ -189,6 +195,8 @@ pub fn ui() -> UiInput {
         watch: is_key_pressed(KeyCode::B),
         hero_prev: is_key_pressed(KeyCode::Q),
         hero_next: is_key_pressed(KeyCode::E) || is_key_pressed(KeyCode::Tab),
+        reduce_flash: is_key_pressed(KeyCode::V),
+        big_touch: is_key_pressed(KeyCode::T),
     };
     let (pad, touch) = (read_pad(), read_touch());
     let from_pad = pad.to_ui(&PREV_PAD.with(|p| p.replace(pad)));

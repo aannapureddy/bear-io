@@ -25,6 +25,7 @@ pub mod levels;
 pub mod math;
 pub mod medals;
 pub mod movers;
+pub mod options;
 pub mod pad;
 pub mod player;
 #[cfg(test)]
