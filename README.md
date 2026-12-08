@@ -21,7 +21,7 @@ Browser build (auto-deployed from `main`): https://aannapureddy.github.io/bear-i
 | W / S or arrows | On the map: walk the path to the previous or next level (a level opens when the one before it is cleared) |
 | S or Down | Duck (a lower hitbox that slips under one-tile gaps; you stay low until there is room to stand). Space while ducking stands up and jumps |
 | S + Space (in the air) | Ground-pound: drop fast, stomp what is below, smash fragile crates under you, and stun small things standing beside the landing |
-| Space | Jump (hold for height) |
+| Space | Jump (hold for height). With an Umbrella, hold Space while falling to float down slowly (a hit costs the Umbrella first) |
 | X | Your hero's ability: Murpin zaps, Spawn tosses a binky, Bear dashes. The meter in the top-left corner fills as the cooldown ends |
 | Enter or click | Start / confirm |
 | B | On the map: watch the bot play the highlighted level as your hero (hold F to fast-forward, Esc to pause). It never counts toward your best time |
@@ -31,7 +31,7 @@ Browser build (auto-deployed from `main`): https://aannapureddy.github.io/bear-i
 | - and = | Volume down / up |
 | E | Effects on / off (particles, hit-stop, boss screen shake) for anyone who finds them tiring |
 | R | Toggle the rain |
-| F1 or ` | Debug overlay (hitbox, state, FPS); then F2 = take a hit, F3 = cycle tier, F4 = warp ahead (Act 2, Act 3, boss door), F5 = open every level on the map (or `BEARIO_UNLOCK=1` natively), F6 = jump to the ending |
+| F1 or ` | Debug overlay (hitbox, state, FPS); then F2 = take a hit, F3 = cycle tier, F4 = warp ahead (Act 2, Act 3, boss door), F5 = open every level on the map (or `BEARIO_UNLOCK=1` natively), F6 = jump to the ending, F7 = give yourself an Umbrella |
 
 ## What is in it
 

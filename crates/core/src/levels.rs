@@ -346,7 +346,10 @@ mod tests {
             let map = Tilemap::parse(id.source()).unwrap();
             for sp in map.spawns() {
                 match sp.kind {
-                    SpawnKind::CrateDurpin | SpawnKind::CrateMilk | SpawnKind::CrateBinky => {
+                    SpawnKind::CrateDurpin
+                    | SpawnKind::CrateMilk
+                    | SpawnKind::CrateBinky
+                    | SpawnKind::CrateUmbrella => {
                         // Hit from below: the head (one tile above the feet) meets its underside.
                         let hit = (sp.col - 4..=sp.col + 4).any(|x| {
                             (sp.row..map.height() as i32).any(|f| {

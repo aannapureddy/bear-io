@@ -130,7 +130,7 @@ pub struct Sprites {
     /// own uses the octopus's.
     boss_clips: [[Option<usize>; 7]; 3],
     boss_own_art: [bool; 3],
-    item_clips: [Option<usize>; 4],
+    item_clips: [Option<usize>; ITEM_KINDS.len()],
     fx_clips: [Option<usize>; 14],
     pub pig: Option<usize>,
     pub gull: Option<usize>,
@@ -187,7 +187,7 @@ impl Sprites {
             }
             boss_own_art[ki] = boss_clips[ki].iter().any(Option::is_some);
         }
-        let mut item_clips = [None; 4];
+        let mut item_clips = [None; ITEM_KINDS.len()];
         for (i, k) in ITEM_KINDS.iter().enumerate() {
             item_clips[i] = manifest.anim_index(&format!("item.{}", item_key(*k)));
         }

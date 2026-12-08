@@ -140,6 +140,9 @@ impl Game {
     /// Developer shortcuts while the overlay is on: F2 takes a hit, F3 cycles
     /// the tier, F4 warps ahead (Act 2, Act 3, the boss door, then back).
     fn debug_keys(&mut self) {
+        if is_key_pressed(KeyCode::F7) {
+            self.world.debug_give_umbrella();
+        }
         if is_key_pressed(KeyCode::F4) {
             const STOPS: [i32; 4] = [3, 100, 280, 368];
             let here = (self.world.player().pos.x / 16.0) as i32;
