@@ -88,6 +88,11 @@ fn read_touch() -> TouchState {
     TouchState::default()
 }
 
+/// Holding the pad's right shoulder fast-forwards the bot's demo (F on the keyboard).
+pub fn fast_forward() -> bool {
+    read_pad().right_shoulder
+}
+
 /// Sample held gameplay input from every device.
 pub fn input() -> Input {
     let keys = Input {

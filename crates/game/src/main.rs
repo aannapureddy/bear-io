@@ -142,7 +142,7 @@ impl Game {
         self.latch = self.latch.merge(now);
         // Fixed 60 Hz simulation, independent of the display refresh rate.
         // Watching the bot: hold F to fast-forward.
-        let speed = if self.demo.is_some() && is_key_down(KeyCode::F) {
+        let speed = if self.demo.is_some() && (is_key_down(KeyCode::F) || devices::fast_forward()) {
             4.0
         } else {
             1.0
@@ -232,8 +232,13 @@ async fn main() {
             flow.show_ending();
         }
         flow.set_unlocked(save.unlocked_count(unlock_all));
-        // N twice on the title erases progress (the second press must come within 4 seconds).
-        if flow.screen == Screen::Title && save.has_progress() && is_key_pressed(KeyCode::N) {
+        let ui = read_ui();
+        // N (or the pad's Y) twice on the title erases progress (the second press must come
+        // within 4 seconds).
+        if flow.screen == Screen::Title
+            && save.has_progress()
+            && (is_key_pressed(KeyCode::N) || ui.watch)
+        {
             match new_game_asked {
                 Some(at) if get_time() - at < 4.0 => {
                     save.new_game();
@@ -247,7 +252,6 @@ async fn main() {
         }
 
         let before = flow.screen;
-        let ui = read_ui();
         match flow.handle(ui) {
             // A key press or click: the browser now allows audio, so decode the sounds.
             // Nothing plays or even loads before this.

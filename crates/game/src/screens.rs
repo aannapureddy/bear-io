@@ -68,11 +68,11 @@ pub fn draw_title(visit: u32, level: LevelId, progress: Option<usize>, confirm_n
         );
         let (text, color) = if confirm_new {
             (
-                "Press N again to erase your progress and start over",
+                "Press N (or Y) again to erase your progress and start over",
                 Color::new(1.0, 0.55, 0.45, 1.0),
             )
         } else {
-            ("N: new game", DIM)
+            ("N or Y: new game", DIM)
         };
         centered(text, h * 0.85, u * 0.03, color);
     }
