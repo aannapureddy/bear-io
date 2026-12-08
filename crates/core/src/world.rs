@@ -5,7 +5,7 @@ use crate::{
     boss::Boss,
     camera::Camera,
     collide::{move_and_collide, touches_pit, Aabb},
-    enemies::{Enemy, EnemyState},
+    enemies::{Enemy, EnemyState, Variant},
     events::{Event, Events, Source},
     hero::Hero,
     input::Input,
@@ -165,6 +165,12 @@ impl World {
                 SpawnKind::Rat => enemies.push(Enemy::rat(s.col, s.row)),
                 SpawnKind::RatPack => enemies.extend(Enemy::rat_pack(s.col, s.row)),
                 SpawnKind::Junkie => enemies.push(Enemy::junkie(s.col, s.row)),
+                SpawnKind::Jogger => enemies.push(Enemy::sleepy(s.col, s.row, Variant::Jogger)),
+                SpawnKind::Caffeinated => {
+                    enemies.push(Enemy::sleepy(s.col, s.row, Variant::Caffeinated))
+                }
+                SpawnKind::Pajama => enemies.push(Enemy::sleepy(s.col, s.row, Variant::Pajama)),
+                SpawnKind::Crow => enemies.push(Enemy::crow(s.col, s.row)),
                 SpawnKind::TechBro => enemies.push(Enemy::techbro(s.col, s.row)),
                 SpawnKind::Barista => enemies.push(Enemy::barista(s.col, s.row)),
                 SpawnKind::Fishmonger => enemies.push(Enemy::fishmonger(s.col, s.row)),

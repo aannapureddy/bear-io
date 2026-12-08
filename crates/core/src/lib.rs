@@ -47,7 +47,7 @@ pub use anim::{
 pub use boss::{Boss, BossKind, BossState};
 pub use camera::Camera;
 pub use demo::{demo_for, Demo};
-pub use enemies::{Enemy, EnemyKind, EnemyState, JUNKIE_NAME};
+pub use enemies::{Enemy, EnemyKind, EnemyState, Variant, JUNKIE_NAME};
 pub use events::{Event, Events, Source};
 pub use flow::{format_time, Flow, FlowEvent, Screen, UiInput};
 pub use gags::{

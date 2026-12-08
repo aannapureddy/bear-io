@@ -179,6 +179,20 @@ Up to four per level (`MAX_FINDS`, one save bit each, numbered in map order). Ne
 
 Three global badges, kept forever and announced on the results screen the first time they are earned: **Flawless Burper** (boss beaten without a hit or death inside the arena), **Clean Commute** (reached the boss door from the start with no hit or death), **Gentle Neighbour** (level won with zero bonks). A pit counts as a death, not a hit. The save line is `badges=<bits>`.
 
+## Sleepy variants and crows (`enemies::Variant`)
+
+Level legend `j` / `k` / `p` / `c`. Timings in frames at 60 Hz; speeds in px/s.
+
+| Variant | Patrol speed / frames | Nod | Wake | Lunge frames / speed | Notes |
+|---|---|---|---|---|---|
+| Sleepy (`J`) | 30 / 180 | 180 | 30 | 36 / 120 | the standard cycle |
+| Jogger (`j`) | 70 / 120 | 60 | 20 | 24 / 150 | quick, hardly rests |
+| Caffeinated (`k`) | 45 / 90 | 24 | 18 | 30 / 160 | barely sleeps, lunges hard |
+| Pajama (`p`) | 20 / 120 | 480 | 45 | 36 / 100 | an eight-second nap: a long platform |
+| Crow (`c`) | seagull machine | tell 16 (seagull 24) | | dive 180 (seagull 150) | spots and dives sooner |
+
+A crow's bounce can chain across a gap, so keep crows away from pits that must need a ride or a glide (the Hill's trench proof caught this).
+
 ## Where the finds are (levels 1-3)
 
 Two Golden Beans per level, each in a three-wide hut on the ground (roof `###`, nook `#gs`): approach from the right and dash into the cracked wall. Market cols 94 and 182, Docks 60 and 252, Square 66 and 313. The huts sit on the route, so the bot demos were re-recorded (`make demos`); `make playthrough` still passes for all three heroes.
