@@ -26,6 +26,7 @@ Browser build (auto-deployed from `main`): https://aannapureddy.github.io/bear-i
 | Enter or click | Start / confirm |
 | B | On the map: watch the bot play the highlighted level as your hero (hold F to fast-forward, Esc to pause). It never counts toward your best time |
 | Esc | Pause / resume, or back |
+| Gamepad | Left stick or d-pad move and duck; A jump (A + down in the air pounds); X the hero's ability; Y watch the bot (on the map); LB / RB swap hero; Start pause / confirm; B back; Select replay. Works natively and in the browser (standard-mapping pads) |
 | Backspace | Quit to title (from the pause screen) |
 | M | Sound on / off |
 | - and = | Volume down / up |

@@ -47,6 +47,37 @@
       }
     });
   </script>
+  <script>
+    // Reads the first connected gamepad (standard mapping) for the game each frame. Buttons come
+    // back as a bitmask by standard index (0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 8 Back, 9 Start,
+    // 12-15 d-pad); axes 0 and 1 are the left stick. With no pad, all zeros.
+    miniquad_add_plugin({
+      name: "bear_pad", version: 1,
+      register_plugin: function (importObject) {
+        function pad() {
+          try {
+            var pads = navigator.getGamepads ? navigator.getGamepads() : [];
+            for (var i = 0; i < pads.length; i++) {
+              if (pads[i] && pads[i].connected) return pads[i];
+            }
+          } catch (e) {}
+          return null;
+        }
+        importObject.env.bear_pad_buttons = function () {
+          var p = pad(), bits = 0;
+          if (!p) return 0;
+          for (var i = 0; i < 16 && i < p.buttons.length; i++) {
+            if (p.buttons[i].pressed) bits |= (1 << i);
+          }
+          return bits >>> 0;
+        };
+        importObject.env.bear_pad_axis = function (i) {
+          var p = pad();
+          return p && p.axes.length > i ? p.axes[i] : 0;
+        };
+      }
+    });
+  </script>
   <script>load("bear-io.wasm");</script>
 </body>
 </html>

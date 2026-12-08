@@ -10,3 +10,7 @@ publish.workspace = true
 bear-core = { path = "../core" }
 # Pinned to match the vendored web/mq_js_bundle.js (taken from the v0.4.14 tag).
 macroquad = { version = "=0.4.14", features = ["audio"] }
+
+# Controllers: gilrs natively; in the browser the page's Gamepad API is read by a plugin in web/index.html.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+gilrs = "0.11.2"
