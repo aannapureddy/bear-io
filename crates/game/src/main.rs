@@ -213,6 +213,8 @@ async fn main() {
     let mut new_best = false;
     // Golden finds this win turned up for the first time (bits), for the results screen.
     let mut new_finds = 0u8;
+    // Medal bits this win earned for the first time.
+    let mut new_medals = 0u8;
     let mut game: Option<Game> = None;
     let mut show_debug = false;
     let mut audio = audio::Audio::new();
@@ -385,7 +387,10 @@ async fn main() {
                     new_best = record.time;
                     new_finds = stats.finds & !save.finds_for(g.level);
                     let found_more = save.record_finds(g.level, stats.finds);
-                    if record.changed() || found_more {
+                    new_medals = bear_core::medals::earned(g.level, stats.frames, stats.beans)
+                        & !save.medals_for(g.level);
+                    let more_medals = save.add_medals(g.level, new_medals);
+                    if record.changed() || found_more || more_medals {
                         storage::store(&save);
                     }
                     flow.win();
@@ -420,6 +425,8 @@ async fn main() {
                     saved: save.find_count(flow.level),
                     total: g.world.finds().1,
                     fresh: new_finds.count_ones(),
+                    medals: save.medals_for(flow.level),
+                    fresh_medals: new_medals,
                 },
                 &sprites,
             ),

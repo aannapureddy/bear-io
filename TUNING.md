@@ -160,6 +160,17 @@ the Umbrella. Each new move has a proof that a gated area is crossed with it and
 a low tunnel (duck, Big hero), a pocket floored with fragile crates (pound), and a ten-tile pit
 (Umbrella), for all three heroes.
 
+## Medals: `crates/core/src/medals.rs`
+
+Six medals per level, never lost: bronze, silver and gold for beans, and the same for time. Targets are derived, not typed in per level:
+
+| | Bronze | Silver | Gold |
+|---|---|---|---|
+| Beans (share of the `*` beans lying in the level) | 30% | 60% | 90% |
+| Time (multiple of the par: the bot's fastest recording, or width x 11 frames if none) | 3.6x | 2.4x | 1.6x |
+
+A better medal brings the lesser ones with it. Bonking pedestrians drops extra beans, so gold beans is within reach of a thorough player. Gold time leaves a human 60% over the bot, which `TUNING.md`'s "about four minutes" section puts at a good second or third run.
+
 ## Golden Beans: `g` in a level
 
 Up to four per level (`MAX_FINDS`, one save bit each, numbered in map order). Never needed to finish; each is worth `GOLDEN_BEANS` = 5 beans and is remembered per level across runs (finds from different runs add up). The reachability test in `levels.rs` requires every one to be within a sure jump of a floor. The HUD shows found/total once a level hides any, and the results screen lists them.

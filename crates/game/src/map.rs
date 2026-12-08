@@ -281,7 +281,12 @@ pub fn draw_map(
             }
             // A star over a cleared stop.
             Look::Cleared => {
-                draw_poly(x + radius * 0.9, y - radius * 0.9, 5, u * 0.018, 18.0, GOLD)
+                draw_poly(x + radius * 0.9, y - radius * 0.9, 5, u * 0.018, 18.0, GOLD);
+                // A perfect level (gold beans and gold time) wears a golden crown ring.
+                if bear_core::medals::is_perfect(save.medals_for(level)) {
+                    draw_circle_lines(x, y, radius * 1.18, 4.0, GOLD);
+                    draw_circle_lines(x, y, radius * 1.34, 2.0, Color::new(1.0, 0.95, 0.6, 0.8));
+                }
             }
             Look::Open => {}
         }
@@ -350,6 +355,21 @@ pub fn draw_map(
             )
         }
     };
+    // The selected level's medals, at the panel's right edge.
+    if state == Look::Cleared {
+        use bear_core::medals::{best_bean_medal, best_time_medal};
+        let bits = save.medals_for(selected);
+        let (mx, my) = (w * 0.9 - u * 0.2, panel_y + h * 0.075);
+        crate::screens::draw_medal(mx, my, u * 0.032, best_bean_medal(bits));
+        crate::screens::draw_medal(mx + u * 0.085, my, u * 0.032, best_time_medal(bits));
+        draw_text(
+            "beans   time",
+            mx - u * 0.032,
+            my + u * 0.07,
+            u * 0.025,
+            DIM,
+        );
+    }
     centered(
         &status,
         panel_y + h * 0.128,

@@ -25,6 +25,12 @@ fn unit() -> f32 {
 }
 
 /// Draw `text` horizontally centered at baseline `y`.
+/// Text centred on a horizontal position.
+fn centered_at(text: &str, cx: f32, y: f32, size: f32, color: Color) {
+    let m = measure_text(text, None, size as u16, 1.0);
+    draw_text(text, cx - m.width / 2.0, y, size, color);
+}
+
 fn centered(text: &str, y: f32, size: f32, color: Color) {
     let m = measure_text(text, None, size as u16, 1.0);
     draw_text(text, (screen_width() - m.width) / 2.0, y, size, color);
@@ -154,6 +160,31 @@ pub fn draw_death_line(deaths: u32, level: LevelId) {
 }
 
 /// The win screen: how the run went.
+/// The colour of a medal (a dark socket when there is none).
+pub fn medal_color(metal: Option<bear_core::medals::Metal>) -> Color {
+    use bear_core::medals::Metal;
+    match metal {
+        Some(Metal::Bronze) => Color::new(0.80, 0.50, 0.25, 1.0),
+        Some(Metal::Silver) => Color::new(0.80, 0.84, 0.90, 1.0),
+        Some(Metal::Gold) => Color::new(1.0, 0.82, 0.22, 1.0),
+        None => Color::new(0.17, 0.18, 0.26, 1.0),
+    }
+}
+
+/// A medal disc centred at (x, y): a rim, the metal, and a shine.
+pub fn draw_medal(x: f32, y: f32, r: f32, metal: Option<bear_core::medals::Metal>) {
+    draw_circle(x, y, r, Color::new(0.05, 0.06, 0.12, 1.0));
+    draw_circle(x, y, r * 0.84, medal_color(metal));
+    if metal.is_some() {
+        draw_circle(
+            x - r * 0.25,
+            y - r * 0.3,
+            r * 0.2,
+            Color::new(1.0, 1.0, 1.0, 0.55),
+        );
+    }
+}
+
 /// Progress shown under a result: golden beans for the level and levels cleared overall.
 #[derive(Clone, Copy)]
 pub struct Progress {
@@ -165,6 +196,10 @@ pub struct Progress {
     pub total: u8,
     /// Found for the first time on this run.
     pub fresh: u32,
+    /// Medal bits in the save for this level, counting this run's.
+    pub medals: u8,
+    /// Medal bits this run earned for the first time.
+    pub fresh_medals: u8,
 }
 
 pub fn draw_results(
@@ -228,6 +263,48 @@ pub fn draw_results(
     }
     let finds = progress;
     let cleared = progress.cleared;
+    // The two medals, either side of the hero: beans on the left, time on the right.
+    {
+        use bear_core::medals::{best_bean_medal, best_time_medal};
+        let sides = [
+            (
+                w * 0.5 - u * 0.32,
+                "beans",
+                best_bean_medal(progress.medals),
+                progress.fresh_medals & 0b000_111 != 0,
+            ),
+            (
+                w * 0.5 + u * 0.32,
+                "time",
+                best_time_medal(progress.medals),
+                progress.fresh_medals & 0b111_000 != 0,
+            ),
+        ];
+        for (mx, label, metal, fresh) in sides {
+            let my = h * 0.395;
+            draw_medal(mx, my, u * 0.05, metal);
+            let name = match metal {
+                Some(m) => format!("{} {}", m.name(), label),
+                None => format!("no {label} medal"),
+            };
+            centered_at(
+                &name,
+                mx,
+                my + u * 0.105,
+                u * 0.032,
+                if metal.is_some() { WHITE } else { DIM },
+            );
+            if fresh {
+                centered_at(
+                    "NEW",
+                    mx,
+                    my - u * 0.07,
+                    u * 0.04,
+                    Color::new(1.0, 0.85, 0.25, 1.0),
+                );
+            }
+        }
+    }
     if finds.total > 0 {
         let gold = Color::new(1.0, 0.85, 0.25, 1.0);
         let (text, color) = if finds.fresh > 0 {
