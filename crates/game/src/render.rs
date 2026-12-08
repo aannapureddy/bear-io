@@ -921,6 +921,16 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
                 draw_rectangle(x + 2.0, y + 2.0, 2.0, 2.0, WHITE);
                 draw_rectangle(x + 7.0, y + 3.0, 2.0, 2.0, WHITE);
             }
+            ItemKind::GoldenBean => {
+                draw_rectangle(
+                    x + 3.0,
+                    y + 1.0,
+                    6.0,
+                    10.0,
+                    Color::new(0.95, 0.72, 0.10, 1.0),
+                );
+                draw_rectangle(x + 5.0, y + 2.0, 1.0, 8.0, Color::new(1.0, 0.92, 0.55, 1.0));
+            }
             ItemKind::Umbrella => {
                 draw_rectangle(x, y + 1.0, 12.0, 4.0, Color::new(0.18, 0.66, 0.72, 1.0));
                 draw_rectangle(x + 5.0, y + 5.0, 1.0, 6.0, Color::new(0.9, 0.88, 0.8, 1.0));
@@ -1171,6 +1181,26 @@ pub fn draw_hud(world: &World) {
     let right = 320.0 - 8.0;
     draw_digits(&text, right - width, y + 3.0, WHITE);
     let icon_x = right - width - 9.0;
+    // Golden finds, when the level hides any: a gold bean and found/total.
+    let (found, total) = world.finds();
+    if total > 0 {
+        let (n, m) = (found.count_ones().to_string(), total.to_string());
+        let lw = 8.0 + (n.len() + m.len()) as f32 * 4.0 + 4.0;
+        let gx = icon_x - 6.0 - lw;
+        draw_rectangle(gx, y + 1.0, 6.0, 9.0, Color::new(0.95, 0.72, 0.10, 1.0));
+        draw_rectangle(
+            gx + 2.0,
+            y + 2.0,
+            1.0,
+            7.0,
+            Color::new(1.0, 0.92, 0.55, 1.0),
+        );
+        let nx = gx + 8.0;
+        draw_digits(&n, nx, y + 3.0, GOLD);
+        let sx = nx + n.len() as f32 * 4.0;
+        draw_line(sx + 2.5, y + 2.5, sx + 0.5, y + 8.5, 1.0, GOLD);
+        draw_digits(&m, sx + 4.0, y + 3.0, GOLD);
+    }
     draw_rectangle(icon_x, y + 1.0, 6.0, 9.0, Color::new(0.42, 0.26, 0.14, 1.0));
     draw_rectangle(
         icon_x + 2.0,

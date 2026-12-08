@@ -84,6 +84,8 @@ pub enum SpawnKind {
     CrateBinky,
     /// A Baby Binky hovering in the level.
     Binky,
+    /// A Golden Bean hovering in the level (`g`): a hidden find.
+    GoldenBean,
     /// A `u` crate that releases an Umbrella.
     CrateUmbrella,
     /// An Umbrella hovering in the level (`U`).
@@ -268,6 +270,7 @@ impl Tilemap {
                             'V' => SpawnKind::Milk,
                             'P' => SpawnKind::Binky,
                             'U' => SpawnKind::Umbrella,
+                            'g' => SpawnKind::GoldenBean,
                             'x' => SpawnKind::Hint,
                             'y' => SpawnKind::HintDuck,
                             'z' => SpawnKind::HintPound,

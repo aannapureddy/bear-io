@@ -371,7 +371,11 @@ mod tests {
                             sp.row
                         );
                     }
-                    SpawnKind::Durpin | SpawnKind::Milk | SpawnKind::Binky => assert!(
+                    SpawnKind::Durpin
+                    | SpawnKind::Milk
+                    | SpawnKind::Binky
+                    | SpawnKind::Umbrella
+                    | SpawnKind::GoldenBean => assert!(
                         can_touch(&map, sp.col, sp.row),
                         "{id:?}: pickup at ({}, {}) is out of reach",
                         sp.col,
@@ -381,6 +385,41 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn no_level_hides_more_finds_than_the_save_has_bits_for() {
+        for id in LevelId::ALL {
+            let map = Tilemap::parse(id.source()).unwrap();
+            let finds = map
+                .spawns()
+                .iter()
+                .filter(|s| s.kind == SpawnKind::GoldenBean)
+                .count();
+            assert!(finds <= crate::world::MAX_FINDS, "{id:?} hides {finds}");
+        }
+    }
+
+    #[test]
+    fn the_reachability_check_rejects_a_find_too_high_to_jump_to() {
+        // A bean three tiles up is within a jump; one five tiles up is not.
+        let low = Tilemap::parse("....\n....\n....\nSg..\n####").unwrap();
+        let high = Tilemap::parse(".g..\n....\n....\n....\n....\nS...\n####").unwrap();
+        let g = |m: &Tilemap| {
+            let s = m
+                .spawns()
+                .iter()
+                .find(|s| s.kind == SpawnKind::GoldenBean)
+                .unwrap();
+            (s.col, s.row)
+        };
+        let (c, r) = g(&low);
+        assert!(can_touch(&low, c, r));
+        let (c, r) = g(&high);
+        assert!(
+            !can_touch(&high, c, r),
+            "nothing reaches a find five tiles up"
+        );
     }
 
     #[test]

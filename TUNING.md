@@ -160,6 +160,10 @@ the Umbrella. Each new move has a proof that a gated area is crossed with it and
 a low tunnel (duck, Big hero), a pocket floored with fragile crates (pound), and a ten-tile pit
 (Umbrella), for all three heroes.
 
+## Golden Beans: `g` in a level
+
+Up to four per level (`MAX_FINDS`, one save bit each, numbered in map order). Never needed to finish; each is worth `GOLDEN_BEANS` = 5 beans and is remembered per level across runs (finds from different runs add up). The reachability test in `levels.rs` requires every one to be within a sure jump of a floor. The HUD shows found/total once a level hides any, and the results screen lists them.
+
 ## Teaching keycaps: level legend
 
 A level can carry keycap prompts that bob over the spot where a control is first needed: `x` (press X), `y` (hold S to duck), `z` (S + Space in the air to ground-pound) and `w` (hold Space while falling to glide). Each marker is a single sign in one place, so a control is taught once per level. They are scenery only. The pause screen lists the new moves too.

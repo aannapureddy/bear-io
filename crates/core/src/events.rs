@@ -47,6 +47,8 @@ pub enum Event {
     CrateBroken,
     /// A ground-pound hit the floor.
     Pound,
+    /// A Golden Bean was found.
+    Find,
     /// An Umbrella opened (a glide began).
     Glide,
     /// Baby Binky invincibility ran out.

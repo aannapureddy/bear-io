@@ -54,7 +54,17 @@ pub struct RunStats {
     /// Pedestrians bonked.
     pub bonks: u32,
     pub deaths: u32,
+    /// Golden finds picked up this run, one bit each.
+    pub finds: u8,
+    /// How many golden finds the level hides.
+    pub finds_total: u8,
 }
+
+/// Beans a Golden Bean is worth, on top of being a find.
+pub const GOLDEN_BEANS: u32 = 5;
+
+/// Most golden finds a level can hide (one bit each in the save).
+pub const MAX_FINDS: usize = 4;
 
 /// Beans awarded for a power-up that had no effect (already at max).
 pub const BONUS_BEANS: u32 = 10;
@@ -85,6 +95,10 @@ pub struct World {
     win_tick: Option<u64>,
     bonks: u32,
     deaths: u32,
+    /// Where each golden find sits (tile column, row), in map order: its index is its bit.
+    golden: Vec<(i32, i32)>,
+    /// Golden finds picked up, one bit each.
+    finds: u8,
     /// Frames until respawn while dead.
     dead_timer: Option<u16>,
     crates: Vec<CrateState>,
@@ -113,6 +127,7 @@ impl World {
         let mut door = None;
         let mut boss = None;
         let mut durpin_drop = None;
+        let mut golden: Vec<(i32, i32)> = Vec::new();
         for s in map.spawns() {
             match s.kind {
                 SpawnKind::CrateDurpin
@@ -148,6 +163,10 @@ impl World {
                 SpawnKind::Binky => items.push(Item::placed(ItemKind::Binky, s.col, s.row)),
                 SpawnKind::Bean => items.push(Item::placed(ItemKind::Bean, s.col, s.row)),
                 SpawnKind::Umbrella => items.push(Item::placed(ItemKind::Umbrella, s.col, s.row)),
+                SpawnKind::GoldenBean => {
+                    items.push(Item::placed(ItemKind::GoldenBean, s.col, s.row));
+                    golden.push((s.col, s.row));
+                }
                 SpawnKind::Checkpoint => flags.push(Flag {
                     col: s.col,
                     row: s.row,
@@ -199,6 +218,8 @@ impl World {
             beam: None,
             shots: Vec::new(),
             beans: 0,
+            golden,
+            finds: 0,
             movers: map
                 .tracks()
                 .iter()
@@ -305,6 +326,8 @@ impl World {
             beans: self.beans,
             bonks: self.bonks,
             deaths: self.deaths,
+            finds: self.finds,
+            finds_total: self.golden.len() as u8,
         }
     }
 
@@ -484,11 +507,34 @@ impl World {
         while i < self.items.len() {
             if self.items[i].aabb().overlaps(&body) {
                 let item = self.items.remove(i);
-                self.apply_item(item.kind, events);
+                if item.kind == ItemKind::GoldenBean {
+                    self.pick_up_find(&item, events);
+                } else {
+                    self.apply_item(item.kind, events);
+                }
             } else {
                 i += 1;
             }
         }
+    }
+
+    /// A Golden Bean: remember which find it was, and pay a few beans.
+    fn pick_up_find(&mut self, item: &Item, events: &mut Events) {
+        let t = TILE as f32;
+        let spot = (
+            ((item.pos.x + crate::items::ITEM_SIZE / 2.0) / t).floor() as i32,
+            ((item.pos.y + crate::items::ITEM_SIZE / 2.0) / t).floor() as i32,
+        );
+        if let Some(id) = self.golden.iter().position(|&g| g == spot) {
+            self.finds |= 1 << id;
+        }
+        self.beans += GOLDEN_BEANS;
+        events.push(Event::Find);
+    }
+
+    /// How many golden finds the level hides, and which this run has picked up (one bit each).
+    pub fn finds(&self) -> (u8, u8) {
+        (self.finds, self.golden.len() as u8)
     }
 
     fn apply_item(&mut self, kind: ItemKind, events: &mut Events) {
@@ -505,6 +551,8 @@ impl World {
             // A second umbrella is worth beans, like any power-up already had.
             ItemKind::Umbrella if self.player.has_umbrella() => self.beans += BONUS_BEANS,
             ItemKind::Umbrella => self.player.give_umbrella(),
+            // Golden Beans are collected by `pick_up_find`.
+            ItemKind::GoldenBean => return,
             // Beans are score only.
             ItemKind::Bean => {
                 self.beans += 1;
@@ -2943,6 +2991,68 @@ mod tests {
         let ev = pound_down(&mut far);
         assert_eq!(count(&ev, Event::Pound), 1);
         assert!(!far.enemies()[0].is_defeated());
+    }
+
+    // ---- Golden finds
+
+    #[test]
+    fn golden_beans_are_finds_with_a_bit_each_in_map_order_and_pay_beans() {
+        // Two finds on the way; the hero walks right through both.
+        let mut w = settled(world_from(&["Sg..g...", "########"]));
+        assert_eq!(w.finds(), (0, 2));
+        let ev = advance(
+            &mut w,
+            90,
+            &Input {
+                right: true,
+                ..Input::default()
+            },
+        );
+        assert_eq!(count(&ev, Event::Find), 2);
+        assert_eq!(w.finds(), (0b11, 2));
+        assert_eq!(w.stats().finds, 0b11);
+        assert_eq!(w.stats().finds_total, 2);
+        assert_eq!(w.beans(), 2 * GOLDEN_BEANS);
+        assert!(w.items().is_empty());
+        // Picking up only the second sets only the second bit.
+        let mut w = settled(world_from(&["S..g....", "########"]));
+        advance(
+            &mut w,
+            90,
+            &Input {
+                right: true,
+                ..Input::default()
+            },
+        );
+        assert_eq!(w.finds(), (0b1, 1));
+        let mut w = settled(world_from(&["Sg......", "###~~~##"]));
+        w.player_mut_for_test().pos.x = 3.0 * 16.0;
+        assert_eq!(w.finds().0, 0, "not collected until touched");
+    }
+
+    #[test]
+    fn a_find_stays_found_through_a_death() {
+        let mut w = settled(world_from(&["Sg.~~...", "###~~###"]));
+        advance(
+            &mut w,
+            30,
+            &Input {
+                right: true,
+                ..Input::default()
+            },
+        );
+        assert_eq!(w.finds().0, 0b1);
+        step_until(
+            &mut w,
+            &Input {
+                right: true,
+                ..Input::default()
+            },
+            Event::Died,
+            300,
+        );
+        step_until(&mut w, &Input::default(), Event::Respawn, 300);
+        assert_eq!(w.finds().0, 0b1, "dying does not undo a find");
     }
 
     // ---- Umbrella

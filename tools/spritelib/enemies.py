@@ -477,6 +477,16 @@ def item(kind, f):
         if f % 2:
             r.px(5, -12, WHITE)
             r.px(-6, -5, WHITE)
+    elif kind == "golden_bean":  # a bean that glints gold
+        r.ellipse(0, -7, 3.6, 5.5, rgb("#e0a615"))
+        r.ellipse(0, -7, 2.4, 4.2, rgb("#ffd23f"))
+        for k in range(8):
+            r.px(-1 + round(math.sin(k / 2) * 1.2), -11 + k, rgb("#a8700a"))
+        r.px(-2, -10, WHITE)
+        if f % 2:
+            r.px(4, -12, WHITE)
+            r.px(-5, -4, WHITE)
+            r.px(5, -5, rgb("#fff3b0"))
     elif kind == "umbrella":  # a teal brolly with a hooked handle
         for dx in range(-7, 8):
             top = -13 + round((dx * dx) / 9)
@@ -502,6 +512,7 @@ def item_sheet():
     s.add("item.milk", [item("milk", 0)], 1, True)
     s.add("item.binky", [item("binky", i) for i in range(2)], 4, True)
     s.add("item.bean", [item("bean", i) for i in range(2)], 2, True)
+    s.add("item.golden_bean", [item("golden_bean", i) for i in range(2)], 3, True)
     s.add("item.umbrella", [item("umbrella", i) for i in range(2)], 3, True)
     return s
 
