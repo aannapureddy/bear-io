@@ -35,6 +35,10 @@ const SHEETS: &[(&str, &[u8])] = &[
     sheet!("docks_barge.png"),
     sheet!("docks_far.png"),
     sheet!("docks_mid.png"),
+    sheet!("hill_tiles.png"),
+    sheet!("hill_train.png"),
+    sheet!("hill_far.png"),
+    sheet!("hill_mid.png"),
     sheet!("square_tiles.png"),
     sheet!("square_far.png"),
     sheet!("square_mid.png"),
@@ -417,6 +421,25 @@ mod tests {
             market.under_top.is_none(),
             "only the Square goes underground"
         );
+    }
+
+    #[test]
+    fn beacon_hill_has_its_own_tiles_backdrop_and_light_rail() {
+        let m = Manifest::parse(include_str!("../../../assets/sprites/manifest.txt")).unwrap();
+        let (hill, market) = (
+            WorldArt::resolve(&m, Theme::Hill),
+            WorldArt::resolve(&m, Theme::Market),
+        );
+        for (name, h, mk) in [
+            ("solid_top", hill.solid_top, market.solid_top),
+            ("solid_mid", hill.solid_mid, market.solid_mid),
+            ("awning", hill.awning, market.awning),
+            ("bg_far", hill.bg_far, market.bg_far),
+            ("bg_mid", hill.bg_mid, market.bg_mid),
+        ] {
+            assert!(h.is_some() && h != mk, "hill {name} has its own art");
+        }
+        assert!(hill.mover.is_some(), "a light-rail car to ride");
     }
 
     #[test]
