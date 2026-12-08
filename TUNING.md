@@ -159,3 +159,7 @@ unchanged. Duck, creep-while-ducking and ground-pound are the last three; a proo
 the Umbrella. Each new move has a proof that a gated area is crossed with it and not without it:
 a low tunnel (duck, Big hero), a pocket floored with fragile crates (pound), and a ten-tile pit
 (Umbrella), for all three heroes.
+
+## Teaching keycaps: level legend
+
+A level can carry keycap prompts that bob over the spot where a control is first needed: `x` (press X), `y` (hold S to duck), `z` (S + Space in the air to ground-pound) and `w` (hold Space while falling to glide). Each marker is a single sign in one place, so a control is taught once per level. They are scenery only. The pause screen lists the new moves too.
