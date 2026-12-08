@@ -883,6 +883,39 @@ mod tests {
         hill_stretch("Act 3", 138, 9, 198);
     }
 
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn hill_act_four_is_beatable_by_every_hero() {
+        hill_stretch("Act 4", 198, 9, 262);
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn hill_act_five_is_beatable_by_every_hero() {
+        hill_stretch("Act 5", 262, 9, 289);
+    }
+
+    /// Without the cars the trench cannot be crossed by anyone, so the light rail is really
+    /// what carries you over it (and the proof above really uses it).
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_hills_trench_cannot_be_crossed_without_the_light_rail() {
+        let src = crate::LevelId::Hill.source().replace(['[', ']'], ".");
+        let map = Tilemap::parse(&src).expect("hill without cars");
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 198, 9, Tier::Small);
+            let cfg = Search {
+                width: 300,
+                max_generations: 400,
+                ..Search::default()
+            };
+            assert!(
+                find_run(start, reached_col(228), &cfg).is_none(),
+                "{hero:?} should not clear the trench without the light rail"
+            );
+        }
+    }
+
     // ---- Level 2: The Docks
 
     fn docks() -> Tilemap {
