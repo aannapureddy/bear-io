@@ -1,5 +1,6 @@
 mod audio;
 mod debug;
+mod devices;
 mod map;
 mod render;
 mod screens;
@@ -10,7 +11,7 @@ mod view;
 use bear_core::{
     ambient_cue, cue_for, demo_for, format_time, hero_pose, music_for, Animator, Cue, Demo,
     FixedStepper, Flow, FlowEvent, Hero, HeroPose, Input, Juice, LevelId, Music, Screen, Tilemap,
-    UiInput, World,
+    World,
 };
 use macroquad::prelude::*;
 use view::PixelView;
@@ -43,34 +44,7 @@ fn window_conf() -> Conf {
     }
 }
 
-/// Sample held gameplay keys (WASD or arrows, Space, X).
-fn read_input() -> Input {
-    Input {
-        left: is_key_down(KeyCode::A) || is_key_down(KeyCode::Left),
-        right: is_key_down(KeyCode::D) || is_key_down(KeyCode::Right),
-        jump: is_key_down(KeyCode::Space),
-        x: is_key_down(KeyCode::X),
-        down: is_key_down(KeyCode::S) || is_key_down(KeyCode::Down),
-    }
-}
-
-/// Menu key presses this frame. Confirm is Enter or a click (not Space, which
-/// is jump: confirming with it would hop the hero at spawn).
-fn read_ui() -> UiInput {
-    UiInput {
-        confirm: is_key_pressed(KeyCode::Enter) || is_mouse_button_pressed(MouseButton::Left),
-        left: is_key_pressed(KeyCode::A) || is_key_pressed(KeyCode::Left),
-        right: is_key_pressed(KeyCode::D) || is_key_pressed(KeyCode::Right),
-        up: is_key_pressed(KeyCode::W) || is_key_pressed(KeyCode::Up),
-        down: is_key_pressed(KeyCode::S) || is_key_pressed(KeyCode::Down),
-        replay: is_key_pressed(KeyCode::R),
-        cancel: is_key_pressed(KeyCode::Escape),
-        quit: is_key_pressed(KeyCode::Backspace),
-        watch: is_key_pressed(KeyCode::B),
-        hero_prev: is_key_pressed(KeyCode::Q),
-        hero_next: is_key_pressed(KeyCode::E) || is_key_pressed(KeyCode::Tab),
-    }
-}
+use devices::{input as read_input, ui as read_ui};
 
 /// One run of the level: the world plus its frame pacing.
 struct Game {
