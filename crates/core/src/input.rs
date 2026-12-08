@@ -12,6 +12,8 @@ pub struct Input {
     pub jump: bool,
     /// Character ability (X).
     pub x: bool,
+    /// Duck (S or Down).
+    pub down: bool,
 }
 
 impl Input {
@@ -22,6 +24,7 @@ impl Input {
             right: self.right || other.right,
             jump: self.jump || other.jump,
             x: self.x || other.x,
+            down: self.down || other.down,
         }
     }
 }

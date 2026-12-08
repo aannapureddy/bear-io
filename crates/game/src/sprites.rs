@@ -124,7 +124,7 @@ pub struct Sprites {
     /// One per manifest sheet; `None` if the PNG is not embedded or fails to decode.
     textures: Vec<Option<Texture2D>>,
     /// `hero_clips[hero][tier][pose]`, resolved once.
-    hero_clips: [[[Option<usize>; 7]; 3]; 3],
+    hero_clips: [[[Option<usize>; HeroPose::ALL.len()]; 3]; 3],
     enemy_clips: [[Option<usize>; 14]; 10],
     /// Per boss kind (octopus, geoduck, Rat King), per pose; a kind with no art of its
     /// own uses the octopus's.
@@ -154,7 +154,7 @@ impl Sprites {
                 Some(t)
             })
             .collect();
-        let mut hero_clips = [[[None; 7]; 3]; 3];
+        let mut hero_clips = [[[None; HeroPose::ALL.len()]; 3]; 3];
         for (hi, hero) in Hero::ALL.iter().enumerate() {
             for (ti, tier) in TIERS.iter().enumerate() {
                 for (pi, pose) in HeroPose::ALL.iter().enumerate() {

@@ -19,6 +19,7 @@ Browser build (auto-deployed from `main`): https://aannapureddy.github.io/bear-i
 | Q / E or Tab | On the map and the results screen: swap to the previous / next hero (the three are one family; switch freely between levels) |
 | N (twice) | On the title screen, once you have progress: erase it and start a new game |
 | W / S or arrows | On the map: walk the path to the previous or next level (a level opens when the one before it is cleared) |
+| S or Down | Duck (a lower hitbox that slips under one-tile gaps; you stay low until there is room to stand). Space while ducking stands up and jumps |
 | Space | Jump (hold for height) |
 | X | Your hero's ability: Murpin zaps, Spawn tosses a binky, Bear dashes. The meter in the top-left corner fills as the cooldown ends |
 | Enter or click | Start / confirm |

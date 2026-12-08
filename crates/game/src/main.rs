@@ -50,6 +50,7 @@ fn read_input() -> Input {
         right: is_key_down(KeyCode::D) || is_key_down(KeyCode::Right),
         jump: is_key_down(KeyCode::Space),
         x: is_key_down(KeyCode::X),
+        down: is_key_down(KeyCode::S) || is_key_down(KeyCode::Down),
     }
 }
 
