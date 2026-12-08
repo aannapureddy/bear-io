@@ -338,16 +338,58 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
 
     // Static markers: the "press X" keycaps. Everything else placed by the level
     // (enemies, items, flags, the door) is drawn from live world state below.
-    for s in map.spawns().iter().filter(|s| s.kind == SpawnKind::Hint) {
-        // A keycap with an X, bobbing gently: "press X here".
+    for s in map.spawns().iter().filter(|s| s.kind.is_hint()) {
+        // A keycap bobbing gently: "press this here".
         let bob = ((world.tick() / 20) % 2) as f32;
         let (x, y) = (s.col as f32 * t + 1.0, s.row as f32 * t + 1.0 - bob);
         draw_rectangle(x, y, 14.0, 14.0, Color::new(0.93, 0.91, 0.85, 1.0));
         draw_rectangle(x, y + 12.0, 14.0, 2.0, Color::new(0.60, 0.55, 0.50, 1.0));
-        for k in 0..8 {
-            let k = k as f32;
-            draw_rectangle(x + 3.0 + k, y + 2.0 + k, 1.0, 1.0, BLACK);
-            draw_rectangle(x + 10.0 - k, y + 2.0 + k, 1.0, 1.0, BLACK);
+        let px =
+            |dx: f32, dy: f32, w: f32, h: f32, c: Color| draw_rectangle(x + dx, y + dy, w, h, c);
+        match s.kind {
+            // An S over a down arrow: hold it to crouch.
+            SpawnKind::HintDuck => {
+                for (dx, dy) in [
+                    (2.0, 1.0),
+                    (3.0, 1.0),
+                    (1.0, 2.0),
+                    (2.0, 3.0),
+                    (3.0, 4.0),
+                    (1.0, 5.0),
+                    (2.0, 5.0),
+                ] {
+                    px(dx + 4.0, dy, 1.0, 1.0, BLACK);
+                }
+                px(6.0, 7.0, 2.0, 3.0, BLACK);
+                px(4.0, 9.0, 6.0, 1.0, BLACK);
+                px(5.0, 10.0, 4.0, 1.0, BLACK);
+                px(6.0, 11.0, 2.0, 1.0, BLACK);
+            }
+            // A big down arrow over a bar: S and Space together, falling.
+            SpawnKind::HintPound => {
+                px(6.0, 1.0, 2.0, 5.0, BLACK);
+                px(3.0, 5.0, 8.0, 1.0, BLACK);
+                px(4.0, 6.0, 6.0, 1.0, BLACK);
+                px(5.0, 7.0, 4.0, 1.0, BLACK);
+                px(6.0, 8.0, 2.0, 1.0, BLACK);
+                px(2.0, 10.0, 10.0, 2.0, Color::new(0.30, 0.28, 0.26, 1.0));
+            }
+            // A little umbrella: hold Space while falling.
+            SpawnKind::HintGlide => {
+                let teal = Color::new(0.18, 0.66, 0.72, 1.0);
+                px(3.0, 2.0, 8.0, 2.0, teal);
+                px(2.0, 4.0, 10.0, 2.0, teal);
+                px(1.0, 6.0, 12.0, 1.0, Color::new(0.11, 0.50, 0.56, 1.0));
+                px(6.0, 7.0, 2.0, 4.0, BLACK);
+                px(4.0, 10.0, 3.0, 1.0, BLACK);
+            }
+            _ => {
+                for k in 0..8 {
+                    let k = k as f32;
+                    px(3.0 + k, 2.0 + k, 1.0, 1.0, BLACK);
+                    px(10.0 - k, 2.0 + k, 1.0, 1.0, BLACK);
+                }
+            }
         }
     }
 

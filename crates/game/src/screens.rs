@@ -425,6 +425,12 @@ pub fn draw_pause_overlay() {
         u * 0.032,
         DIM,
     );
+    centered(
+        "S: duck     S + Space in the air: ground-pound     Umbrella: hold Space to glide",
+        h * 0.68,
+        u * 0.03,
+        Color::new(0.55, 0.85, 0.90, 1.0),
+    );
     // Who you will meet (the names live in bear-core, one constant for the pedestrian).
     let names: Vec<&str> = [
         EnemyKind::Crab,

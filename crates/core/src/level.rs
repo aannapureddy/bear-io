@@ -90,6 +90,12 @@ pub enum SpawnKind {
     Umbrella,
     /// An in-world "press X" prompt.
     Hint,
+    /// A "hold S to duck" prompt (`y`).
+    HintDuck,
+    /// A "S + Space in the air to ground-pound" prompt (`z`).
+    HintPound,
+    /// A "hold Space while falling to glide" prompt (`w`).
+    HintGlide,
     /// The boss-arena door (also the boss checkpoint).
     BossDoor,
     /// The boss.
@@ -99,6 +105,16 @@ pub enum SpawnKind {
     DurpinDrop,
     /// One end of a moving platform's track (`[` `]` across, `^` `v` up and down).
     Track,
+}
+
+impl SpawnKind {
+    /// Is this a keycap prompt teaching a control?
+    pub fn is_hint(self) -> bool {
+        matches!(
+            self,
+            SpawnKind::Hint | SpawnKind::HintDuck | SpawnKind::HintPound | SpawnKind::HintGlide
+        )
+    }
 }
 
 /// A moving platform's track: the (column, row) of each end.
@@ -253,6 +269,9 @@ impl Tilemap {
                             'P' => SpawnKind::Binky,
                             'U' => SpawnKind::Umbrella,
                             'x' => SpawnKind::Hint,
+                            'y' => SpawnKind::HintDuck,
+                            'z' => SpawnKind::HintPound,
+                            'w' => SpawnKind::HintGlide,
                             'G' => SpawnKind::BossDoor,
                             'K' => SpawnKind::Boss(BossKind::Octopus),
                             'Q' => SpawnKind::Boss(BossKind::Geoduck),
@@ -396,6 +415,27 @@ mod tests {
 
     fn parse(s: &str) -> Result<Tilemap, LevelError> {
         Tilemap::parse(s)
+    }
+
+    #[test]
+    fn the_hint_legend_has_a_keycap_for_each_control() {
+        let m = parse("Sxyzw.\n######").unwrap();
+        let kinds: Vec<SpawnKind> = m.spawns().iter().map(|s| s.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                SpawnKind::Player,
+                SpawnKind::Hint,
+                SpawnKind::HintDuck,
+                SpawnKind::HintPound,
+                SpawnKind::HintGlide
+            ]
+        );
+        assert!(kinds[1..].iter().all(|k| k.is_hint()));
+        assert!(!SpawnKind::Player.is_hint());
+        // They are scenery: a world built from them has no enemies or items.
+        let w = crate::World::new(m, crate::Hero::Bear);
+        assert!(w.enemies().is_empty() && w.items().is_empty());
     }
 
     #[test]
