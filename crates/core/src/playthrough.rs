@@ -843,6 +843,46 @@ mod tests {
         }
     }
 
+    // ---- Level 4: Beacon Hill
+
+    fn hill() -> Tilemap {
+        Tilemap::parse(crate::LevelId::Hill.source()).expect("level4")
+    }
+
+    /// One stretch of Beacon Hill, by every hero, with no hits. `row` is the standing row of
+    /// the starting column.
+    fn hill_stretch(name: &str, from: i32, row: i32, to: i32) {
+        let map = hill();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, from, row, Tier::Small);
+            let run = find_run(start, reached_col(to), &Search::default())
+                .unwrap_or_else(|| panic!("{hero:?} cannot clear Beacon Hill {name}"));
+            println!(
+                "Hill {name}, {hero:?}: {:.1} s, {} beans",
+                secs(run.frames),
+                run.beans
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn hill_act_one_is_beatable_by_every_hero() {
+        hill_stretch("Act 1", 3, 9, 68);
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn hill_act_two_is_beatable_by_every_hero() {
+        hill_stretch("Act 2", 68, 9, 138);
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn hill_act_three_is_beatable_by_every_hero() {
+        hill_stretch("Act 3", 138, 9, 198);
+    }
+
     // ---- Level 2: The Docks
 
     fn docks() -> Tilemap {
