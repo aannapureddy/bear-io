@@ -58,6 +58,12 @@ pub struct RunStats {
     pub finds: u8,
     /// How many golden finds the level hides.
     pub finds_total: u8,
+    /// Hits taken (a lost tier or death) before the boss's door was crossed, and inside the
+    /// arena; and deaths either side (a pit is a death with no hit).
+    pub hits_before_boss: u32,
+    pub hits_in_boss: u32,
+    pub deaths_before_boss: u32,
+    pub deaths_in_boss: u32,
 }
 
 /// Beans a Golden Bean is worth, on top of being a find.
@@ -99,6 +105,9 @@ pub struct World {
     golden: Vec<(i32, i32)>,
     /// Golden finds picked up, one bit each.
     finds: u8,
+    /// Hits and deaths before and inside the boss arena (see [`RunStats`]).
+    hits_split: [u32; 2],
+    deaths_split: [u32; 2],
     /// Frames until respawn while dead.
     dead_timer: Option<u16>,
     crates: Vec<CrateState>,
@@ -220,6 +229,8 @@ impl World {
             beans: 0,
             golden,
             finds: 0,
+            hits_split: [0; 2],
+            deaths_split: [0; 2],
             movers: map
                 .tracks()
                 .iter()
@@ -328,6 +339,10 @@ impl World {
             deaths: self.deaths,
             finds: self.finds,
             finds_total: self.golden.len() as u8,
+            hits_before_boss: self.hits_split[0],
+            hits_in_boss: self.hits_split[1],
+            deaths_before_boss: self.deaths_split[0],
+            deaths_in_boss: self.deaths_split[1],
         }
     }
 
@@ -464,10 +479,15 @@ impl World {
         if self.is_dead() {
             return events;
         }
+        let arena = usize::from(self.door.is_some_and(|d| d.crossed));
         match self.player.hurt(&self.tuning) {
             Hurt::Ignored => {}
-            Hurt::Shrunk => events.push(Event::Hurt),
+            Hurt::Shrunk => {
+                self.hits_split[arena] += 1;
+                events.push(Event::Hurt);
+            }
             Hurt::Died => {
+                self.hits_split[arena] += 1;
                 events.push(Event::Hurt);
                 let frames = self.tuning.death_frames;
                 self.die(&mut events, frames);
@@ -569,6 +589,7 @@ impl World {
     fn die(&mut self, events: &mut Events, frames: u16) {
         events.push(Event::Died);
         self.deaths += 1;
+        self.deaths_split[usize::from(self.door.is_some_and(|d| d.crossed))] += 1;
         self.dead_timer = Some(frames);
     }
 
@@ -3055,6 +3076,38 @@ mod tests {
             },
         );
         assert_eq!(w.finds(), (0b1, 1));
+    }
+
+    // ---- Run stats for badges
+
+    #[test]
+    fn hits_and_deaths_are_counted_before_the_boss_door_and_inside_the_arena() {
+        let mut w = arena();
+        start_fight(&mut w); // through the door: inside the arena from here
+        let before = w.stats();
+        assert_eq!((before.hits_before_boss, before.hits_in_boss), (0, 0));
+        let mut level = world_from(&["S.......", "########"]);
+        level.set_player_tier(Tier::Big);
+        level.hurt_player();
+        assert_eq!(
+            (level.stats().hits_before_boss, level.stats().hits_in_boss),
+            (1, 0),
+            "no door crossed yet: before the boss"
+        );
+        // A hit while invulnerable does not count again.
+        level.hurt_player();
+        assert_eq!(level.stats().hits_before_boss, 1);
+        w.hurt_player();
+        w.hurt_player();
+        let after = w.stats();
+        assert_eq!(after.hits_in_boss, 1, "{after:?}");
+        assert_eq!(after.deaths_in_boss, 1, "a Small hero's hit is a death");
+        assert_eq!(after.hits_before_boss, 0);
+        // Deaths: a pit before the door counts before.
+        let mut pit = settled(pit_world());
+        step_until(&mut pit, &RIGHT, Event::Died, 200);
+        assert_eq!(pit.stats().deaths_before_boss, 1);
+        assert_eq!(pit.stats().deaths_in_boss, 0);
     }
 
     // ---- Golden finds

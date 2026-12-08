@@ -175,6 +175,10 @@ A better medal brings the lesser ones with it. Bonking pedestrians drops extra b
 
 Up to four per level (`MAX_FINDS`, one save bit each, numbered in map order). Never needed to finish; each is worth `GOLDEN_BEANS` = 5 beans and is remembered per level across runs (finds from different runs add up). The reachability test in `levels.rs` requires every one to be within a sure jump of a floor. The HUD shows found/total once a level hides any, and the results screen lists them.
 
+## Badges: `crates/core/src/badges.rs`
+
+Three global badges, kept forever and announced on the results screen the first time they are earned: **Flawless Burper** (boss beaten without a hit or death inside the arena), **Clean Commute** (reached the boss door from the start with no hit or death), **Gentle Neighbour** (level won with zero bonks). A pit counts as a death, not a hit. The save line is `badges=<bits>`.
+
 ## Secret walls: `s` in a level
 
 A tile that looks like plain wall (with hairline cracks) and breaks to any dash (even Bear's plain one) or to a ground-pound landing on top of it. Use it to seal a nook holding a Golden Bean. The reachability test treats a find in a sealed nook (up to 60 open cells) as reachable only when a secret wall borders the nook and a hero can stand next to it, or on top of it, from outside; a find buried with no such door fails the test.
