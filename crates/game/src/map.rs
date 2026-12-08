@@ -324,7 +324,9 @@ pub fn draw_map(
         let ticks = if chosen { (t * 60.0) as u64 } else { 0 };
         sprites.draw_portrait(other, ticks, x, bottom - u * 0.008, u * 0.075);
     }
-    let panel_y = ay + ah + h * 0.025;
+    // With the touch buttons along the bottom edge the panel rides a little higher.
+    let touch = crate::devices::touch_mode();
+    let panel_y = ay + ah + h * 0.025 - if touch { h * 0.065 } else { 0.0 };
     draw_rectangle(
         w * 0.1,
         panel_y,
@@ -376,14 +378,16 @@ pub fn draw_map(
         u * 0.034,
         if state == Look::Locked { DIM } else { CLEARED },
     );
-    centered(
-        if can_watch && state != Look::Locked {
-            "A / D or W / S: choose   Q / E: swap hero   Enter: play   B: watch the bot   Esc: back"
-        } else {
-            "A / D or W / S: choose    Q / E: swap hero    Enter: play    Esc: back"
-        },
-        h * 0.985,
-        u * 0.03,
-        DIM,
-    );
+    if !touch {
+        centered(
+            if can_watch && state != Look::Locked {
+                "A / D or W / S: choose   Q / E: swap hero   Enter: play   B: watch the bot   Esc: back"
+            } else {
+                "A / D or W / S: choose    Q / E: swap hero    Enter: play    Esc: back"
+            },
+            h * 0.985,
+            u * 0.03,
+            DIM,
+        );
+    }
 }

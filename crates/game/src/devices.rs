@@ -8,11 +8,30 @@ use std::cell::Cell;
 use bear_core::flow::UiInput;
 use bear_core::input::Input;
 use bear_core::pad::{merge_ui, PadState, TouchState};
+use bear_core::touch::{self, Layer};
 use macroquad::prelude::*;
 
 thread_local! {
     static PREV_PAD: Cell<PadState> = Cell::new(PadState::default());
     static PREV_TOUCH: Cell<TouchState> = Cell::new(TouchState::default());
+    /// Set once a finger has touched the screen (or by BEARIO_TOUCH=1, which makes the mouse
+    /// act as a finger, for trying the overlay on a desktop).
+    static TOUCH_MODE: Cell<bool> = Cell::new(std::env::var_os("BEARIO_TOUCH").is_some());
+    static LAYER: Cell<Layer> = const { Cell::new(Layer::Title) };
+}
+
+/// Tell the touch layer which screen is showing and notice the first touch. Call once a frame,
+/// before reading input.
+pub fn begin_frame(layer: Layer) {
+    LAYER.with(|l| l.set(layer));
+    if !touches().is_empty() {
+        TOUCH_MODE.with(|t| t.set(true));
+    }
+}
+
+/// Is the touch overlay in use?
+pub fn touch_mode() -> bool {
+    TOUCH_MODE.with(Cell::get)
 }
 
 /// The controller right now (the first one connected), or all-up when there is none.
@@ -83,9 +102,56 @@ fn read_pad() -> PadState {
     }
 }
 
-/// The on-screen buttons right now. (Filled in once touch controls exist.)
+/// Every finger on the screen, in window pixels (the mouse counts as one in touch mode, which
+/// is also how a desktop trial with BEARIO_TOUCH works; on a phone it repeats a finger).
+fn finger_points() -> Vec<(f32, f32)> {
+    let mut pts: Vec<(f32, f32)> = touches()
+        .iter()
+        .filter(|t| !matches!(t.phase, TouchPhase::Ended | TouchPhase::Cancelled))
+        .map(|t| (t.position.x, t.position.y))
+        .collect();
+    if is_mouse_button_down(MouseButton::Left) {
+        pts.push(mouse_position());
+    }
+    pts
+}
+
+/// The on-screen buttons being touched right now (none unless in touch mode).
 fn read_touch() -> TouchState {
-    TouchState::default()
+    if !touch_mode() {
+        return TouchState::default();
+    }
+    let layer = LAYER.with(Cell::get);
+    touch::pressed(layer, screen_width(), screen_height(), &finger_points())
+}
+
+/// Draw the touch buttons for `layer` (only in touch mode), lit while pressed.
+pub fn draw_touch(layer: Layer) {
+    if !touch_mode() {
+        return;
+    }
+    let (w, h) = (screen_width(), screen_height());
+    let pts = finger_points();
+    for (button, r) in touch::buttons(layer, w, h) {
+        let down = pts.iter().any(|p| r.contains(*p));
+        let fill = if down {
+            Color::new(1.0, 0.85, 0.3, 0.55)
+        } else {
+            Color::new(1.0, 1.0, 1.0, 0.18)
+        };
+        draw_rectangle(r.x, r.y, r.w, r.h, fill);
+        draw_rectangle_lines(r.x, r.y, r.w, r.h, 3.0, Color::new(1.0, 1.0, 1.0, 0.55));
+        let label = button.label();
+        let size = (r.h * 0.42).min(r.w * 0.7 / label.len().max(1) as f32 * 1.6);
+        let m = measure_text(label, None, size as u16, 1.0);
+        draw_text(
+            label,
+            r.x + (r.w - m.width) / 2.0,
+            r.y + (r.h + m.height) / 2.0,
+            size,
+            Color::new(1.0, 1.0, 1.0, 0.9),
+        );
+    }
 }
 
 /// Holding the pad's right shoulder fast-forwards the bot's demo (F on the keyboard).
@@ -110,7 +176,9 @@ pub fn input() -> Input {
 /// which is jump: confirming with it would hop the hero at spawn). Call once per frame.
 pub fn ui() -> UiInput {
     let keys = UiInput {
-        confirm: is_key_pressed(KeyCode::Enter) || is_mouse_button_pressed(MouseButton::Left),
+        // With the touch overlay up, a tap means the button under it, not "confirm".
+        confirm: is_key_pressed(KeyCode::Enter)
+            || (!touch_mode() && is_mouse_button_pressed(MouseButton::Left)),
         left: is_key_pressed(KeyCode::A) || is_key_pressed(KeyCode::Left),
         right: is_key_pressed(KeyCode::D) || is_key_pressed(KeyCode::Right),
         up: is_key_pressed(KeyCode::W) || is_key_pressed(KeyCode::Up),

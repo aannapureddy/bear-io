@@ -34,6 +34,7 @@ pub mod rules;
 pub mod save;
 pub mod sound;
 pub mod stepper;
+pub mod touch;
 pub mod world;
 
 pub use abilities::{cooldown_frames, AbilityState};
