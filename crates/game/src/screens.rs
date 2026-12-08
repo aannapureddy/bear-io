@@ -154,13 +154,26 @@ pub fn draw_death_line(deaths: u32, level: LevelId) {
 }
 
 /// The win screen: how the run went.
+/// Progress shown under a result: golden beans for the level and levels cleared overall.
+#[derive(Clone, Copy)]
+pub struct Progress {
+    /// Levels cleared in all.
+    pub cleared: usize,
+    /// Finds in the save for this level, counting this run's.
+    pub saved: u32,
+    /// How many the level hides (nothing is shown when it is none).
+    pub total: u8,
+    /// Found for the first time on this run.
+    pub fresh: u32,
+}
+
 pub fn draw_results(
     hero: Hero,
     level: LevelId,
     s: RunStats,
     best: Option<u64>,
     new_best: bool,
-    cleared: usize,
+    progress: Progress,
     sprites: &Sprites,
 ) {
     clear_background(BACKDROP);
@@ -210,6 +223,31 @@ pub fn draw_results(
             &text,
             h * 0.57 + 4.0 * u * 0.058 + u * 0.005,
             u * 0.05,
+            color,
+        );
+    }
+    let finds = progress;
+    let cleared = progress.cleared;
+    if finds.total > 0 {
+        let gold = Color::new(1.0, 0.85, 0.25, 1.0);
+        let (text, color) = if finds.fresh > 0 {
+            (
+                format!(
+                    "GOLDEN BEANS  {} of {}  (+{} NEW)",
+                    finds.saved, finds.total, finds.fresh
+                ),
+                gold,
+            )
+        } else {
+            (
+                format!("Golden beans  {} of {}", finds.saved, finds.total),
+                DIM,
+            )
+        };
+        centered(
+            &text,
+            h * 0.57 + 4.0 * u * 0.058 + u * 0.058,
+            u * 0.036,
             color,
         );
     }

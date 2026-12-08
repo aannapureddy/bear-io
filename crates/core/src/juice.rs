@@ -164,6 +164,10 @@ impl Juice {
                     self.freeze(STOP_STOMP);
                 }
                 Event::Bean => self.burst(chest, Spark::Glint, 4, 26.0, 12.0, 16),
+                Event::Find => {
+                    self.burst(chest, Spark::Glint, 16, 70.0, 26.0, 30);
+                    self.burst(chest, Spark::Star, 6, 50.0, 22.0, 26);
+                }
                 Event::PowerUp(_) => self.burst(chest, Spark::Glint, 12, 52.0, 20.0, 26),
                 Event::CrateOpened | Event::CrateBroken => {
                     self.burst(chest, Spark::Dust, 7, 40.0, 14.0, 18);

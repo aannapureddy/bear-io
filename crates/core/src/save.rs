@@ -15,7 +15,8 @@ const N: usize = LevelId::ALL.len();
 
 /// Most beans a level can record, golden finds per level and medal bits (see [`Save`]).
 const MAX_BEANS: u32 = 9_999;
-const MAX_FINDS: u8 = 99;
+/// Golden finds are one bit each: up to four per level.
+const MAX_FINDS: u8 = 0b1111;
 const MAX_MEDALS: u8 = 0b11_1111;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -30,7 +31,7 @@ pub struct Save {
     best_beans: [u32; N],
     /// Levels beaten at least once.
     cleared: [bool; N],
-    /// Golden finds found in each level (the collectibles epic fills this in).
+    /// Golden finds found in each level, one bit per find (in the order they sit in the map).
     finds: [u8; N],
     /// Medals earned in each level, one bit each (bronze/silver/gold for beans and time).
     medals: [u8; N],
@@ -184,18 +185,23 @@ impl Save {
         level.index() < self.unlocked_count(all)
     }
 
-    /// Golden finds found in `level`.
+    /// Golden find bits found in `level`.
     pub fn finds_for(&self, level: LevelId) -> u8 {
         self.finds[slot(level)]
     }
 
-    /// Remember a find count for `level` (never goes down); true if it changed.
+    /// How many golden finds `level` has given up so far.
+    pub fn find_count(&self, level: LevelId) -> u32 {
+        self.finds[slot(level)].count_ones()
+    }
+
+    /// Add find bits for `level` (finds are never lost, and finds from different runs add
+    /// up); true if any were new.
     pub fn record_finds(&mut self, level: LevelId, found: u8) -> bool {
         let slot = &mut self.finds[slot(level)];
-        let found = found.min(MAX_FINDS);
-        let changed = found > *slot;
-        *slot = (*slot).max(found);
-        changed
+        let new = found & MAX_FINDS & !*slot;
+        *slot |= new;
+        new != 0
     }
 
     /// Medal bits earned in `level`.
@@ -450,11 +456,21 @@ mod tests {
     #[test]
     fn finds_and_medals_only_ever_grow_and_are_bounded() {
         let mut s = Save::default();
-        assert!(s.record_finds(LevelId::Docks, 2));
-        assert!(!s.record_finds(LevelId::Docks, 1), "never goes down");
-        assert_eq!(s.finds_for(LevelId::Docks), 2);
+        assert!(s.record_finds(LevelId::Docks, 0b10));
+        assert!(!s.record_finds(LevelId::Docks, 0b10), "nothing new");
+        assert!(
+            s.record_finds(LevelId::Docks, 0b01),
+            "another run finds the other one"
+        );
+        assert_eq!(s.finds_for(LevelId::Docks), 0b11);
+        assert_eq!(s.find_count(LevelId::Docks), 2);
+        assert!(!s.record_finds(LevelId::Docks, 0b0), "never goes down");
         assert!(s.record_finds(LevelId::Docks, 255));
-        assert_eq!(s.finds_for(LevelId::Docks), MAX_FINDS);
+        assert_eq!(
+            s.finds_for(LevelId::Docks),
+            MAX_FINDS,
+            "unknown bits are refused"
+        );
         assert!(s.add_medals(LevelId::Docks, 0b101));
         assert!(!s.add_medals(LevelId::Docks, 0b001));
         assert!(s.add_medals(LevelId::Docks, 0b010));
@@ -465,7 +481,7 @@ mod tests {
         );
         assert_eq!(Save::parse(&s.to_text()), s);
         // Out-of-range values in a file are ignored.
-        let bad = Save::parse("finds1=100\nmedals1=64\nbeans1=10000\ncleared1=yes\n");
+        let bad = Save::parse("finds1=16\nmedals1=64\nbeans1=10000\ncleared1=yes\n");
         assert_eq!(bad, Save::default());
     }
 

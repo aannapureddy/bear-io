@@ -211,6 +211,8 @@ async fn main() {
         flow.level = level;
     }
     let mut new_best = false;
+    // Golden finds this win turned up for the first time (bits), for the results screen.
+    let mut new_finds = 0u8;
     let mut game: Option<Game> = None;
     let mut show_debug = false;
     let mut audio = audio::Audio::new();
@@ -381,7 +383,9 @@ async fn main() {
                     let stats = g.world.stats();
                     let record = save.record_run(g.level, stats.frames, stats.beans);
                     new_best = record.time;
-                    if record.changed() {
+                    new_finds = stats.finds & !save.finds_for(g.level);
+                    let found_more = save.record_finds(g.level, stats.finds);
+                    if record.changed() || found_more {
                         storage::store(&save);
                     }
                     flow.win();
@@ -411,7 +415,12 @@ async fn main() {
                 g.world.stats(),
                 save.best_for(flow.level),
                 new_best,
-                save.cleared_count(),
+                screens::Progress {
+                    cleared: save.cleared_count(),
+                    saved: save.find_count(flow.level),
+                    total: g.world.finds().1,
+                    fresh: new_finds.count_ones(),
+                },
                 &sprites,
             ),
             (Screen::Results, None) => screens::draw_title(visits, flow.level, None, false),
