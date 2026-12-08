@@ -714,6 +714,36 @@ impl World {
         }
     }
 
+    /// A ground-pound hits the floor: whatever is fragile under the feet breaks, and small
+    /// things standing close by are stunned or knocked out (the boss is not shaken).
+    fn pound_shockwave(&mut self, events: &mut Events) {
+        events.push(Event::Pound);
+        let body = self.player.aabb();
+        let t = TILE as f32;
+        let eps = 0.01;
+        let row = ((body.bottom() + 0.5) / t).floor() as i32;
+        let (c0, c1) = (
+            (body.x / t).floor() as i32,
+            ((body.right() - eps) / t).floor() as i32,
+        );
+        for c in c0..=c1 {
+            if self.map.tile_at(c, row) == Tile::Fragile {
+                self.map.set_tile(c, row, Tile::Empty);
+                events.push(Event::CrateBroken);
+            }
+        }
+        let centre = body.x + body.w / 2.0;
+        for i in 0..self.enemies.len() {
+            let e = self.enemies[i].aabb();
+            let near = (e.x + e.w / 2.0 - centre).abs() <= abilities::POUND_REACH + e.w / 2.0;
+            let on_the_floor = (e.bottom() - body.bottom()).abs() <= abilities::POUND_BAND;
+            if near && on_the_floor {
+                let effect = rules::resolve_attack(Attack::Ability, self.enemies[i].target());
+                self.apply_effect(i, effect, centre, events);
+            }
+        }
+    }
+
     /// Spawn's Binky Toss: one binky, or a fan of three when powered.
     fn toss(&mut self, powered: bool) {
         let shots = abilities::toss_shots(self.player.aabb(), self.player.facing, powered);
@@ -933,6 +963,9 @@ impl World {
             }
             if player.bumped_head {
                 self.bump_crate(&mut events);
+            }
+            if player.pound_landed {
+                self.pound_shockwave(&mut events);
             }
             if player.binky_ended {
                 events.push(Event::BinkyEnded);
@@ -2810,6 +2843,81 @@ mod tests {
         advance(&mut w, 120, &right);
         assert_eq!(w.map().tile_at(2, 0), Tile::Fragile);
         assert!(w.player().aabb().right() <= 2.0 * 16.0 + 0.01);
+    }
+
+    // ---- Ground-pound
+
+    const POUND_IN: Input = Input {
+        down: true,
+        jump: true,
+        left: false,
+        right: false,
+        x: false,
+    };
+
+    /// Pound once the hero has been airborne for a while, then fall until something is hit.
+    fn pound_down(w: &mut World) -> Events {
+        advance(w, 12, &Input::default());
+        let mut all = w.step(&POUND_IN);
+        for _ in 0..60 {
+            all.extend(w.step(&Input {
+                down: true,
+                ..Input::default()
+            }));
+            if all.contains(&Event::Pound) || all.contains(&Event::Stomp) {
+                break;
+            }
+        }
+        all
+    }
+
+    #[test]
+    fn a_pound_smashes_the_fragile_crate_under_the_feet() {
+        let mut w = world_from(&[
+            "..S.....", "........", "........", "........", "..b.....", "########",
+        ]);
+        let ev = pound_down(&mut w);
+        assert_eq!(count(&ev, Event::Pound), 1);
+        assert_eq!(count(&ev, Event::CrateBroken), 1);
+        assert_eq!(w.map().tile_at(2, 4), Tile::Empty);
+        // Without a pound the crate stays put and the hero just lands on it.
+        let mut plain = world_from(&[
+            "..S.....", "........", "........", "........", "..b.....", "########",
+        ]);
+        let ev = advance(&mut plain, 90, &Input::default());
+        assert!(!ev.contains(&Event::CrateBroken));
+        assert_eq!(plain.map().tile_at(2, 4), Tile::Fragile);
+    }
+
+    #[test]
+    fn a_pound_onto_a_crab_is_a_stomp_with_a_bounce() {
+        let mut w = crab_world(2);
+        let c = w.enemies()[0].center();
+        w.player_mut_for_test().pos = crate::Vec2::new(c.x - 7.0, c.y - 100.0);
+        let ev = pound_down(&mut w);
+        assert_eq!(count(&ev, Event::Stomp), 1);
+        assert!(w.enemies()[0].is_defeated());
+        assert!(!w.player().is_pounding(), "a stomp ends the pound");
+        assert!(w.player().vel.y < 0.0, "bounced");
+    }
+
+    #[test]
+    fn the_shockwave_flattens_a_crab_standing_beside_the_landing_spot() {
+        let mut w = crab_world(2);
+        let c = w.enemies()[0].center();
+        w.player_mut_for_test().pos = crate::Vec2::new(c.x - 7.0 - 24.0, c.y - 100.0);
+        let ev = pound_down(&mut w);
+        assert_eq!(count(&ev, Event::Pound), 1);
+        assert_eq!(count(&ev, Event::Stomp), 0, "landed beside it, not on it");
+        assert_eq!(count(&ev, Event::Defeat), 1, "the shockwave got it");
+        assert!(!ev.contains(&Event::Hurt));
+        // Too far away to feel it.
+        let mut far = crab_world(2);
+        let c = far.enemies()[0].center();
+        far.player_mut_for_test().pos = crate::Vec2::new(c.x - 7.0 - 80.0, c.y - 100.0);
+        let ev = pound_down(&mut far);
+        assert_eq!(count(&ev, Event::Pound), 1);
+        assert!(!far.enemies()[0].is_defeated());
     }
 
     // ---- Run stats

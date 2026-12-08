@@ -57,6 +57,7 @@ const WAVS: &[(&str, &[u8])] = &[
     wav!("respawn"),
     wav!("crate_open"),
     wav!("crate_break"),
+    wav!("pound"),
     wav!("boss_hit"),
     wav!("boss_phase"),
     wav!("boss_defeated"),

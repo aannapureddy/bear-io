@@ -60,6 +60,8 @@ pub struct Tuning {
     pub slow_factor: f32,
     /// Walking speed multiplier while ducking.
     pub duck_speed_factor: f32,
+    /// Fall speed of a ground-pound (px/s), faster than ordinary terminal speed.
+    pub pound_speed: f32,
 }
 
 impl Default for Tuning {
@@ -84,6 +86,7 @@ impl Default for Tuning {
             slow_frames: 120,
             slow_factor: 0.5,
             duck_speed_factor: 0.5,
+            pound_speed: 420.0,
         }
     }
 }
@@ -157,6 +160,10 @@ pub struct PlayerEvents {
     pub bumped_head: bool,
     /// Baby Binky invincibility ran out this step.
     pub binky_ended: bool,
+    /// A ground-pound began this step.
+    pub pound_started: bool,
+    /// A ground-pound hit the floor this step (the shockwave is the world's to deal with).
+    pub pound_landed: bool,
 }
 
 /// An in-progress Coffee Dash.
@@ -188,6 +195,8 @@ pub struct Player {
     /// Crouching: a lower hitbox that fits under one-tile gaps. Stays on while there is no
     /// headroom to stand, so the player can never be pushed into a ceiling.
     ducking: bool,
+    /// Dropping fast with S + Space in the air: no steering until something is hit.
+    pounding: bool,
     /// The one air-dash allowed per landing has been spent.
     air_dash_used: bool,
     /// Velocity, px/s (y grows downward).
@@ -230,6 +239,7 @@ impl Player {
             dash: None,
             air_dash_used: false,
             ducking: false,
+            pounding: false,
             vel: Vec2::default(),
             on_ground: false,
             facing: 1,
@@ -311,6 +321,11 @@ impl Player {
         self.invuln
     }
 
+    /// Mid ground-pound?
+    pub fn is_pounding(&self) -> bool {
+        self.pounding
+    }
+
     /// Is the player crouching?
     pub fn is_ducking(&self) -> bool {
         self.ducking
@@ -329,7 +344,7 @@ impl Player {
     /// Crouch while S is held on the ground; stand when it is released or Space is pressed,
     /// as soon as the standing hitbox fits (so a tunnel keeps you low).
     fn update_duck(&mut self, map: &Tilemap, input: &Input) {
-        if input.down && self.on_ground && !self.ducking && self.dash.is_none() {
+        if input.down && !input.jump && self.on_ground && !self.ducking && self.dash.is_none() {
             self.ducking = true;
             let want = self.wanted_size();
             if want.y < self.size.y {
@@ -438,6 +453,7 @@ impl Player {
             t.stomp_bounce
         };
         // Only a held bounce is cuttable; a plain bounce must not be halved next step.
+        self.pounding = false;
         self.rising = jump_held;
         self.on_ground = false;
         self.since_grounded = NEVER;
@@ -504,6 +520,22 @@ impl Player {
             return self.step_dash(map, dash, t);
         }
 
+        // Ground-pound: S plus a fresh Space press in the air (not within coyote time, where
+        // Space is an ordinary jump).
+        if !self.on_ground
+            && !self.pounding
+            && self.since_grounded > t.coyote_frames
+            && input.down
+            && input.jump
+            && !prev.jump
+        {
+            self.pounding = true;
+            self.rising = false;
+            // The press is spent here, so it cannot buffer a jump for the landing.
+            self.since_press = NEVER;
+            events.pound_started = true;
+        }
+
         // 1. Horizontal: accelerate toward the held direction, else friction to a stop.
         let dir = f32::from(i8::from(input.right) - i8::from(input.left));
         if dir != 0.0 {
@@ -520,6 +552,9 @@ impl Player {
             top_speed *= t.duck_speed_factor;
         }
         self.vel.x = approach(self.vel.x, dir * top_speed, rate * DT);
+        if self.pounding {
+            self.vel.x = 0.0;
+        }
 
         // 2. Jump: buffered press + (grounded or within coyote time).
         if input.jump && !prev.jump {
@@ -548,8 +583,15 @@ impl Player {
         }
 
         // 4. Gravity, velocity-Verlet (exact for constant g), capped at terminal speed.
-        let dy = ((self.vel.y + 0.5 * t.gravity * DT) * DT).min(t.max_fall * DT);
-        self.vel.y = (self.vel.y + t.gravity * DT).min(t.max_fall);
+        let (dy, vy) = if self.pounding {
+            (t.pound_speed * DT, t.pound_speed)
+        } else {
+            (
+                ((self.vel.y + 0.5 * t.gravity * DT) * DT).min(t.max_fall * DT),
+                (self.vel.y + t.gravity * DT).min(t.max_fall),
+            )
+        };
+        self.vel.y = vy;
 
         // 5. Move and collide, then react to what we hit.
         let moved = move_and_collide(map, self.aabb(), Vec2::new(self.vel.x * DT, dy));
@@ -568,6 +610,10 @@ impl Player {
         self.on_ground = moved.hits.down;
         if self.on_ground {
             self.air_dash_used = false;
+            if self.pounding {
+                self.pounding = false;
+                events.pound_landed = true;
+            }
         }
 
         // 6. Timers.
@@ -610,6 +656,7 @@ mod tests {
         assert_eq!(t.binky_frames, 600, "10 s");
         assert_eq!((t.slow_frames, t.slow_factor), (120, 0.5));
         assert_eq!((DUCK_HEIGHT, t.duck_speed_factor), (12.0, 0.5));
+        assert_eq!(t.pound_speed, 420.0);
         assert_eq!((t.death_frames, t.pit_respawn_frames), (45, 15));
         assert_eq!(t.hurt_invuln_frames, 90);
     }
@@ -1240,6 +1287,101 @@ mod tests {
         s.run(30, NONE);
         s.step(JUMP);
         assert!(s.p.vel.y < 0.0);
+    }
+
+    const POUND: Input = Input {
+        down: true,
+        jump: true,
+        ..NONE
+    };
+
+    /// A hero high above the floor, falling (coyote time long gone).
+    fn falling() -> Sim {
+        let mut s = Sim::flat(14);
+        s.p.pos.y -= 70.0;
+        s.run(12, NONE);
+        assert!(!s.p.on_ground);
+        s
+    }
+
+    #[test]
+    fn s_plus_a_fresh_space_press_in_the_air_starts_a_fast_drop_with_no_steering() {
+        let mut s = falling();
+        let ev = s.step(POUND);
+        assert!(ev.pound_started && s.p.is_pounding());
+        assert!(
+            s.p.vel.y >= s.t.pound_speed - 0.01,
+            "dropping at {}",
+            s.p.vel.y
+        );
+        assert!(
+            s.p.vel.y > s.t.max_fall,
+            "faster than ordinary terminal speed"
+        );
+        let x = s.p.pos.x;
+        s.run(
+            3,
+            Input {
+                right: true,
+                ..POUND
+            },
+        );
+        assert_eq!(s.p.pos.x, x, "no steering while pounding");
+        let mut landed = false;
+        for _ in 0..40 {
+            landed |= s.step(DOWN).pound_landed;
+            if landed {
+                break;
+            }
+        }
+        assert!(landed && !s.p.is_pounding() && s.p.on_ground);
+    }
+
+    #[test]
+    fn a_pound_needs_s_a_new_press_and_the_air() {
+        // Space held from before: not a new press.
+        let mut s = falling();
+        s.step(Input { jump: true, ..NONE });
+        let ev = s.step(POUND);
+        assert!(!ev.pound_started, "Space was already down");
+        // S not held: nothing.
+        let mut s = falling();
+        assert!(!s.step(JUMP).pound_started);
+        // On the ground: an ordinary jump, not a pound.
+        let mut s = Sim::flat(10);
+        s.settle();
+        let ev = s.step(POUND);
+        assert!(!ev.pound_started && ev.jumped);
+        // Within coyote time after a ledge: still an ordinary jump.
+        let mut s = Sim::new(&["S.......", "####....", "........", "........", "########"]);
+        s.settle();
+        for _ in 0..200 {
+            s.step(RIGHT);
+            if !s.p.on_ground {
+                break;
+            }
+        }
+        assert!(!s.p.on_ground, "walked off the ledge");
+        let ev = s.step(POUND);
+        assert!(!ev.pound_started && ev.jumped, "coyote jump wins");
+    }
+
+    #[test]
+    fn a_pound_does_not_buffer_a_jump_for_the_landing() {
+        let mut s = Sim::flat(8);
+        s.p.pos.y -= 20.0;
+        s.run(12, NONE);
+        let ev = s.step(POUND);
+        assert!(ev.pound_started);
+        for _ in 0..30 {
+            s.step(DOWN);
+            if s.p.on_ground {
+                break;
+            }
+        }
+        assert!(s.p.on_ground);
+        s.step(DOWN);
+        assert!(s.p.on_ground, "landing did not trigger a jump");
     }
 
     #[test]

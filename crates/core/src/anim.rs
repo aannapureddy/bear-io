@@ -393,7 +393,8 @@ pub fn hero_pose(p: &Player, ability: &AbilityState, hero: Hero, hurt_invuln: u1
         && !ability.is_ready()
     {
         HeroPose::Cast
-    } else if p.is_ducking() {
+    } else if p.is_ducking() || p.is_pounding() {
+        // A pound drops tucked into a ball, the same squashed pose as a duck.
         HeroPose::Duck
     } else if !p.on_ground {
         if p.vel.y < 0.0 {

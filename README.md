@@ -20,6 +20,7 @@ Browser build (auto-deployed from `main`): https://aannapureddy.github.io/bear-i
 | N (twice) | On the title screen, once you have progress: erase it and start a new game |
 | W / S or arrows | On the map: walk the path to the previous or next level (a level opens when the one before it is cleared) |
 | S or Down | Duck (a lower hitbox that slips under one-tile gaps; you stay low until there is room to stand). Space while ducking stands up and jumps |
+| S + Space (in the air) | Ground-pound: drop fast, stomp what is below, smash fragile crates under you, and stun small things standing beside the landing |
 | Space | Jump (hold for height) |
 | X | Your hero's ability: Murpin zaps, Spawn tosses a binky, Bear dashes. The meter in the top-left corner fills as the cooldown ends |
 | Enter or click | Start / confirm |
