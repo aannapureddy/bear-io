@@ -5,6 +5,7 @@
 
 pub mod abilities;
 pub mod anim;
+pub mod badges;
 pub mod boss;
 pub mod camera;
 pub mod collide;

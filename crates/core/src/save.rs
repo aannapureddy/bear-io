@@ -35,6 +35,8 @@ pub struct Save {
     finds: [u8; N],
     /// Medals earned in each level, one bit each (bronze/silver/gold for beans and time).
     medals: [u8; N],
+    /// Badges earned anywhere, one bit each (see [`crate::badges`]).
+    badges: u8,
 }
 
 /// What a finished run changed in the save.
@@ -88,6 +90,15 @@ impl Save {
                     save.hero = Hero::ALL.into_iter().find(|h| hero_key(*h) == value);
                 }
                 "level" => save.level = LevelId::from_key(value),
+                "badges" => {
+                    if let Some(n) = value
+                        .parse::<u8>()
+                        .ok()
+                        .filter(|n| *n <= crate::badges::ALL_BITS)
+                    {
+                        save.badges = n;
+                    }
+                }
                 "best" => save.set_best(0, value),
                 _ => {
                     if let Some(level) = keyed(key, "best") {
@@ -127,6 +138,9 @@ impl Save {
         }
         if let Some(l) = self.level {
             out += &format!("level={}\n", l.key());
+        }
+        if self.badges > 0 {
+            out += &format!("badges={}\n", self.badges);
         }
         for level in LevelId::ALL {
             let i = slot(level);
@@ -201,6 +215,18 @@ impl Save {
         let slot = &mut self.finds[slot(level)];
         let new = found & MAX_FINDS & !*slot;
         *slot |= new;
+        new != 0
+    }
+
+    /// Badge bits earned so far.
+    pub fn badges(&self) -> u8 {
+        self.badges
+    }
+
+    /// Add badge bits (never lost); true if any were new.
+    pub fn add_badges(&mut self, bits: u8) -> bool {
+        let new = bits & crate::badges::ALL_BITS & !self.badges;
+        self.badges |= new;
         new != 0
     }
 
@@ -451,6 +477,24 @@ mod tests {
         assert_eq!(s.cleared_count(), 0);
         assert_eq!(s.best_for(LevelId::Market), None);
         assert_eq!(Save::parse(&s.to_text()), s);
+    }
+
+    #[test]
+    fn badges_are_kept_forever_and_round_trip() {
+        let mut s = Save::default();
+        assert!(s.add_badges(0b001));
+        assert!(!s.add_badges(0b001), "nothing new");
+        assert!(s.add_badges(0b110));
+        assert_eq!(s.badges(), 0b111);
+        assert!(!s.add_badges(0b1000_0000), "unknown bits are refused");
+        assert_eq!(Save::parse(&s.to_text()), s);
+        assert_eq!(
+            Save::parse("badges=8\n").badges(),
+            0,
+            "out of range in a file is ignored"
+        );
+        s.new_game();
+        assert_eq!(s.badges(), 0, "a new game forgets them");
     }
 
     #[test]

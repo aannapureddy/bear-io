@@ -200,6 +200,8 @@ pub struct Progress {
     pub medals: u8,
     /// Medal bits this run earned for the first time.
     pub fresh_medals: u8,
+    /// Badge bits this run earned for the first time.
+    pub fresh_badges: u8,
 }
 
 pub fn draw_results(
@@ -326,6 +328,20 @@ pub fn draw_results(
             h * 0.57 + 4.0 * u * 0.058 + u * 0.058,
             u * 0.036,
             color,
+        );
+    }
+    // Badges won for the first time on this run.
+    let names: Vec<&str> = bear_core::badges::Badge::ALL
+        .into_iter()
+        .filter(|b| progress.fresh_badges & b.bit() != 0)
+        .map(|b| b.name())
+        .collect();
+    if !names.is_empty() {
+        centered(
+            &format!("BADGE  {}", names.join("  -  ")),
+            h * 0.862,
+            u * 0.036,
+            Color::new(0.55, 0.85, 0.90, 1.0),
         );
     }
     // Progress through the whole game: a star per level, lit once cleared.

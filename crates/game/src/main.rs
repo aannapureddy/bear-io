@@ -215,6 +215,8 @@ async fn main() {
     let mut new_finds = 0u8;
     // Medal bits this win earned for the first time.
     let mut new_medals = 0u8;
+    // Badge bits this win earned for the first time.
+    let mut new_badges = 0u8;
     let mut game: Option<Game> = None;
     let mut show_debug = false;
     let mut audio = audio::Audio::new();
@@ -390,7 +392,9 @@ async fn main() {
                     new_medals = bear_core::medals::earned(g.level, stats.frames, stats.beans)
                         & !save.medals_for(g.level);
                     let more_medals = save.add_medals(g.level, new_medals);
-                    if record.changed() || found_more || more_medals {
+                    new_badges = bear_core::badges::earned(&stats) & !save.badges();
+                    let more_badges = save.add_badges(new_badges);
+                    if record.changed() || found_more || more_medals || more_badges {
                         storage::store(&save);
                     }
                     flow.win();
@@ -427,6 +431,7 @@ async fn main() {
                     fresh: new_finds.count_ones(),
                     medals: save.medals_for(flow.level),
                     fresh_medals: new_medals,
+                    fresh_badges: new_badges,
                 },
                 &sprites,
             ),
