@@ -2,11 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>bear-io</title>
   <style>
     html, body, canvas { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #1a1a2e; }
-    canvas { position: absolute; image-rendering: pixelated; z-index: 1; }
+    /* touch-action/user-select: a finger on the game must never scroll, zoom or select text. */
+    canvas { position: absolute; image-rendering: pixelated; z-index: 1;
+      touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
     /* Sits behind the canvas, which is transparent until the game paints its first frame. */
     #loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
       color: #a9aec4; font: 18px/1.4 ui-monospace, Menlo, monospace; text-align: center; padding: 0 24px; }

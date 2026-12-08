@@ -26,6 +26,7 @@ Browser build (auto-deployed from `main`): https://aannapureddy.github.io/bear-i
 | Enter or click | Start / confirm |
 | B | On the map: watch the bot play the highlighted level as your hero (hold F to fast-forward, Esc to pause). It never counts toward your best time |
 | Esc | Pause / resume, or back |
+| Touch | On a phone or tablet the on-screen buttons appear on the first touch: < > move, v duck (with JUMP in the air: pound), JUMP, X ability, II pause (top centre); menus get a button strip (OK, BACK, SWAP, BOT, AGAIN). Desktop trial: `BEARIO_TOUCH=1 make run` (the mouse acts as a finger) |
 | Gamepad | Left stick or d-pad move and duck; A jump (A + down in the air pounds); X the hero's ability; Y watch the bot (on the map); LB / RB swap hero; Start pause / confirm; B back; Select replay. Works natively and in the browser (standard-mapping pads) |
 | Backspace | Quit to title (from the pause screen) |
 | M | Sound on / off |

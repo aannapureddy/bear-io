@@ -344,6 +344,10 @@ pub fn draw_results(
             Color::new(0.55, 0.85, 0.90, 1.0),
         );
     }
+    // The touch buttons take the bottom strip: no hint line or progress stars under them.
+    if crate::devices::touch_mode() {
+        return;
+    }
     // Progress through the whole game: a star per level, lit once cleared.
     let total = LevelId::ALL.len();
     let gap = u * 0.055;

@@ -89,6 +89,15 @@ pub struct TouchState {
     pub jump: bool,
     pub x: bool,
     pub pause: bool,
+    // Menu buttons (see `crate::touch`).
+    pub menu_left: bool,
+    pub menu_right: bool,
+    pub ok: bool,
+    pub back: bool,
+    pub swap: bool,
+    pub watch: bool,
+    pub replay: bool,
+    pub quit: bool,
 }
 
 impl TouchState {
@@ -102,11 +111,18 @@ impl TouchState {
         }
     }
 
-    /// Menu presses from touch: the pause button toggles the pause menu (menus themselves
-    /// are driven by taps, which the frontend turns into `confirm` and direction presses).
+    /// Menu presses from touch: a menu button newly touched, or the pause button in a level.
     pub fn to_ui(&self, prev: &TouchState) -> UiInput {
+        let edge = |now: bool, before: bool| now && !before;
         UiInput {
-            cancel: self.pause && !prev.pause,
+            confirm: edge(self.ok, prev.ok),
+            left: edge(self.menu_left, prev.menu_left),
+            right: edge(self.menu_right, prev.menu_right),
+            replay: edge(self.replay, prev.replay),
+            cancel: edge(self.pause, prev.pause) || edge(self.back, prev.back),
+            quit: edge(self.quit, prev.quit),
+            watch: edge(self.watch, prev.watch),
+            hero_next: edge(self.swap, prev.swap),
             ..UiInput::default()
         }
     }

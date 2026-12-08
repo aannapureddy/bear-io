@@ -46,6 +46,21 @@ fn window_conf() -> Conf {
 
 use devices::{input as read_input, ui as read_ui};
 
+/// Which touch buttons belong on the current screen.
+fn touch_layer(flow: &Flow, game: Option<&Game>) -> bear_core::touch::Layer {
+    use bear_core::touch::Layer;
+    match flow.screen {
+        Screen::Title => Layer::Title,
+        Screen::CharSelect => Layer::Choose,
+        Screen::Map => Layer::Map,
+        Screen::Results => Layer::Results,
+        Screen::Ending => Layer::Ending,
+        Screen::Paused => Layer::Pause,
+        Screen::Playing if game.is_some_and(|g| g.demo.is_some()) => Layer::Watch,
+        Screen::Playing => Layer::Play,
+    }
+}
+
 /// One run of the level: the world plus its frame pacing.
 struct Game {
     world: World,
@@ -232,6 +247,7 @@ async fn main() {
             flow.show_ending();
         }
         flow.set_unlocked(save.unlocked_count(unlock_all));
+        devices::begin_frame(touch_layer(&flow, game.as_ref()));
         let ui = read_ui();
         // N (or the pad's Y) twice on the title erases progress (the second press must come
         // within 4 seconds).
@@ -472,6 +488,7 @@ async fn main() {
                 screens::draw_title(visits, flow.level, None, false)
             }
         }
+        devices::draw_touch(touch_layer(&flow, game.as_ref()));
         if notice.1 > 0 {
             notice.1 -= 1;
             screens::draw_toast(&notice.0);
