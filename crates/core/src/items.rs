@@ -22,6 +22,8 @@ pub enum ItemKind {
     Binky,
     /// Coffee bean: the coin. Score only.
     Bean,
+    /// Umbrella: hold Space in the air to float down slowly; lost on a hit.
+    Umbrella,
 }
 
 /// Pickup hitbox edge, pixels.
@@ -40,7 +42,7 @@ impl ItemKind {
     fn slides(self) -> bool {
         match self {
             ItemKind::Durpin | ItemKind::Binky => true,
-            ItemKind::Milk | ItemKind::Bean => false,
+            ItemKind::Milk | ItemKind::Bean | ItemKind::Umbrella => false,
         }
     }
 }

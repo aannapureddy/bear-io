@@ -84,6 +84,10 @@ pub enum SpawnKind {
     CrateBinky,
     /// A Baby Binky hovering in the level.
     Binky,
+    /// A `u` crate that releases an Umbrella.
+    CrateUmbrella,
+    /// An Umbrella hovering in the level (`U`).
+    Umbrella,
     /// An in-world "press X" prompt.
     Hint,
     /// The boss-arena door (also the boss checkpoint).
@@ -217,10 +221,11 @@ impl Tilemap {
                     '=' => Tile::OneWay,
                     '~' => Tile::Pit,
                     'b' => Tile::Fragile,
-                    '?' | '!' | '&' => {
+                    '?' | '!' | '&' | 'u' => {
                         let kind = match ch {
                             '?' => SpawnKind::CrateDurpin,
                             '!' => SpawnKind::CrateMilk,
+                            'u' => SpawnKind::CrateUmbrella,
                             _ => SpawnKind::CrateBinky,
                         };
                         spawns.push(Spawn { kind, col, row });
@@ -246,6 +251,7 @@ impl Tilemap {
                             'D' => SpawnKind::Durpin,
                             'V' => SpawnKind::Milk,
                             'P' => SpawnKind::Binky,
+                            'U' => SpawnKind::Umbrella,
                             'x' => SpawnKind::Hint,
                             'G' => SpawnKind::BossDoor,
                             'K' => SpawnKind::Boss(BossKind::Octopus),

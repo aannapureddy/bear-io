@@ -238,6 +238,8 @@ def build_sfx():
     s["pickup_durpin"] = seq_notes(["C5", "E5", "G5", "C6"], 0.07, "square", 0.6, duty=0.35)
     s["pickup_milk"] = seq(tone("sine", 260, 520, 0.09, 0.9), tone("sine", 300, 600, 0.09, 0.9),
                            mix(note("square", "G5", 0.2, 0.5), note("square", "C6", 0.2, 0.4)), gap=0.015)
+    s["pickup_umbrella"] = seq_notes(["G5", "B5", "D6", "G6"], 0.06, "tri", 0.8)
+    s["glide"] = mix(noise(0.2, vol=0.5, sweep=(2500, 900), curve=1.4, seed=33), tone("sine", 700, 420, 0.18, 0.3, curve=1.5))
     s["pickup_binky"] = mix(seq_notes(["E6", "G6", "B6", "E7", "G7", "B7"], 0.05, "square", 0.5, duty=0.25),
                             tone("tri", 1320, 1760, 0.35, 0.3, vib=0.04, vib_hz=26))
     s["hurt"] = mix(tone("saw", 420, 85, 0.3, 0.9, curve=1.4), noise(0.14, rate=4000, vol=0.4, seed=15))

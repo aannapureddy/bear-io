@@ -327,14 +327,16 @@ pub fn item_key(kind: ItemKind) -> &'static str {
         ItemKind::Milk => "milk",
         ItemKind::Binky => "binky",
         ItemKind::Bean => "bean",
+        ItemKind::Umbrella => "umbrella",
     }
 }
 
-pub const ITEM_KINDS: [ItemKind; 4] = [
+pub const ITEM_KINDS: [ItemKind; 5] = [
     ItemKind::Durpin,
     ItemKind::Milk,
     ItemKind::Binky,
     ItemKind::Bean,
+    ItemKind::Umbrella,
 ];
 
 pub fn proj_key(kind: ProjKind) -> &'static str {

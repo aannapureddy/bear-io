@@ -51,6 +51,8 @@ const WAVS: &[(&str, &[u8])] = &[
     wav!("pickup_durpin"),
     wav!("pickup_milk"),
     wav!("pickup_binky"),
+    wav!("pickup_umbrella"),
+    wav!("glide"),
     wav!("hurt"),
     wav!("binky_ended"),
     wav!("died"),

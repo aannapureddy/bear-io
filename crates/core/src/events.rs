@@ -47,6 +47,8 @@ pub enum Event {
     CrateBroken,
     /// A ground-pound hit the floor.
     Pound,
+    /// An Umbrella opened (a glide began).
+    Glide,
     /// Baby Binky invincibility ran out.
     BinkyEnded,
     /// The player died (pit, fall, or a hit while Small).

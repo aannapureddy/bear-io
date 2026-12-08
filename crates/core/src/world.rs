@@ -115,10 +115,14 @@ impl World {
         let mut durpin_drop = None;
         for s in map.spawns() {
             match s.kind {
-                SpawnKind::CrateDurpin | SpawnKind::CrateMilk | SpawnKind::CrateBinky => {
+                SpawnKind::CrateDurpin
+                | SpawnKind::CrateMilk
+                | SpawnKind::CrateBinky
+                | SpawnKind::CrateUmbrella => {
                     let content = match s.kind {
                         SpawnKind::CrateDurpin => ItemKind::Durpin,
                         SpawnKind::CrateMilk => ItemKind::Milk,
+                        SpawnKind::CrateUmbrella => ItemKind::Umbrella,
                         _ => ItemKind::Binky,
                     };
                     crates.push(CrateState {
@@ -143,6 +147,7 @@ impl World {
                 SpawnKind::Milk => items.push(Item::placed(ItemKind::Milk, s.col, s.row)),
                 SpawnKind::Binky => items.push(Item::placed(ItemKind::Binky, s.col, s.row)),
                 SpawnKind::Bean => items.push(Item::placed(ItemKind::Bean, s.col, s.row)),
+                SpawnKind::Umbrella => items.push(Item::placed(ItemKind::Umbrella, s.col, s.row)),
                 SpawnKind::Checkpoint => flags.push(Flag {
                     col: s.col,
                     row: s.row,
@@ -323,13 +328,21 @@ impl World {
         self.checkpoint
     }
 
+    /// Developer shortcut: hand the player an Umbrella (no level has one yet).
+    pub fn debug_give_umbrella(&mut self) {
+        self.player.give_umbrella();
+    }
+
     /// Developer warp: stand the player on the floor of tile (`col`, `row`),
     /// keeping their power tier. Does not move the respawn point, but crossing
     /// the boss door afterwards works as usual.
     pub fn debug_warp(&mut self, col: i32, row: i32) {
-        let tier = self.player.tier;
+        let (tier, umbrella) = (self.player.tier, self.player.has_umbrella());
         self.player = Player::at_tile(col, row);
         self.player.set_tier(tier);
+        if umbrella {
+            self.player.give_umbrella();
+        }
         self.camera = Camera::centered_on(self.player.center(), self.map.pixel_size());
         self.projectiles.clear();
     }
@@ -483,6 +496,9 @@ impl World {
             }
             // Refreshes the timer; never stacks.
             ItemKind::Binky => self.player.start_binky(self.tuning.binky_frames),
+            // A second umbrella is worth beans, like any power-up already had.
+            ItemKind::Umbrella if self.player.has_umbrella() => self.beans += BONUS_BEANS,
+            ItemKind::Umbrella => self.player.give_umbrella(),
             // Beans are score only.
             ItemKind::Bean => {
                 self.beans += 1;
@@ -963,6 +979,9 @@ impl World {
             }
             if player.bumped_head {
                 self.bump_crate(&mut events);
+            }
+            if player.glide_started {
+                events.push(Event::Glide);
             }
             if player.pound_landed {
                 self.pound_shockwave(&mut events);
@@ -2920,6 +2939,67 @@ mod tests {
         assert!(!far.enemies()[0].is_defeated());
     }
 
+    // ---- Umbrella
+
+    /// Run right and leap from near the first edge over an eight-tile pit, holding Space
+    /// throughout. Returns whether the hero died and how far right they got.
+    fn leap_the_wide_pit(umbrella: bool) -> (bool, f32) {
+        let mut w = world_from(&["S...........", "##~~~~~~~~##", "##~~~~~~~~##"]);
+        w = settled(w);
+        if umbrella {
+            w.player_mut_for_test().give_umbrella();
+        }
+        let mut died = false;
+        for _ in 0..400 {
+            let jump = w.player().pos.x >= 24.0;
+            let ev = w.step(&Input {
+                right: true,
+                jump,
+                ..Input::default()
+            });
+            if ev.contains(&Event::Died) {
+                died = true;
+                break;
+            }
+            if w.player().pos.x > 11.0 * 16.0 {
+                break;
+            }
+        }
+        (died, w.player().pos.x)
+    }
+
+    #[test]
+    fn a_gap_too_wide_to_jump_can_be_glided_but_only_with_the_umbrella() {
+        let (died, x) = leap_the_wide_pit(false);
+        assert!(died, "without it the hero drops into the pit at x {x}");
+        let (died, x) = leap_the_wide_pit(true);
+        assert!(!died, "with it the hero floats across");
+        assert!(x > 10.0 * 16.0, "and lands on the far ledge: {x}");
+    }
+
+    #[test]
+    fn an_umbrella_crate_or_pickup_gives_the_umbrella_and_a_second_is_beans() {
+        let mut w = settled(world_from(&["SU.U....", "########"]));
+        let ev = advance(
+            &mut w,
+            60,
+            &Input {
+                right: true,
+                ..Input::default()
+            },
+        );
+        assert!(w.player().has_umbrella());
+        assert_eq!(
+            count(&ev, Event::PowerUp(ItemKind::Umbrella)),
+            2,
+            "both were picked up"
+        );
+        assert_eq!(w.beans(), BONUS_BEANS, "the second was only worth beans");
+        // A `u` crate releases one when bumped.
+        let w = world_from(&["...", ".u.", "S.."]);
+        assert_eq!(w.crates()[0].content, ItemKind::Umbrella);
+    }
+
     // ---- Run stats
 
     #[test]
@@ -3223,7 +3303,11 @@ mod tests {
     }
 
     #[test]
-    fn debug_warp_moves_the_player_and_keeps_the_tier() {
+    fn debug_warp_moves_the_player_and_keeps_the_tier_and_umbrella() {
+        let mut u = world();
+        u.debug_give_umbrella();
+        u.debug_warp(3, 2);
+        assert!(u.player().has_umbrella());
         let mut w = checkpoint_level();
         w.set_player_tier(Tier::Powered);
         w.debug_warp(15, 0);
@@ -3492,7 +3576,10 @@ mod tests {
         for s in map.spawns() {
             if !matches!(
                 s.kind,
-                SpawnKind::CrateDurpin | SpawnKind::CrateMilk | SpawnKind::CrateBinky
+                SpawnKind::CrateDurpin
+                    | SpawnKind::CrateMilk
+                    | SpawnKind::CrateBinky
+                    | SpawnKind::CrateUmbrella
             ) || s.col >= 20
             {
                 continue;

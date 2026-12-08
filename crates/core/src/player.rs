@@ -62,6 +62,10 @@ pub struct Tuning {
     pub duck_speed_factor: f32,
     /// Fall speed of a ground-pound (px/s), faster than ordinary terminal speed.
     pub pound_speed: f32,
+    /// Fall speed while gliding with an Umbrella (px/s).
+    pub glide_fall: f32,
+    /// How fast a glide slows a faster fall (px/s^2).
+    pub glide_brake: f32,
 }
 
 impl Default for Tuning {
@@ -87,6 +91,8 @@ impl Default for Tuning {
             slow_factor: 0.5,
             duck_speed_factor: 0.5,
             pound_speed: 420.0,
+            glide_fall: 40.0,
+            glide_brake: 1600.0,
         }
     }
 }
@@ -164,6 +170,8 @@ pub struct PlayerEvents {
     pub pound_started: bool,
     /// A ground-pound hit the floor this step (the shockwave is the world's to deal with).
     pub pound_landed: bool,
+    /// The umbrella opened this step.
+    pub glide_started: bool,
 }
 
 /// An in-progress Coffee Dash.
@@ -195,6 +203,10 @@ pub struct Player {
     /// Crouching: a lower hitbox that fits under one-tile gaps. Stays on while there is no
     /// headroom to stand, so the player can never be pushed into a ceiling.
     ducking: bool,
+    /// Carrying an Umbrella (lost on the next hit or on dying).
+    umbrella: bool,
+    /// Floating down on it this step.
+    gliding: bool,
     /// Dropping fast with S + Space in the air: no steering until something is hit.
     pounding: bool,
     /// The one air-dash allowed per landing has been spent.
@@ -240,6 +252,8 @@ impl Player {
             air_dash_used: false,
             ducking: false,
             pounding: false,
+            umbrella: false,
+            gliding: false,
             vel: Vec2::default(),
             on_ground: false,
             facing: 1,
@@ -321,6 +335,21 @@ impl Player {
         self.invuln
     }
 
+    /// Carrying an Umbrella?
+    pub fn has_umbrella(&self) -> bool {
+        self.umbrella
+    }
+
+    /// Pick up an Umbrella.
+    pub fn give_umbrella(&mut self) {
+        self.umbrella = true;
+    }
+
+    /// Floating down on the Umbrella (as of the last step)?
+    pub fn is_gliding(&self) -> bool {
+        self.gliding
+    }
+
     /// Mid ground-pound?
     pub fn is_pounding(&self) -> bool {
         self.pounding
@@ -397,6 +426,13 @@ impl Player {
     pub fn hurt(&mut self, t: &Tuning) -> Hurt {
         if self.invuln > 0 || self.binky > 0 {
             return Hurt::Ignored;
+        }
+        // An umbrella takes the hit first; the tier is kept.
+        if self.umbrella {
+            self.umbrella = false;
+            self.gliding = false;
+            self.invuln = t.hurt_invuln_frames;
+            return Hurt::Shrunk;
         }
         match self.tier {
             Tier::Small => Hurt::Died,
@@ -583,8 +619,22 @@ impl Player {
         }
 
         // 4. Gravity, velocity-Verlet (exact for constant g), capped at terminal speed.
+        // An open umbrella: Space held while falling slows the drop to a float.
+        let glide = self.umbrella
+            && input.jump
+            && !self.on_ground
+            && !self.pounding
+            && !self.rising
+            && self.vel.y > 0.0;
+        if glide && !self.gliding {
+            events.glide_started = true;
+        }
+        self.gliding = glide;
         let (dy, vy) = if self.pounding {
             (t.pound_speed * DT, t.pound_speed)
+        } else if glide {
+            let vy = approach(self.vel.y, t.glide_fall, t.glide_brake * DT);
+            (vy * DT, vy)
         } else {
             (
                 ((self.vel.y + 0.5 * t.gravity * DT) * DT).min(t.max_fall * DT),
@@ -657,6 +707,7 @@ mod tests {
         assert_eq!((t.slow_frames, t.slow_factor), (120, 0.5));
         assert_eq!((DUCK_HEIGHT, t.duck_speed_factor), (12.0, 0.5));
         assert_eq!(t.pound_speed, 420.0);
+        assert_eq!((t.glide_fall, t.glide_brake), (40.0, 1600.0));
         assert_eq!((t.death_frames, t.pit_respawn_frames), (45, 15));
         assert_eq!(t.hurt_invuln_frames, 90);
     }
@@ -1382,6 +1433,79 @@ mod tests {
         assert!(s.p.on_ground);
         s.step(DOWN);
         assert!(s.p.on_ground, "landing did not trigger a jump");
+    }
+
+    /// A hero with an umbrella high above the floor, already falling.
+    fn gliding_hero() -> Sim {
+        let mut s = falling();
+        s.p.give_umbrella();
+        s
+    }
+
+    #[test]
+    fn holding_space_with_an_umbrella_floats_down_slowly() {
+        let mut s = gliding_hero();
+        let ev = s.step(Input { jump: true, ..NONE });
+        assert!(ev.glide_started && s.p.is_gliding());
+        s.run(10, Input { jump: true, ..NONE });
+        near(s.p.vel.y, s.t.glide_fall, 0.01);
+        // Without holding Space it just falls.
+        let mut s = gliding_hero();
+        s.run(10, NONE);
+        assert!(!s.p.is_gliding() && s.p.vel.y > s.t.glide_fall * 2.0);
+        // Without the umbrella holding Space does nothing special.
+        let mut s = falling();
+        s.run(10, Input { jump: true, ..NONE });
+        assert!(!s.p.is_gliding() && s.p.vel.y > s.t.glide_fall * 2.0);
+    }
+
+    #[test]
+    fn a_glide_is_only_for_falling_not_for_the_jump_up_or_the_ground() {
+        let mut s = Sim::flat(10);
+        s.p.give_umbrella();
+        s.settle();
+        let ev = s.step(JUMP);
+        assert!(
+            ev.jumped && !s.p.is_gliding(),
+            "the leap itself is a normal jump"
+        );
+        s.run(3, JUMP);
+        assert!(s.p.vel.y < 0.0 && !s.p.is_gliding(), "still rising");
+        // Letting go and landing ends it; the pound beats the glide.
+        let mut s = gliding_hero();
+        s.step(Input { jump: true, ..NONE });
+        let ev = s.step(Input {
+            jump: true,
+            down: true,
+            ..NONE
+        });
+        assert!(!ev.pound_started, "Space was already held");
+        let mut s = gliding_hero();
+        let ev = s.step(POUND);
+        assert!(ev.pound_started && !s.p.is_gliding());
+    }
+
+    #[test]
+    fn a_hit_costs_the_umbrella_first_and_keeps_the_tier() {
+        let mut s = Sim::flat(10);
+        s.p.set_tier(Tier::Big);
+        s.p.give_umbrella();
+        s.settle();
+        assert_eq!(s.p.hurt(&s.t), Hurt::Shrunk);
+        assert!(!s.p.has_umbrella());
+        assert_eq!(s.p.tier, Tier::Big, "the tier survived");
+        assert!(s.p.invuln_frames() > 0);
+        // Out of invulnerability, the next hit takes the tier as usual.
+        s.run(100, NONE);
+        assert_eq!(s.p.hurt(&s.t), Hurt::Shrunk);
+        assert_eq!(s.p.tier, Tier::Small);
+        // A Small hero with an umbrella survives one hit, and not two.
+        let mut s = Sim::flat(10);
+        s.p.give_umbrella();
+        s.settle();
+        assert_eq!(s.p.hurt(&s.t), Hurt::Shrunk);
+        s.run(100, NONE);
+        assert_eq!(s.p.hurt(&s.t), Hurt::Died);
     }
 
     #[test]

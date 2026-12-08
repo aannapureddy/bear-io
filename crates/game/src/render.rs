@@ -879,6 +879,10 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
                 draw_rectangle(x + 2.0, y + 2.0, 2.0, 2.0, WHITE);
                 draw_rectangle(x + 7.0, y + 3.0, 2.0, 2.0, WHITE);
             }
+            ItemKind::Umbrella => {
+                draw_rectangle(x, y + 1.0, 12.0, 4.0, Color::new(0.18, 0.66, 0.72, 1.0));
+                draw_rectangle(x + 5.0, y + 5.0, 1.0, 6.0, Color::new(0.9, 0.88, 0.8, 1.0));
+            }
             ItemKind::Bean => {
                 // Coffee bean: brown oval with a light seam.
                 draw_rectangle(
@@ -1013,6 +1017,7 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
         let (cx, bottom) = (px + p.size.x / 2.0, py + p.size.y);
         sprites.draw(clip, look.ticks, cx, bottom, p.facing < 0, tint)
     });
+    draw_umbrella(p, px, py);
     if drew_sprite {
         return;
     }
@@ -1035,6 +1040,37 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
     };
     let eye_y = py + 3.0 + if powered { 2.0 } else { 0.0 };
     draw_rectangle(eye_x, eye_y, 2.0, 2.0, WHITE);
+}
+
+/// The Umbrella: open over the hero's head while gliding, otherwise folded against their back.
+fn draw_umbrella(p: &bear_core::Player, px: f32, py: f32) {
+    if !p.has_umbrella() {
+        return;
+    }
+    let teal = Color::new(0.18, 0.66, 0.72, 1.0);
+    let deep = Color::new(0.11, 0.50, 0.56, 1.0);
+    let cx = px + p.size.x / 2.0;
+    if p.is_gliding() {
+        let (base, r) = (py - 4.0, 12.0);
+        // A half-disc canopy built from a fan in two shades, and the shaft down to the hands.
+        let n = 8;
+        for i in 0..n {
+            let a0 = std::f32::consts::PI * (1.0 + i as f32 / n as f32);
+            let a1 = std::f32::consts::PI * (1.0 + (i + 1) as f32 / n as f32);
+            let col = if i % 2 == 0 { teal } else { deep };
+            draw_triangle(
+                vec2(cx, base),
+                vec2(cx + r * a0.cos(), base + r * 0.7 * a0.sin()),
+                vec2(cx + r * a1.cos(), base + r * 0.7 * a1.sin()),
+                col,
+            );
+        }
+        draw_rectangle(cx - 0.5, base, 1.0, 6.0, Color::new(0.9, 0.88, 0.8, 1.0));
+    } else {
+        let back = -f32::from(p.facing);
+        let x = cx + back * (p.size.x / 2.0 + 1.0);
+        draw_line(x, py + 2.0, x - back, py + p.size.y - 3.0, 2.0, teal);
+    }
 }
 
 /// Heads-up display, in 320x180 screen space.
@@ -1078,6 +1114,14 @@ pub fn draw_hud(world: &World) {
             GREEN
         };
         draw_rectangle(x + 62.0 + i as f32 * 6.0, y + 4.0, 4.0, 6.0, c);
+    }
+    // The Umbrella, while carried: a little teal canopy beside the tier pips.
+    if world.player().has_umbrella() {
+        let ux = x + 84.0;
+        let teal = Color::new(0.18, 0.66, 0.72, 1.0);
+        draw_rectangle(ux + 1.0, y + 3.0, 6.0, 2.0, teal);
+        draw_rectangle(ux, y + 5.0, 8.0, 1.0, Color::new(0.11, 0.50, 0.56, 1.0));
+        draw_rectangle(ux + 4.0, y + 6.0, 1.0, 4.0, Color::new(0.9, 0.88, 0.8, 1.0));
     }
     // Beans: icon and count, top right.
     let text = world.beans().to_string();

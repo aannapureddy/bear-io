@@ -207,6 +207,7 @@ anim item.durpin items 0 1 1 loop
 anim item.milk items 1 1 1 loop
 anim item.binky items 2 2 4 loop
 anim item.bean items 3 2 2 loop
+anim item.umbrella items 4 2 3 loop
 sheet fx fx.png 32 24
 anim fx.bubble fx 0 1 1 loop
 anim fx.ink fx 1 1 1 loop
