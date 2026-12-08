@@ -104,6 +104,16 @@ sheet docks_far docks_far.png 640 128
 anim docks.bg.far docks_far 0 1 1 loop
 sheet docks_mid docks_mid.png 480 112
 anim docks.bg.mid docks_mid 0 1 1 loop
+sheet hill_tiles hill_tiles.png 16 16
+anim hill.tile.solid_top hill_tiles 0 2 1 loop
+anim hill.tile.solid_mid hill_tiles 1 2 1 loop
+anim hill.tile.awning hill_tiles 2 2 1 loop
+sheet hill_train hill_train.png 48 8
+anim hill.tile.mover hill_train 0 1 1 loop
+sheet hill_far hill_far.png 640 128
+anim hill.bg.far hill_far 0 1 1 loop
+sheet hill_mid hill_mid.png 480 112
+anim hill.bg.mid hill_mid 0 1 1 loop
 sheet square_tiles square_tiles.png 16 16
 anim square.tile.solid_top square_tiles 0 2 1 loop
 anim square.tile.solid_mid square_tiles 1 2 1 loop
