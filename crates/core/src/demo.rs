@@ -29,9 +29,15 @@ pub enum Move {
     RightAbility,
     /// Press X, then run right and jump.
     JumpAbility,
+    /// Crouch in place.
+    Duck,
+    /// Crouch and creep right.
+    RightDuck,
+    /// Ground-pound: S held, with a fresh Space press after the first frame.
+    Pound,
 }
 
-pub const MOVES: [Move; 9] = [
+pub const MOVES: [Move; 12] = [
     Move::Wait,
     Move::Right,
     Move::RightJump,
@@ -41,7 +47,14 @@ pub const MOVES: [Move; 9] = [
     Move::Ability,
     Move::RightAbility,
     Move::JumpAbility,
+    Move::Duck,
+    Move::RightDuck,
+    Move::Pound,
 ];
+
+/// How many of [`MOVES`] the original bot used. Recorded demos only use these, and the search
+/// keeps to them unless a proof asks for the rest, so its results and speed stay as they were.
+pub const CORE_MOVES: usize = 9;
 
 impl Move {
     /// The input held on frame `frame` (0 to `BLOCK - 1`) of this move's block.
@@ -69,6 +82,16 @@ impl Move {
                 i.right = true;
                 i.jump = true;
                 i.x = frame == 0;
+            }
+            Move::Duck => i.down = true,
+            Move::RightDuck => {
+                i.right = true;
+                i.down = true;
+            }
+            Move::Pound => {
+                i.down = true;
+                // Space comes down after the first frame so it is a fresh press.
+                i.jump = frame >= 1;
             }
         }
         i

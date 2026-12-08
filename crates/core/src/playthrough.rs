@@ -11,11 +11,14 @@
 
 use std::collections::HashMap;
 
-use crate::demo::{Move, MOVES};
+use crate::demo::{Move, CORE_MOVES, MOVES};
 use crate::{Event, Hero, Input, Player, Tier, Tilemap, World, TILE};
 
 /// Frames of held input per search step.
 const BLOCK: usize = crate::demo::BLOCK as usize;
+
+/// Every move, including duck and ground-pound, for proofs of the newer moves.
+pub const ALL_MOVES: &[Move] = &MOVES;
 
 /// What to search for and how hard to try.
 pub struct Search {
@@ -25,6 +28,8 @@ pub struct Search {
     pub max_generations: usize,
     /// Hits taken are forbidden when true (a perfect run).
     pub no_hits: bool,
+    /// The moves the bot may try: the original nine by default.
+    pub moves: &'static [Move],
 }
 
 impl Default for Search {
@@ -33,6 +38,7 @@ impl Default for Search {
             width: 300,
             max_generations: 1500,
             no_hits: true,
+            moves: &MOVES[..CORE_MOVES],
         }
     }
 }
@@ -83,7 +89,7 @@ pub fn find_run_scored(
     for generation in 0..cfg.max_generations {
         let mut next: Vec<usize> = Vec::new();
         for &idx in &frontier {
-            for mv in MOVES {
+            for &mv in cfg.moves {
                 let mut w = arena[idx].world.clone();
                 let mut bad = false;
                 for f in 0..BLOCK {
@@ -225,6 +231,114 @@ mod tests {
             ..Search::default()
         };
         assert!(find_run(start, reached_col(12), &cfg).is_none());
+    }
+
+    // ---- The newer moves: each gated area is crossed with the move and only with it.
+
+    fn with_all_moves(max_generations: usize) -> Search {
+        Search {
+            max_generations,
+            moves: ALL_MOVES,
+            ..Search::default()
+        }
+    }
+
+    fn with_core_moves(max_generations: usize) -> Search {
+        Search {
+            max_generations,
+            ..Search::default()
+        }
+    }
+
+    /// A one-tile tunnel (cols 4-8) under a tall wall: a Big hero fits only by ducking.
+    fn tunnel() -> Tilemap {
+        Tilemap::parse(
+            "..........\n\
+             ....#####.\n\
+             ....#####.\n\
+             ....#####.\n\
+             ....#####.\n\
+             .S........\n\
+             ##########",
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn only_a_ducking_bot_gets_a_big_hero_through_a_low_tunnel() {
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&tunnel(), hero, 1, 5, Tier::Big);
+            let run = find_run(start.clone(), reached_col(9), &with_all_moves(200))
+                .unwrap_or_else(|| panic!("{hero:?} cannot duck through"));
+            assert!(
+                run.moves.iter().any(|m| m.contains("Duck")),
+                "{hero:?} must have ducked: {:?}",
+                run.moves
+            );
+            assert!(
+                find_run(start, reached_col(9), &with_core_moves(200)).is_none(),
+                "{hero:?} got through without ducking"
+            );
+        }
+    }
+
+    /// A pocket whose floor is fragile crates, over the corridor that leads out.
+    fn pocket() -> Tilemap {
+        Tilemap::parse(
+            "#...#.............\n\
+             #...#.............\n\
+             #...#.............\n\
+             #.S.#.............\n\
+             #bbb#.............\n\
+             #.................\n\
+             ##################",
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn only_a_pounding_bot_breaks_out_of_a_fragile_floored_pocket() {
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&pocket(), hero, 2, 3, Tier::Small);
+            let run = find_run(start.clone(), reached_col(15), &with_all_moves(300))
+                .unwrap_or_else(|| panic!("{hero:?} cannot pound its way out"));
+            assert!(
+                run.moves.iter().any(|m| m == "Pound"),
+                "{hero:?} must have pounded: {:?}",
+                run.moves
+            );
+            assert!(
+                find_run(start, reached_col(15), &with_core_moves(300)).is_none(),
+                "{hero:?} escaped without pounding"
+            );
+        }
+    }
+
+    /// A ten-tile pit between two ledges: past a jump, and past Bear's dash too.
+    fn wide_pit() -> Tilemap {
+        Tilemap::parse(
+            "................\n\
+             .S..............\n\
+             ##~~~~~~~~~~####\n\
+             ##~~~~~~~~~~####",
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn only_a_bot_with_the_umbrella_crosses_the_wide_pit() {
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let mut start = start_at(&wide_pit(), hero, 1, 1, Tier::Small);
+            let without = start.clone();
+            start.player_mut_for_test().give_umbrella();
+            let run = find_run(start, reached_col(13), &with_core_moves(200))
+                .unwrap_or_else(|| panic!("{hero:?} cannot glide across"));
+            println!("pit, {hero:?}: {:.1} s", secs(run.frames));
+            assert!(
+                find_run(without, reached_col(13), &with_all_moves(200)).is_none(),
+                "{hero:?} crossed the pit with no umbrella"
+            );
+        }
     }
 
     /// Act 2, from its first column to the mid-level flag, with no hits.
