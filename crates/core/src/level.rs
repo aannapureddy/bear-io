@@ -49,6 +49,9 @@ pub enum Tile {
     Crate,
     /// A fragile crate (`b`): solid until a Milk-powered Coffee Dash breaks it.
     Fragile,
+    /// A secret wall (`s`): looks like plain wall, solid until any dash or a ground-pound
+    /// breaks it, hiding a nook.
+    Secret,
 }
 
 /// Things placed in the level that are not terrain.
@@ -239,6 +242,7 @@ impl Tilemap {
                     '=' => Tile::OneWay,
                     '~' => Tile::Pit,
                     'b' => Tile::Fragile,
+                    's' => Tile::Secret,
                     '?' | '!' | '&' | 'u' => {
                         let kind = match ch {
                             '?' => SpawnKind::CrateDurpin,
@@ -400,7 +404,7 @@ impl Tilemap {
     pub fn is_solid(&self, col: i32, row: i32) -> bool {
         matches!(
             self.tile_at(col, row),
-            Tile::Solid | Tile::Crate | Tile::Fragile
+            Tile::Solid | Tile::Crate | Tile::Fragile | Tile::Secret
         )
     }
 

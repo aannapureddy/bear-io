@@ -100,7 +100,7 @@ pub fn move_and_collide(map: &Tilemap, mut b: Aabb, delta: Vec2) -> Moved {
             let lands = |r: i32| {
                 let top = r as f32 * T;
                 cols.clone().any(|c| match map.tile_at(c, r) {
-                    Tile::Solid | Tile::Crate | Tile::Fragile => true,
+                    Tile::Solid | Tile::Crate | Tile::Fragile | Tile::Secret => true,
                     // One-way: only if we were at or above its top before the move.
                     Tile::OneWay => was_bottom <= top + EPS,
                     _ => false,
