@@ -179,6 +179,10 @@ Up to four per level (`MAX_FINDS`, one save bit each, numbered in map order). Ne
 
 Three global badges, kept forever and announced on the results screen the first time they are earned: **Flawless Burper** (boss beaten without a hit or death inside the arena), **Clean Commute** (reached the boss door from the start with no hit or death), **Gentle Neighbour** (level won with zero bonks). A pit counts as a death, not a hit. The save line is `badges=<bits>`.
 
+## Where the finds are (levels 1-3)
+
+Two Golden Beans per level, each in a three-wide hut on the ground (roof `###`, nook `#gs`): approach from the right and dash into the cracked wall. Market cols 94 and 182, Docks 60 and 252, Square 66 and 313. The huts sit on the route, so the bot demos were re-recorded (`make demos`); `make playthrough` still passes for all three heroes.
+
 ## Secret walls: `s` in a level
 
 A tile that looks like plain wall (with hairline cracks) and breaks to any dash (even Bear's plain one) or to a ground-pound landing on top of it. Use it to seal a nook holding a Golden Bean. The reachability test treats a find in a sealed nook (up to 60 open cells) as reachable only when a secret wall borders the nook and a hero can stand next to it, or on top of it, from outside; a find buried with no such door fails the test.
