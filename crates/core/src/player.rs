@@ -66,6 +66,16 @@ pub struct Tuning {
     pub glide_fall: f32,
     /// How fast a glide slows a faster fall (px/s^2).
     pub glide_brake: f32,
+    /// Gravity in water (px/s^2): a gentle sink.
+    pub swim_gravity: f32,
+    /// Sinking speed limit in water (px/s).
+    pub swim_max_fall: f32,
+    /// Upward speed of one stroke (jump pressed in water, px/s).
+    pub swim_stroke: f32,
+    /// Frames between strokes while jump is held down in water.
+    pub swim_repeat: u16,
+    /// Walking speed multiplier in water.
+    pub swim_speed_factor: f32,
 }
 
 impl Default for Tuning {
@@ -93,6 +103,11 @@ impl Default for Tuning {
             pound_speed: 420.0,
             glide_fall: 40.0,
             glide_brake: 1600.0,
+            swim_gravity: 300.0,
+            swim_max_fall: 70.0,
+            swim_stroke: 170.0,
+            swim_repeat: 14,
+            swim_speed_factor: 0.75,
         }
     }
 }
@@ -172,6 +187,10 @@ pub struct PlayerEvents {
     pub pound_landed: bool,
     /// The umbrella opened this step.
     pub glide_started: bool,
+    /// Went into or came out of the water this step.
+    pub splashed: bool,
+    /// A swimming stroke this step.
+    pub stroked: bool,
 }
 
 /// An in-progress Coffee Dash.
@@ -207,6 +226,10 @@ pub struct Player {
     umbrella: bool,
     /// Floating down on it this step.
     gliding: bool,
+    /// In swimmable water: the body's centre is in a water tile.
+    swimming: bool,
+    /// Frames since the last stroke.
+    since_stroke: u16,
     /// Dropping fast with S + Space in the air: no steering until something is hit.
     pounding: bool,
     /// The one air-dash allowed per landing has been spent.
@@ -254,6 +277,8 @@ impl Player {
             pounding: false,
             umbrella: false,
             gliding: false,
+            swimming: false,
+            since_stroke: u16::MAX,
             vel: Vec2::default(),
             on_ground: false,
             facing: 1,
@@ -336,6 +361,11 @@ impl Player {
     }
 
     /// Carrying an Umbrella?
+    /// In swimmable water right now.
+    pub fn is_swimming(&self) -> bool {
+        self.swimming
+    }
+
     pub fn has_umbrella(&self) -> bool {
         self.umbrella
     }
@@ -556,9 +586,23 @@ impl Player {
             return self.step_dash(map, dash, t);
         }
 
+        // Water: the body's centre in a water tile means swimming.
+        let c = self.center();
+        let in_water = map.is_water(
+            (c.x / TILE as f32).floor() as i32,
+            (c.y / TILE as f32).floor() as i32,
+        );
+        if in_water != self.swimming {
+            events.splashed = true;
+            self.swimming = in_water;
+            self.pounding = false;
+        }
+        self.since_stroke = self.since_stroke.saturating_add(1);
+
         // Ground-pound: S plus a fresh Space press in the air (not within coyote time, where
         // Space is an ordinary jump).
         if !self.on_ground
+            && !self.swimming
             && !self.pounding
             && self.since_grounded > t.coyote_frames
             && input.down
@@ -577,7 +621,11 @@ impl Player {
         if dir != 0.0 {
             self.facing = dir as i8;
         }
-        let control = if self.on_ground { 1.0 } else { t.air_control };
+        let control = if self.on_ground || self.swimming {
+            1.0
+        } else {
+            t.air_control
+        };
         let rate = if dir != 0.0 { t.accel } else { t.friction } * control;
         let mut top_speed = if self.slow > 0 {
             t.walk_speed * t.slow_factor
@@ -586,6 +634,9 @@ impl Player {
         };
         if self.ducking {
             top_speed *= t.duck_speed_factor;
+        }
+        if self.swimming {
+            top_speed *= t.swim_speed_factor;
         }
         self.vel.x = approach(self.vel.x, dir * top_speed, rate * DT);
         if self.pounding {
@@ -596,7 +647,17 @@ impl Player {
         if input.jump && !prev.jump {
             self.since_press = 0;
         }
-        if self.since_press <= t.jump_buffer_frames
+        // In water the press is a stroke, and holding it keeps stroking.
+        if self.swimming {
+            let fresh = input.jump && !prev.jump;
+            if (fresh || (input.jump && self.since_stroke >= t.swim_repeat)) && !self.ducking {
+                self.vel.y = self.vel.y.min(-t.swim_stroke);
+                self.since_stroke = 0;
+                self.since_press = NEVER;
+                self.rising = false;
+                events.stroked = true;
+            }
+        } else if self.since_press <= t.jump_buffer_frames
             && self.since_grounded <= t.coyote_frames
             && !self.ducking
         {
@@ -621,6 +682,7 @@ impl Player {
         // 4. Gravity, velocity-Verlet (exact for constant g), capped at terminal speed.
         // An open umbrella: Space held while falling slows the drop to a float.
         let glide = self.umbrella
+            && !self.swimming
             && input.jump
             && !self.on_ground
             && !self.pounding
@@ -630,7 +692,10 @@ impl Player {
             events.glide_started = true;
         }
         self.gliding = glide;
-        let (dy, vy) = if self.pounding {
+        let (dy, vy) = if self.swimming {
+            let vy = (self.vel.y + t.swim_gravity * DT).clamp(-t.swim_stroke, t.swim_max_fall);
+            (vy * DT, vy)
+        } else if self.pounding {
             (t.pound_speed * DT, t.pound_speed)
         } else if glide {
             let vy = approach(self.vel.y, t.glide_fall, t.glide_brake * DT);
@@ -709,6 +774,11 @@ mod tests {
         assert_eq!(t.pound_speed, 420.0);
         assert_eq!((t.glide_fall, t.glide_brake), (40.0, 1600.0));
         assert_eq!((t.death_frames, t.pit_respawn_frames), (45, 15));
+        assert_eq!(
+            (t.swim_gravity, t.swim_max_fall, t.swim_stroke),
+            (300.0, 70.0, 170.0)
+        );
+        assert_eq!((t.swim_repeat, t.swim_speed_factor), (14, 0.75));
         assert_eq!(t.hurt_invuln_frames, 90);
     }
 
@@ -1433,6 +1503,107 @@ mod tests {
         assert!(s.p.on_ground);
         s.step(DOWN);
         assert!(s.p.on_ground, "landing did not trigger a jump");
+    }
+
+    // ---- Swimming
+
+    /// A pool eight tiles deep with a ledge flush with its surface on the right; the hero
+    /// starts at the surface, a little left of the middle.
+    fn pool() -> Sim {
+        Sim::new(&[
+            "..............",
+            "..............",
+            "......S.......",
+            "%%%%%%%%%%%%##",
+            "%%%%%%%%%%%%##",
+            "%%%%%%%%%%%%##",
+            "%%%%%%%%%%%%##",
+            "%%%%%%%%%%%%##",
+            "%%%%%%%%%%%%##",
+            "%%%%%%%%%%%%##",
+            "%%%%%%%%%%%%##",
+            "##############",
+        ])
+    }
+
+    #[test]
+    fn water_buoys_you_up_slows_the_sink_and_hurts_nobody() {
+        let mut s = pool();
+        let mut splashes = 0;
+        let mut max_vy = 0.0f32;
+        for _ in 0..200 {
+            let ev = s.step(NONE);
+            splashes += u32::from(ev.splashed);
+            if s.p.is_swimming() {
+                max_vy = max_vy.max(s.p.vel.y);
+            }
+        }
+        assert_eq!(splashes, 1, "one splash going in");
+        assert!(s.p.is_swimming());
+        assert!(max_vy <= s.t.swim_max_fall + 0.01, "sinks gently: {max_vy}");
+        assert!(s.p.on_ground, "ends up resting on the bed");
+    }
+
+    #[test]
+    fn jump_is_a_stroke_and_holding_it_keeps_stroking() {
+        let mut s = pool();
+        s.run(120, NONE);
+        let y0 = s.p.pos.y;
+        let ev = s.step(JUMP);
+        assert!(ev.stroked && !ev.jumped);
+        near(s.p.vel.y, -s.t.swim_stroke + s.t.swim_gravity / 60.0, 1.0);
+        // Held, it strokes again every swim_repeat frames and keeps climbing.
+        let mut strokes = 1;
+        for _ in 0..40 {
+            strokes += u32::from(s.step(JUMP).stroked);
+        }
+        assert!(strokes >= 3, "{strokes} strokes in 41 frames");
+        assert!(s.p.pos.y < y0 - 24.0, "swam up {}", y0 - s.p.pos.y);
+    }
+
+    #[test]
+    fn swimming_is_slower_than_walking() {
+        let mut s = pool();
+        s.run(120, NONE);
+        s.run(30, RIGHT);
+        near(s.p.vel.x, s.t.walk_speed * s.t.swim_speed_factor, 0.5);
+    }
+
+    #[test]
+    fn every_size_of_hero_can_stroke_out_onto_a_ledge_level_with_the_surface() {
+        for tier in [Tier::Small, Tier::Big, Tier::Powered] {
+            let mut s = pool();
+            s.p.set_tier(tier);
+            s.run(150, NONE);
+            // Swim to the right wall and stroke up while pushing against it.
+            let mut out = false;
+            for _ in 0..400 {
+                s.step(Input {
+                    right: true,
+                    jump: true,
+                    ..NONE
+                });
+                if s.p.pos.x > 12.0 * 16.0 && s.p.on_ground && !s.p.is_swimming() {
+                    out = true;
+                    break;
+                }
+            }
+            assert!(out, "{tier:?} could not climb out");
+        }
+    }
+
+    #[test]
+    fn there_is_no_ground_pound_or_glide_in_water() {
+        let mut s = pool();
+        s.p.give_umbrella();
+        s.run(30, NONE);
+        assert!(!s.p.is_gliding());
+        let ev = s.step(Input {
+            down: true,
+            jump: true,
+            ..NONE
+        });
+        assert!(!ev.pound_started);
     }
 
     /// A hero with an umbrella high above the floor, already falling.

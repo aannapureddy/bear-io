@@ -51,6 +51,10 @@ pub enum Event {
     Find,
     /// An Umbrella opened (a glide began).
     Glide,
+    /// Went into or out of the water.
+    Splash,
+    /// A swimming stroke.
+    Stroke,
     /// Baby Binky invincibility ran out.
     BinkyEnded,
     /// The player died (pit, fall, or a hit while Small).

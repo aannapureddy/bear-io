@@ -1137,6 +1137,12 @@ impl World {
             if player.glide_started {
                 events.push(Event::Glide);
             }
+            if player.splashed {
+                events.push(Event::Splash);
+            }
+            if player.stroked {
+                events.push(Event::Stroke);
+            }
             if player.pound_landed {
                 self.pound_shockwave(&mut events);
             }
