@@ -159,6 +159,7 @@ mod tests {
             LevelId::Hill,
             LevelId::Locks,
             LevelId::Bellevue,
+            LevelId::Rainier,
         ] {
             let fastest = Hero::ALL
                 .iter()
@@ -173,12 +174,10 @@ mod tests {
             );
             assert!(beans_in_level(level) > 0, "{level:?} has beans to medal on");
         }
-        // A level with no recording falls back to an estimate from its width.
-        let map = Tilemap::parse(LevelId::Rainier.source()).unwrap();
-        assert_eq!(
-            par_frames(LevelId::Rainier),
-            map.width() as u64 * FALLBACK_FRAMES_PER_COLUMN
-        );
+        // Every level now has recordings, so the width-based fallback is only a safety net.
+        assert!(LevelId::ALL
+            .iter()
+            .all(|&l| Hero::ALL.iter().any(|&h| demo_for(l, h).is_some())));
     }
 
     #[test]
