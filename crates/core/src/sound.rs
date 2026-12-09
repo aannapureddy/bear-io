@@ -176,10 +176,14 @@ pub enum Music {
     LocksLevel,
     LocksFast,
     LocksBoss,
+    /// Bellevue: the office-park loop, its Binky mix and the Tech CEO's keynote.
+    BellevueLevel,
+    BellevueFast,
+    BellevueBoss,
 }
 
 impl Music {
-    pub const TRACKS: [Music; 16] = [
+    pub const TRACKS: [Music; 19] = [
         Music::Level,
         Music::LevelFast,
         Music::Boss,
@@ -196,6 +200,9 @@ impl Music {
         Music::LocksLevel,
         Music::LocksFast,
         Music::LocksBoss,
+        Music::BellevueLevel,
+        Music::BellevueFast,
+        Music::BellevueBoss,
     ];
 
     /// The file stem, or `None` for silence.
@@ -218,6 +225,9 @@ impl Music {
             Music::LocksLevel => Some("music_locks"),
             Music::LocksFast => Some("music_locks_fast"),
             Music::LocksBoss => Some("music_lockmaster"),
+            Music::BellevueLevel => Some("music_bellevue"),
+            Music::BellevueFast => Some("music_bellevue_fast"),
+            Music::BellevueBoss => Some("music_ceo"),
         }
     }
 }
@@ -234,8 +244,9 @@ pub fn music_for(world: &World, theme: Theme) -> Music {
                     Theme::Docks => Music::DocksBoss,
                     Theme::Square => Music::SquareBoss,
                     Theme::Locks => Music::LocksBoss,
+                    Theme::Eastside => Music::BellevueBoss,
                     // The new levels borrow the market's tunes until they get their own.
-                    Theme::Hill | Theme::Eastside | Theme::Mountain => Music::Boss,
+                    Theme::Hill | Theme::Mountain => Music::Boss,
                 };
             }
         }
@@ -253,8 +264,10 @@ pub fn music_for(world: &World, theme: Theme) -> Music {
     }
     let starred = world.player().is_starred();
     match (theme, starred) {
-        (Theme::Market | Theme::Eastside | Theme::Mountain, false) => Music::Level,
-        (Theme::Market | Theme::Eastside | Theme::Mountain, true) => Music::LevelFast,
+        (Theme::Market | Theme::Mountain, false) => Music::Level,
+        (Theme::Market | Theme::Mountain, true) => Music::LevelFast,
+        (Theme::Eastside, false) => Music::BellevueLevel,
+        (Theme::Eastside, true) => Music::BellevueFast,
         (Theme::Locks, false) => Music::LocksLevel,
         (Theme::Locks, true) => Music::LocksFast,
         (Theme::Hill, false) => Music::HillStreet,
@@ -310,8 +323,8 @@ pub fn ambient_cue(world: &World, theme: Theme) -> Option<Cue> {
 
 /// The most the audio files may weigh in total, bytes: the music and effects ride in the wasm.
 /// (Raised from 1 MB for the second level, from 2.4 MB for Beacon Hill and from 3.2 MB for the
-/// Ballard Locks; E10 trims it.)
-pub const AUDIO_BUDGET: u64 = 3_600_000;
+/// Ballard Locks and from 3.6 MB for Bellevue; E10 trims it.)
+pub const AUDIO_BUDGET: u64 = 4_100_000;
 
 /// Master volume and mute, adjusted in tenths. Starts fairly quiet: chiptune is loud.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -469,6 +482,23 @@ mod tests {
         );
         assert_eq!(music_for(&w, Theme::Locks), Music::LocksLevel);
         assert_ne!(music_for(&w, Theme::Market), Music::LocksLevel);
+    }
+
+    #[test]
+    fn bellevue_has_its_own_music_for_the_level_the_binky_and_the_ceo() {
+        for (m, file) in [
+            (Music::BellevueLevel, "music_bellevue"),
+            (Music::BellevueFast, "music_bellevue_fast"),
+            (Music::BellevueBoss, "music_ceo"),
+        ] {
+            assert_eq!(m.file(), Some(file));
+        }
+        let w = World::new(
+            crate::Tilemap::parse(crate::LevelId::Bellevue.source()).unwrap(),
+            Hero::Bear,
+        );
+        assert_eq!(music_for(&w, Theme::Eastside), Music::BellevueLevel);
+        assert_eq!(cue_for(&Event::Spring), Some(Cue::Spring));
     }
 
     #[test]

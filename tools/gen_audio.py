@@ -453,6 +453,28 @@ LOCKMASTER_LEAD = [
     "Bb5 - F5 D5 F5 -  Bb5 -",
     "A5 G5 F5 E5 D5 -  .  .",
 ]
+BELLEVUE_CHORDS = [(41, "maj"), (36, "maj"), (38, "min"), (43, "dom7"), (41, "maj"), (45, "min"), (38, "min"), (43, "dom7")]
+BELLEVUE_LEAD = [
+    "A4 -  C5 F5 E5 -  C5 A4",
+    "G4 -  C5 E5 G5 -  E5 C5",
+    "A4 -  D5 F5 A5 -  F5 D5",
+    "B4 -  D5 G5 F5 -  D5 B4",
+    "C5 -  F5 A5 G5 F5 E5 -",
+    "E5 -  A5 C6 B5 -  A5 E5",
+    "F5 -  A5 D6 C6 -  A5 F5",
+    "G5 F5 E5 D5 C5 -  .  .",
+]
+CEO_CHORDS = [(41, "min"), (41, "min"), (37, "maj"), (39, "maj"), (41, "min"), (36, "maj"), (37, "maj"), (36, "dom7")]
+CEO_LEAD = [
+    "F5 F5 .  F5 Ab5 - G5 -",
+    "F5 .  C5 .  F5 -  .  .",
+    "F5 F5 .  F5 Db6 - C6 -",
+    "Bb5 - .  Eb6 Bb5 G5 . .",
+    "F5 F5 .  F5 C6 -  Bb5 -",
+    "Ab5 - F5 C5 F5 - Ab5 -",
+    "Db6 - Ab5 F5 Ab5 - Db6 -",
+    "C6 Bb5 Ab5 G5 F5 - .  .",
+]
 SQUARE_CHORDS = [(40, "min"), (36, "maj"), (38, "maj"), (35, "dom7"), (40, "min"), (45, "min"), (35, "dom7"), (40, "min")]
 SQUARE_LEAD = [
     "E5 -  G5 B5 A5 G5 E5 -",
@@ -498,6 +520,12 @@ def build_music():
         "music_waves": render_track(144, 8, WAVES_CHORDS, WAVES_LEAD, "drive", "boss", lead_kind="saw",
                                     lead_vol=0.4),
         # Ballard Locks: a foggy D-minor harbour loop, its Binky mix and the Lockmaster's fight.
+        # Bellevue: a bright, buffered F-major office-park loop, its Binky mix and the CEO's keynote drive.
+        "music_bellevue": render_track(126, 8, BELLEVUE_CHORDS, BELLEVUE_LEAD, "walk", "level", lead_kind="square",
+                                       lead_duty=0.5, lead_vol=0.42),
+        "music_bellevue_fast": render_track(126 * 1.3, 8, BELLEVUE_CHORDS, BELLEVUE_LEAD, "walk", "level",
+                                            transpose=2, lead_kind="square", lead_duty=0.3, lead_vol=0.48),
+        "music_ceo": render_track(152, 8, CEO_CHORDS, CEO_LEAD, "drive", "boss", lead_kind="saw", lead_vol=0.4),
         "music_locks": render_track(104, 8, LOCKS_CHORDS, LOCKS_LEAD, "walk", "level", lead_kind="tri",
                                     lead_vol=0.75, arp_vol=0.1),
         "music_locks_fast": render_track(104 * 1.3, 8, LOCKS_CHORDS, LOCKS_LEAD, "walk", "level", transpose=2,
@@ -551,7 +579,7 @@ def main():
         write_wav(name, samples, MUSIC_SR)
     total = sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT) if f.endswith(".wav"))
     print(f"wrote {len(sfx)} sound effects and {len(music)} music loops, {total} bytes ({total / 1024:.0f} KiB)")
-    assert total < 3_200_000, "audio must stay under its budget (3.2 MB; see AUDIO_BUDGET in sound.rs)"
+    assert total < 4_100_000, "audio must stay under its budget (4.1 MB; see AUDIO_BUDGET in sound.rs)"
 
 
 if __name__ == "__main__":
