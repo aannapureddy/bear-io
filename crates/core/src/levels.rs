@@ -506,6 +506,34 @@ mod tests {
     }
 
     #[test]
+    fn bellevue_teaches_its_hazards_in_order_and_ends_at_the_boss_door() {
+        let map = Tilemap::parse(LevelId::Bellevue.source()).unwrap();
+        assert_eq!(map.width(), 300);
+        let at = |k: SpawnKind| -> Vec<i32> {
+            map.spawns()
+                .iter()
+                .filter(|s| s.kind == k)
+                .map(|s| s.col)
+                .collect()
+        };
+        // A swarm, a desk and a lone tech-bro open the garage; belts and consultants are the
+        // lobby; drones arrive on the roofs; the bridge has its shuttles.
+        assert!(at(SpawnKind::TechSwarm).iter().any(|&c| c < 60));
+        assert!(at(SpawnKind::Spring).iter().any(|&c| c < 60));
+        assert!(at(SpawnKind::BeltRight)
+            .iter()
+            .any(|&c| (60..120).contains(&c)));
+        assert!(at(SpawnKind::BeltLeft)
+            .iter()
+            .any(|&c| (60..120).contains(&c)));
+        assert!(at(SpawnKind::Consultant).iter().all(|&c| c >= 60));
+        assert!(at(SpawnKind::Drone).iter().all(|&c| c >= 120));
+        assert!(map.tracks().len() >= 2, "shuttles on the glass bridge");
+        assert!(at(SpawnKind::Checkpoint).len() >= 5, "a flag per act");
+        assert!(at(SpawnKind::BossDoor).iter().all(|&c| c >= 240));
+    }
+
+    #[test]
     fn the_locks_introduce_each_mechanic_and_end_at_the_boss_door() {
         let map = Tilemap::parse(LevelId::Locks.source()).unwrap();
         let count = |k: SpawnKind| map.spawns().iter().filter(|s| s.kind == k).count();
