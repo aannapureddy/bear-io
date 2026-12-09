@@ -488,21 +488,72 @@ mod tests {
         }
     }
 
-    /// Act 3, from the mid-level flag to the boss door, with no hits.
-    #[test]
-    #[ignore = "slow in debug; run with `make playthrough`"]
-    fn act_three_is_beatable_by_every_hero() {
+    /// One stretch of Level 1 from a flag to the next, with no hits.
+    fn market_stretch(name: &str, from: i32, to: i32, tier: Tier) {
         let map = level1();
         for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
-            let start = start_at(&map, hero, 278, 9, Tier::Small);
-            let run = find_run(start, reached_col(370), &Search::default())
-                .unwrap_or_else(|| panic!("{hero:?} cannot clear Act 3"));
+            let start = start_at(&map, hero, from, 9, tier);
+            let run = find_run(start, reached_col(to), &with_all_moves(600))
+                .unwrap_or_else(|| panic!("{hero:?} cannot clear {name}"));
             println!(
-                "Act 3, {hero:?}: {:.1} s, {} beans",
+                "{name}, {hero:?} ({tier:?}): {:.1} s, {} beans",
                 secs(run.frames),
                 run.beans
             );
         }
+    }
+
+    /// Act 3, the Gum Wall alley, with no hits: as a small hero, and as a big one who has to
+    /// duck under the wall.
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn act_three_the_gum_wall_alley_is_beatable_by_every_hero() {
+        market_stretch("Act 3", 278, 339, Tier::Small);
+        market_stretch("Act 3", 278, 339, Tier::Big);
+    }
+
+    /// The one-tile tunnel under the Gum Wall really does need a duck for a big hero.
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn a_big_hero_cannot_walk_through_the_gum_wall_tunnel() {
+        let map = level1();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 296, 9, Tier::Big);
+            assert!(
+                find_run(start, reached_col(318), &with_core_moves(200)).is_none(),
+                "{hero:?} got through the tunnel without ducking"
+            );
+        }
+    }
+
+    /// Act 4, the rooftop run (the umbrella and the wide pit), with no hits.
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn act_four_the_rooftop_run_is_beatable_by_every_hero() {
+        market_stretch("Act 4", 339, 397, Tier::Small);
+    }
+
+    /// The wide pit on the rooftops is crossed only with the umbrella, by the heroes without a
+    /// dash. (Bear can jump and air-dash a long way, a skill route left open.)
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_rooftop_pit_cannot_be_crossed_without_the_umbrella() {
+        let src = include_str!("../../../assets/levels/level1.txt").replace('U', ".");
+        let map = Tilemap::parse(&src).expect("level1 without the umbrella");
+        for hero in [Hero::Murpin, Hero::Spawn] {
+            let start = start_at(&map, hero, 339, 9, Tier::Small);
+            assert!(
+                find_run(start, reached_col(380), &with_all_moves(300)).is_none(),
+                "{hero:?} crossed the pit with no umbrella"
+            );
+        }
+    }
+
+    /// Act 5, the corridor, from the last flag to the boss door, with no hits.
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn act_five_the_corridor_is_beatable_by_every_hero() {
+        market_stretch("Act 5", 397, 490, Tier::Small);
     }
 
     /// The 7-wide water gap really does need the fishmonger's fish, for the
@@ -843,7 +894,15 @@ mod tests {
     fn legs(level: crate::LevelId) -> Vec<Leg> {
         use crate::LevelId;
         match level {
-            LevelId::Market => vec![to_col(96), to_col(278), to_col(370), Leg::Boss],
+            LevelId::Market => vec![
+                to_col(96),
+                to_col(278),
+                // The Gum Wall alley, then the rooftop run.
+                to_col(339),
+                to_col(397),
+                to_col(490),
+                Leg::Boss,
+            ],
             LevelId::Docks => vec![to_col(99), to_col(199), to_col(279), to_col(370), Leg::Boss],
             LevelId::Square => vec![
                 to_col(56),
