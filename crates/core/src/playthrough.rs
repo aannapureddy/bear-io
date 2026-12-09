@@ -825,6 +825,9 @@ mod tests {
     enum Leg {
         /// Search until this is true.
         Goal(Box<dyn Fn(&World) -> bool>),
+        /// Search until this is true, ranking states by height as well as distance (the
+        /// Locks' climbs, where waiting for a salmon beats hugging a wall).
+        Climb(Box<dyn Fn(&World) -> bool>),
         /// Beat the boss.
         Boss,
         /// Win the wave finale.
@@ -867,6 +870,15 @@ mod tests {
                 to_col(286),
                 Leg::Waves,
             ],
+            LevelId::Locks => vec![
+                to_col(58),
+                to_col(119),
+                to_col(178),
+                // The fish ladder, up on the salmon.
+                Leg::Climb(Box::new(reached_col(218))),
+                to_col(279),
+                Leg::Boss,
+            ],
             // Levels still on their placeholder map have no recorded run yet.
             _ => vec![],
         }
@@ -892,6 +904,9 @@ mod tests {
                 };
                 let run = match &leg {
                     Leg::Goal(goal) => find_run(world.clone(), |w| goal(w), &cfg),
+                    Leg::Climb(goal) => {
+                        find_run_scored(world.clone(), |w| goal(w), locks_score, &cfg)
+                    }
                     Leg::Boss => find_run_scored(world.clone(), |w| w.is_won(), boss_score, &cfg),
                     Leg::Waves => find_run_scored(world.clone(), |w| w.is_won(), wave_score, &cfg),
                 };
@@ -926,7 +941,7 @@ mod tests {
                 if !name.starts_with(&only) || level.source().is_empty() {
                     continue;
                 }
-                if !["market", "docks", "square", "hill"].contains(&level.slug()) {
+                if !["market", "docks", "square", "hill", "locks"].contains(&level.slug()) {
                     continue;
                 }
                 let demo = Demo::new(solve_level(level, hero));

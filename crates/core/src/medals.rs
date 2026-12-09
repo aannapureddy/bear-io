@@ -157,6 +157,7 @@ mod tests {
             LevelId::Docks,
             LevelId::Square,
             LevelId::Hill,
+            LevelId::Locks,
         ] {
             let fastest = Hero::ALL
                 .iter()
