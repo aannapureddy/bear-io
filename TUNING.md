@@ -251,3 +251,15 @@ Stomp it while it is slumped (the `recover` pose, head on the deck, stars circli
 
 - **Elevators** are the existing lifts (`^` top, `v` bottom of a column): 36 px/s, 0.75 s pause at each end; Bellevue draws them with its own shuttle-roof platform.
 - **Conveyor belts** (`}` right, `{` left): placed on the empty tile just above the floor they move. Whoever stands on that floor is carried 45 px/s (walls still stop them): a stroll's worth, so walking with it is fast and against it a slog. A jump leaves it at once. The belt is drawn as a dark band with sliding yellow chevrons.
+
+## The Tech CEO (Bellevue boss)
+
+A generic founder in a fleece vest, headset and very white sneakers (no real person or company). 28 x 46 px upright, 26 px slumped over a dead laptop (the stomp window), three hits.
+
+| Phase | Keynote |
+|---|---|
+| 1 | Three slides lobbed around where you stood (40 px apart) |
+| 2 | + a squad of three scooter riders racing along the floor at 90 px/s, 28 px apart: jump them |
+| 3 | Five slides (32 px apart), four riders at 125 px/s, and after every slump the CEO *pivots* 72 px across the stage (there and back) with a full idle to find it again |
+
+Bot proof: `the_tech_ceo_can_be_beaten_by_every_hero_without_a_scratch` (about 13 s from the door, no hits).

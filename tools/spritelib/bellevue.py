@@ -9,7 +9,8 @@ to the market's clip for any this file does not define.
 """
 import random
 
-from .canvas import Canvas, Sheet, rgb
+from .canvas import Canvas, Rel, Sheet, rgb
+from .enemies import WHITE, stars
 
 T = 16
 INK = rgb("#15202b")
@@ -163,6 +164,82 @@ def mid_layer():
     return c
 
 
+def ceo(pose, f):
+    """The Tech CEO, 56x64; bottom-centre on its hitbox (28 wide, 46 tall; 26 slumped).
+
+    A generic founder: a fleece vest over a plain tee, a headset mic, loafers, very white
+    sneakers. It stands tall to burp its keynote and slumps over a dead laptop, stars
+    circling, when it can be stomped. No logo, no real person."""
+    c = Canvas(56, 64)
+    r = Rel(c)
+    vest, vest_lo = rgb("#3b5b86"), rgb("#2a4264")
+    tee, skin, hair = rgb("#e8ecef"), rgb("#e3b48c"), rgb("#6b4a2e")
+    pants = rgb("#4a4f57")
+    if pose == "dormant":
+        vest, vest_lo, tee = rgb("#2a3d57"), rgb("#1d2b3f"), rgb("#9aa2a8")
+        skin, hair, pants = rgb("#a98466"), rgb("#4a3420"), rgb("#33373d")
+    low = pose == "recover"
+    swell = {"windup": 2 + (f % 2) * 2, "intro": 3}.get(pose, 0)
+    if low:
+        # Slumped forward over a dead laptop on a podium-height crate.
+        r.rect(-12, -10, 24, 10, rgb("#8d939a"))
+        r.rect(-12, -10, 24, 2, rgb("#c3c8cd"))
+        r.rect(-8, -22, 16, 12, vest)
+        r.rect(-8, -22, 4, 12, vest_lo)
+        r.rect(-5, -23, 10, 3, tee)
+        r.ellipse(8, -22, 6, 5, skin)
+        r.rect(3, -27, 10, 3, hair)
+        r.rect(9, -24, 1, 1, INK)
+        r.rect(2, -8, 6, 6, rgb("#d9dde0"))   # the laptop, face down, one sad pixel
+        stars(r, -30, f, 3)
+        c.outline(INK)
+        return c
+    # Legs and sneakers.
+    r.rect(-6, -16, 5, 16, pants)
+    r.rect(1, -16, 5, 16, pants)
+    r.rect(-8, -3, 8, 3, rgb("#f4f4f2"))
+    r.rect(1, -3, 8, 3, rgb("#f4f4f2"))
+    # Torso: tee under a fleece vest, arms wide as it keynotes.
+    r.rect(-8, -34, 16, 20, tee)
+    r.rect(-9, -34, 6, 20, vest)
+    r.rect(3, -34, 6, 20, vest)
+    r.rect(-9, -20, 18, 2, vest_lo)
+    arm = 4 + swell
+    r.rect(-8 - arm, -32, arm, 4, vest)
+    r.rect(8, -32, arm, 4, vest)
+    r.rect(-10 - arm, -32, 3, 4, skin)
+    r.rect(8 + arm, -32, 3, 4, skin)
+    # Head, hair, a headset mic and a mouth that opens to burp.
+    r.ellipse(0, -41, 7, 7, skin)
+    r.rect(-7, -49, 14, 4, hair)
+    r.rect(-7, -46, 3, 4, hair)
+    r.rect(4, -41, 1, 1, INK)
+    r.rect(-4, -41, 1, 1, INK)
+    r.rect(-7, -42, 1, 5, INK)
+    r.rect(-7, -37, 6, 1, INK)             # the headset boom
+    r.px(-1, -37, rgb("#d34a3d"))
+    mw = {"windup": 5 + (f % 2) * 2, "intro": 7}.get(pose, 3)
+    r.rect(-mw // 2, -37, mw, 2 + (1 if pose in ("windup", "intro") else 0), rgb("#4a1a14"))
+    if pose == "hurt":
+        stars(r, -52, f, 3)
+    c.outline(INK)
+    if pose == "hurt" and f % 2 == 0:
+        c.tint(WHITE, 0.75)
+    return c
+
+
+def ceo_sheet():
+    s = Sheet("ceo", 56, 64)
+    s.add("boss.ceo.dormant", [ceo("dormant", 0)], 1, True)
+    s.add("boss.ceo.intro", [ceo("intro", i) for i in range(2)], 6, True)
+    s.add("boss.ceo.idle", [ceo("idle", i) for i in range(2)], 3, True)
+    s.add("boss.ceo.windup", [ceo("windup", i) for i in range(2)], 8, True)
+    s.add("boss.ceo.recover", [ceo("recover", i) for i in range(2)], 7, True)
+    s.add("boss.ceo.hurt", [ceo("hurt", i) for i in range(2)], 12, True)
+    s.add("boss.ceo.defeated", [ceo("defeated", 0)], 1, True)
+    return s
+
+
 def sheets():
     s = Sheet("bellevue_tiles", T, T)
     s.add("bellevue.tile.solid_top", [tile_solid_top(i) for i in range(2)], 1, True)
@@ -174,4 +251,4 @@ def sheets():
     far.add("bellevue.bg.far", [far_layer()], 1, True)
     mid = Sheet("bellevue_mid", 480, 112)
     mid.add("bellevue.bg.mid", [mid_layer()], 1, True)
-    return [s, cart, far, mid]
+    return [s, cart, far, mid, ceo_sheet()]

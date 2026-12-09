@@ -134,6 +134,14 @@ sheet bellevue_far bellevue_far.png 640 128
 anim bellevue.bg.far bellevue_far 0 1 1 loop
 sheet bellevue_mid bellevue_mid.png 480 112
 anim bellevue.bg.mid bellevue_mid 0 1 1 loop
+sheet ceo ceo.png 56 64
+anim boss.ceo.dormant ceo 0 1 1 loop
+anim boss.ceo.intro ceo 1 2 6 loop
+anim boss.ceo.idle ceo 2 2 3 loop
+anim boss.ceo.windup ceo 3 2 8 loop
+anim boss.ceo.recover ceo 4 2 7 loop
+anim boss.ceo.hurt ceo 5 2 12 loop
+anim boss.ceo.defeated ceo 6 1 1 loop
 sheet seal seal.png 30 22
 anim enemy.seal.walk seal 0 2 4 loop
 anim enemy.seal.windup seal 1 2 8 loop
@@ -279,6 +287,7 @@ anim fx.anchor fx 10 1 1 loop
 anim fx.scurrier fx 11 2 10 loop
 anim fx.stink fx 12 2 5 loop
 anim fx.slide fx 13 1 1 loop
+anim fx.rider fx 14 2 10 loop
 sheet spout spout.png 16 40
 anim fx.spout spout 0 2 8 loop
 sheet decor decor.png 32 24

@@ -364,11 +364,13 @@ pub fn proj_key(kind: ProjKind) -> &'static str {
         ProjKind::Scurrier => "scurrier",
         ProjKind::Stink => "stink",
         ProjKind::Slide => "slide",
+        ProjKind::Rider => "rider",
     }
 }
 
-pub const PROJ_KINDS: [ProjKind; 15] = [
+pub const PROJ_KINDS: [ProjKind; 16] = [
     ProjKind::Slide,
+    ProjKind::Rider,
     ProjKind::Bubble,
     ProjKind::Ink,
     ProjKind::Web,
@@ -631,7 +633,7 @@ anim murpin.big.rise murpin 1 3 12 once
             assert!(m.anim_index(&format!("fx.{}", proj_key(k))).is_some());
         }
         // The geoduck and the Rat King have a full set of their own.
-        for boss in ["geoduck", "ratking", "lockmaster"] {
+        for boss in ["geoduck", "ratking", "lockmaster", "ceo"] {
             for k in BOSS_POSE_KEYS {
                 assert!(
                     m.anim_index(&format!("boss.{boss}.{k}")).is_some(),

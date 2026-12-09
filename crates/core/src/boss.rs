@@ -40,6 +40,9 @@ pub const SHAKE: f32 = 3.0;
 /// Pixels per frame it floats up when defeated.
 const FLOAT_SPEED: f32 = 0.5;
 
+/// How far the Tech CEO pivots in phase 3, px.
+pub const PIVOT: f32 = 72.0;
+
 /// Which boss it is. All share the state machine (idle, windup, burp, a stompable slump,
 /// three hits); they differ in size and in what they burp out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -53,14 +56,17 @@ pub enum BossKind {
     RatKing,
     /// Level 5: the Lockmaster, a giant burping sea lion who runs the Ballard Locks.
     Lockmaster,
+    /// Level 6: the Tech CEO, a generic founder in a fleece vest.
+    TechCeo,
 }
 
 impl BossKind {
-    pub const ALL: [BossKind; 4] = [
+    pub const ALL: [BossKind; 5] = [
         BossKind::Octopus,
         BossKind::Geoduck,
         BossKind::RatKing,
         BossKind::Lockmaster,
+        BossKind::TechCeo,
     ];
 
     /// Name used in clip names (`boss.geoduck.idle`) and the HUD.
@@ -70,6 +76,7 @@ impl BossKind {
             BossKind::Geoduck => "geoduck",
             BossKind::RatKing => "ratking",
             BossKind::Lockmaster => "lockmaster",
+            BossKind::TechCeo => "ceo",
         }
     }
 
@@ -79,6 +86,7 @@ impl BossKind {
             BossKind::Geoduck => "Giant Burping Geoduck",
             BossKind::RatKing => "The Rat King",
             BossKind::Lockmaster => "The Lockmaster",
+            BossKind::TechCeo => "The Tech CEO",
         }
     }
 
@@ -89,6 +97,7 @@ impl BossKind {
             BossKind::Geoduck => Vec2::new(40.0, 56.0),
             BossKind::RatKing => Vec2::new(52.0, 40.0),
             BossKind::Lockmaster => Vec2::new(56.0, 46.0),
+            BossKind::TechCeo => Vec2::new(28.0, 46.0),
         }
     }
 
@@ -99,6 +108,7 @@ impl BossKind {
             BossKind::Geoduck => Vec2::new(40.0, 32.0),
             BossKind::RatKing => Vec2::new(52.0, 26.0),
             BossKind::Lockmaster => Vec2::new(56.0, 28.0),
+            BossKind::TechCeo => Vec2::new(28.0, 26.0),
         }
     }
 }
@@ -145,6 +155,10 @@ pub struct Boss {
     pub facing: i8,
     /// Where the burp in progress is aimed (captured when the windup starts).
     aim: Vec2,
+    /// Where the arena floor spot it started at is, so the pivot can go back to it.
+    home: f32,
+    /// Has the CEO pivoted away from `home` (phase 3)?
+    pivoted: bool,
 }
 
 impl Boss {
@@ -164,6 +178,8 @@ impl Boss {
             float: 0.0,
             facing: -1,
             aim: Vec2::default(),
+            home: (col as f32 + 0.5) * t,
+            pivoted: false,
         }
     }
 
@@ -305,6 +321,7 @@ impl Boss {
                 self.state = if left > 1 {
                     BossState::Recover(left - 1)
                 } else {
+                    self.pivot();
                     BossState::Idle(IDLE)
                 };
             }
@@ -328,6 +345,19 @@ impl Boss {
             }
         }
         tick
+    }
+
+    /// The Tech CEO's phase-3 "pivot": after each slump it vanishes and reappears across the
+    /// arena (`PIVOT` px toward the door and back), with a full idle to find it again.
+    fn pivot(&mut self) {
+        if self.kind == BossKind::TechCeo && self.phase() >= 3 {
+            self.pivoted = !self.pivoted;
+            self.foot.x = if self.pivoted {
+                self.home - PIVOT
+            } else {
+                self.home
+            };
+        }
     }
 
     fn face(&mut self, player: Aabb) {
@@ -354,6 +384,7 @@ impl Boss {
             BossKind::Geoduck => self.burp_geoduck(),
             BossKind::RatKing => self.burp_ratking(),
             BossKind::Lockmaster => self.burp_lockmaster(),
+            BossKind::TechCeo => self.burp_ceo(),
         }
     }
 
@@ -387,6 +418,44 @@ impl Boss {
                 Vec2::new(from.x, from.y + 18.0),
                 Vec2::new(dir * 32.0, 0.0),
             ));
+        }
+        out
+    }
+
+    /// The Tech CEO's keynote: a fan of slides lobbed around where you stood (phase 1), then a
+    /// squad of scooter riders racing along the floor (jump them), then a wider fan, a faster
+    /// squad and a pivot across the stage after every slump (phase 3).
+    fn burp_ceo(&self) -> Vec<Projectile> {
+        let from = self.mouth();
+        let dir = f32::from(self.facing);
+        let floor_y = self.foot.y - 4.0;
+        let offsets: &[f32] = if self.phase() >= 3 {
+            &[-64.0, -32.0, 0.0, 32.0, 64.0]
+        } else {
+            &[-40.0, 0.0, 40.0]
+        };
+        let mut out: Vec<Projectile> = offsets
+            .iter()
+            .map(|dx| {
+                let to = Vec2::new(self.aim.x + dx, floor_y);
+                Projectile::lob(ProjKind::Slide, from, to, lob_steps(to.x - from.x))
+            })
+            .collect();
+        if self.phase() >= 2 {
+            let (speed, count, gap) = if self.phase() >= 3 {
+                (125.0, 4, 26.0)
+            } else {
+                (90.0, 3, 28.0)
+            };
+            let half = self.kind.size_up().x / 2.0;
+            for i in 0..count {
+                let x = self.foot.x + dir * (half + 6.0 + gap * i as f32);
+                out.push(Projectile::new(
+                    ProjKind::Rider,
+                    Vec2::new(x, self.foot.y - 4.5),
+                    Vec2::new(dir * speed, 0.0),
+                ));
+            }
         }
         out
     }
@@ -623,12 +692,66 @@ mod tests {
     }
 
     #[test]
+    fn the_tech_ceo_lobs_slides_then_sends_riders_and_pivots_across_the_stage_in_phase_three() {
+        let mut b = Boss::of(BossKind::TechCeo, 40, 9);
+        b.aim = Vec2::new(500.0, 144.0);
+        b.facing = -1;
+        let count = |b: &Boss, k: ProjKind| b.burp().iter().filter(|p| p.kind == k).count();
+        b.hits = 0;
+        assert_eq!(
+            (count(&b, ProjKind::Slide), count(&b, ProjKind::Rider)),
+            (3, 0)
+        );
+        b.hits = 1;
+        assert_eq!(
+            (count(&b, ProjKind::Slide), count(&b, ProjKind::Rider)),
+            (3, 3)
+        );
+        b.hits = 2;
+        assert_eq!(
+            (count(&b, ProjKind::Slide), count(&b, ProjKind::Rider)),
+            (5, 4)
+        );
+        // Riders race along the floor toward the player, each a jump apart.
+        let riders: Vec<_> = b
+            .burp()
+            .into_iter()
+            .filter(|p| p.kind == ProjKind::Rider)
+            .collect();
+        assert!(
+            riders.iter().all(|p| p.velocity().x < 0.0),
+            "toward the player on the left"
+        );
+        let mut xs: Vec<f32> = riders.iter().map(|p| p.aabb().x).collect();
+        xs.sort_by(f32::total_cmp);
+        assert!(xs.windows(2).all(|w| w[1] - w[0] >= 24.0));
+        assert!(riders
+            .iter()
+            .all(|p| (p.aabb().bottom() - 10.0 * TILE as f32).abs() < 2.0));
+        // The pivot: only in phase 3, there and back.
+        let home = b.foot.x;
+        b.state = BossState::Recover(1);
+        b.step(Aabb::new(100.0, 144.0, 14.0, 16.0));
+        assert_eq!(b.foot.x, home - PIVOT);
+        b.state = BossState::Recover(1);
+        b.step(Aabb::new(100.0, 144.0, 14.0, 16.0));
+        assert_eq!(b.foot.x, home);
+        let mut early = Boss::of(BossKind::TechCeo, 40, 9);
+        early.hits = 1;
+        let before = early.foot.x;
+        early.state = BossState::Recover(1);
+        early.step(Aabb::new(100.0, 144.0, 14.0, 16.0));
+        assert_eq!(early.foot.x, before, "no pivot before the last phase");
+        assert_eq!(BossKind::TechCeo.name(), "The Tech CEO");
+    }
+
+    #[test]
     fn the_bosses_differ_in_size_and_each_has_a_lower_stance() {
         let sizes: std::collections::HashSet<String> = BossKind::ALL
             .iter()
             .map(|k| format!("{:?}", k.size_up()))
             .collect();
-        assert_eq!(sizes.len(), 4);
+        assert_eq!(sizes.len(), 5);
         for k in BossKind::ALL {
             assert!(k.size_low().y < k.size_up().y, "{k:?} slumps lower");
             let b = Boss::of(k, 20, 9);
