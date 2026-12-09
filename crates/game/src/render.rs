@@ -885,7 +885,7 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
                     }
                 }
             }
-            EnemyKind::Octopus => {
+            EnemyKind::Octopus | EnemyKind::Puffer => {
                 let winding = matches!(e.state, EnemyState::Windup(n) if (n / 4) % 2 == 0);
                 let body = if winding {
                     Color::new(0.85, 0.55, 1.0, 1.0)
@@ -910,7 +910,7 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
                     draw_rectangle(x + w - 5.0, y + 4.0, 1.0, 2.0, BLACK);
                 }
             }
-            EnemyKind::Rat => {
+            EnemyKind::Rat | EnemyKind::Seal => {
                 // Greybox rat: a brown loaf with ears that stand up for the squeak.
                 let up = matches!(e.state, EnemyState::Windup(_));
                 draw_rectangle(x, y + 2.0, w, h - 2.0, Color::new(0.49, 0.42, 0.38, 1.0));
@@ -927,7 +927,7 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
                 draw_rectangle(x, y + if flap { 0.0 } else { 3.0 }, w, 2.0, LIGHTGRAY);
                 draw_rectangle(beak, y + 4.0, 3.0, 2.0, ORANGE);
             }
-            EnemyKind::Crab => {
+            EnemyKind::Crab | EnemyKind::Barnacle => {
                 let winding = matches!(e.state, EnemyState::Windup(n) if (n / 3) % 2 == 0);
                 let body = if winding {
                     Color::new(1.0, 0.85, 0.3, 1.0)

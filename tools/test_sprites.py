@@ -7,7 +7,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from spritelib import docks, heroes, hill, locks, square, world  # noqa: E402
+from spritelib import docks, heroes, hill, locks, sealife, square, world  # noqa: E402
 
 
 def lum(c):
@@ -72,7 +72,7 @@ class HeroContrast(unittest.TestCase):
 
 class SheetShapes(unittest.TestCase):
     def test_all_frames_match_their_sheet_size(self):
-        for s in heroes.all_sheets() + world.sheets() + docks.sheets() + hill.sheets() + locks.sheets() + square.sheets():
+        for s in heroes.all_sheets() + world.sheets() + docks.sheets() + hill.sheets() + locks.sheets() + sealife.sheets() + square.sheets():
             for _, _, _, frames in s.rows:
                 for f in frames:
                     self.assertEqual((f.w, f.h), (s.fw, s.fh), s.name)

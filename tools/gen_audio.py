@@ -216,6 +216,9 @@ def build_sfx():
     # --- the Docks
     s["tell_gull"] = mix(tone("saw", 1500, 2300, 0.34, 0.7, vib=0.1, vib_hz=19, curve=0.0, release=0.05),
                          tone("square", 760, 1150, 0.34, 0.3, duty=0.2, vib=0.1, vib_hz=19, curve=0.0))
+    s["tell_seal"] = seq(mix(tone("saw", 180, 330, 0.16, 0.7, curve=1.2), noise(0.1, rate=1800, vol=0.3, seed=71)),
+                         mix(tone("saw", 150, 280, 0.2, 0.7, curve=1.2), noise(0.12, rate=1800, vol=0.3, seed=72)), gap=0.05)
+    s["burp_puffer"] = mix(noise(0.22, vol=0.7, sweep=(3500, 1200), curve=1.5, seed=73), tone("sine", 700, 260, 0.16, 0.5, curve=1.4))
     s["tell_rat"] = seq(tone("square", 1800, 2600, 0.05, 0.55, duty=0.2, curve=0.0), tone("square", 2000, 2900, 0.05, 0.55, duty=0.2, curve=0.0),
                         tone("square", 2200, 3200, 0.07, 0.55, duty=0.2, curve=0.0), gap=0.015)
     # --- Pioneer Square

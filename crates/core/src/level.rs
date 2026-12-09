@@ -10,6 +10,7 @@
 //! | `#`  | solid |
 //! | `=`  | one-way platform (awning): solid only when landing from above |
 //! | `~`  | pit / water: touching it is deadly (the Puget Sound gap) |
+//! | `a` `e` `q` | a seal (charges from the water's edge), a barnacle crab, a pufferfish (in the water) |
 //! | `f` `h` | a salmon that leaps from this water tile, landing to the right (`f`) or left (`h`) |
 //! | `<` `>` | the two edges of a lock chamber on its top row: water (`%`) that rises and falls |
 //! | `\|`  | a lock gate: a steel panel that opens in turns with its neighbours |
@@ -136,6 +137,10 @@ pub enum SpawnKind {
     /// A leaping salmon (`f` right, `h` left), launched from this tile's water.
     SalmonRight,
     SalmonLeft,
+    /// Ballard Locks creatures: a seal, a barnacle crab, a pufferfish.
+    Seal,
+    Barnacle,
+    Puffer,
     /// One end of a moving platform's track (`[` `]` across, `^` `v` up and down).
     Track,
 }
@@ -328,6 +333,9 @@ impl Tilemap {
                             'R' => SpawnKind::Boss(BossKind::RatKing),
                             'd' => SpawnKind::DurpinDrop,
                             'H' => SpawnKind::WaveFinale,
+                            'a' => SpawnKind::Seal,
+                            'e' => SpawnKind::Barnacle,
+                            'q' => SpawnKind::Puffer,
                             'f' => SpawnKind::SalmonRight,
                             'h' => SpawnKind::SalmonLeft,
                             '[' | '^' => {
@@ -365,8 +373,11 @@ impl Tilemap {
                             player = Some((col, row));
                         }
                         spawns.push(Spawn { kind, col, row });
-                        // A salmon's marker is the water it leaps out of.
-                        if matches!(kind, SpawnKind::SalmonRight | SpawnKind::SalmonLeft) {
+                        // A salmon's or pufferfish's marker is the water it lives in.
+                        if matches!(
+                            kind,
+                            SpawnKind::SalmonRight | SpawnKind::SalmonLeft | SpawnKind::Puffer
+                        ) {
                             Tile::Water
                         } else {
                             Tile::Empty
