@@ -209,7 +209,8 @@ impl LevelId {
             // Beacon Hill ends in the plaza wave fight, with no boss.
             LevelId::Hill => None,
             // Placeholders until each level gets its own finale (see the epics).
-            LevelId::Locks | LevelId::Bellevue | LevelId::Rainier => Some(crate::BossKind::Octopus),
+            LevelId::Bellevue | LevelId::Rainier => Some(crate::BossKind::Octopus),
+            LevelId::Locks => Some(crate::BossKind::Lockmaster),
         }
     }
 

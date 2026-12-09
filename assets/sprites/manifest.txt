@@ -141,6 +141,14 @@ anim enemy.puffer.windup puffer 1 2 8 loop
 anim enemy.puffer.lunge puffer 2 2 6 loop
 anim enemy.puffer.rest puffer 3 1 1 loop
 anim enemy.puffer.squashed puffer 4 1 1 loop
+sheet lockmaster lockmaster.png 72 60
+anim boss.lockmaster.dormant lockmaster 0 1 1 loop
+anim boss.lockmaster.intro lockmaster 1 2 6 loop
+anim boss.lockmaster.idle lockmaster 2 2 3 loop
+anim boss.lockmaster.windup lockmaster 3 2 8 loop
+anim boss.lockmaster.recover lockmaster 4 2 7 loop
+anim boss.lockmaster.hurt lockmaster 5 2 12 loop
+anim boss.lockmaster.defeated lockmaster 6 1 1 loop
 sheet square_tiles square_tiles.png 16 16
 anim square.tile.solid_top square_tiles 0 2 1 loop
 anim square.tile.solid_mid square_tiles 1 2 1 loop

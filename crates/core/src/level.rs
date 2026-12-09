@@ -27,6 +27,7 @@
 //! | `K`  | the boss, a Giant Burping Octopus (dormant until the door is crossed) |
 //! | `Q`  | the boss of the docks, a Giant Burping Geoduck |
 //! | `R`  | the boss of Pioneer Square, the Rat King |
+//! | `X`  | the boss of the Locks, the Lockmaster (a giant burping sea lion) |
 //! | `d`  | where the phase-2 Durpin drops during the boss fight |
 //! | `H`  | a wave finale: the arena is fought in waves of Sleepies, not against a boss |
 //! | `[` `]` | the two ends of a barge's track on one row (see [`crate::movers`]) |
@@ -331,6 +332,7 @@ impl Tilemap {
                             'K' => SpawnKind::Boss(BossKind::Octopus),
                             'Q' => SpawnKind::Boss(BossKind::Geoduck),
                             'R' => SpawnKind::Boss(BossKind::RatKing),
+                            'X' => SpawnKind::Boss(BossKind::Lockmaster),
                             'd' => SpawnKind::DurpinDrop,
                             'H' => SpawnKind::WaveFinale,
                             'a' => SpawnKind::Seal,

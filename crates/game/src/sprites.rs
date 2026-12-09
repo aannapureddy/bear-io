@@ -46,6 +46,7 @@ const SHEETS: &[(&str, &[u8])] = &[
     sheet!("seal.png"),
     sheet!("barnacle.png"),
     sheet!("puffer.png"),
+    sheet!("lockmaster.png"),
     sheet!("square_tiles.png"),
     sheet!("square_far.png"),
     sheet!("square_mid.png"),
@@ -139,8 +140,8 @@ pub struct Sprites {
     enemy_clips: [[Option<usize>; 14]; 10],
     /// Per boss kind (octopus, geoduck, Rat King), per pose; a kind with no art of its
     /// own uses the octopus's.
-    boss_clips: [[Option<usize>; 7]; 3],
-    boss_own_art: [bool; 3],
+    boss_clips: [[Option<usize>; 7]; BossKind::ALL.len()],
+    boss_own_art: [bool; BossKind::ALL.len()],
     item_clips: [Option<usize>; ITEM_KINDS.len()],
     fx_clips: [Option<usize>; 14],
     pub pig: Option<usize>,
@@ -186,8 +187,8 @@ impl Sprites {
                 enemy_clips[ki][pi] = manifest.anim_index(&name);
             }
         }
-        let mut boss_clips = [[None; 7]; 3];
-        let mut boss_own_art = [false; 3];
+        let mut boss_clips = [[None; 7]; BossKind::ALL.len()];
+        let mut boss_own_art = [false; BossKind::ALL.len()];
         for (ki, kind) in BossKind::ALL.iter().enumerate() {
             for (i, k) in BOSS_POSE_KEYS.iter().enumerate() {
                 let name = match kind {
