@@ -175,6 +175,7 @@ impl World {
                 SpawnKind::Barnacle => enemies.push(Enemy::barnacle(s.col, s.row)),
                 SpawnKind::Puffer => enemies.push(Enemy::puffer(s.col, s.row)),
                 SpawnKind::RatPack => enemies.extend(Enemy::rat_pack(s.col, s.row)),
+                SpawnKind::TechSwarm => enemies.extend(Enemy::tech_swarm(s.col, s.row)),
                 SpawnKind::Junkie => enemies.push(Enemy::junkie(s.col, s.row)),
                 SpawnKind::Jogger => enemies.push(Enemy::sleepy(s.col, s.row, Variant::Jogger)),
                 SpawnKind::Caffeinated => {

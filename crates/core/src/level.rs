@@ -37,6 +37,7 @@
 //! | `L`  | a hanging lamp (lights the underground; no collision) |
 //! | `r`  | a rat; `Z` a pack of three in a staggered line |
 //! | `Y`  | a seagull, hovering in the middle of its tile (dive-bombs from above) |
+//! | `t`  | a swarm: three tech-bros on scooters in a staggered line, charging one after another |
 //! | `J` `T` `B` `M` | junkie, tech-bro, barista, fishmonger (monger) |
 //! | `j` `k` `p` | Sleepy variants: a jogger, a caffeinated one, one in pajamas (long nap) |
 //! | `c`  | a crow: a seagull that dives sooner and faster |
@@ -87,6 +88,8 @@ pub enum SpawnKind {
     Rat,
     /// A staggered line of three rats.
     RatPack,
+    /// A swarm of three scooter tech-bros in a staggered line.
+    TechSwarm,
     Junkie,
     /// A Sleepy jogger, a caffeinated Sleepy, a Sleepy in pajamas, and a crow.
     Jogger,
@@ -317,6 +320,7 @@ impl Tilemap {
                             'p' => SpawnKind::Pajama,
                             'c' => SpawnKind::Crow,
                             'T' => SpawnKind::TechBro,
+                            't' => SpawnKind::TechSwarm,
                             'B' => SpawnKind::Barista,
                             'M' => SpawnKind::Fishmonger,
                             'D' => SpawnKind::Durpin,
