@@ -1105,6 +1105,81 @@ mod tests {
         }
     }
 
+    // ---- Level 6: Bellevue
+
+    fn bellevue() -> Tilemap {
+        Tilemap::parse(crate::LevelId::Bellevue.source()).expect("level6")
+    }
+
+    /// One stretch of Bellevue, by every hero, with no hits.
+    fn bellevue_stretch(name: &str, from: i32, to: i32) {
+        let map = bellevue();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, from, 9, Tier::Small);
+            let cfg = Search {
+                width: 400,
+                max_generations: 2500,
+                ..Search::default()
+            };
+            let run = find_run(start, reached_col(to), &cfg)
+                .unwrap_or_else(|| panic!("{hero:?} cannot clear Bellevue {name}"));
+            println!(
+                "Bellevue {name}, {hero:?}: {:.1} s, {} beans",
+                secs(run.frames),
+                run.beans
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn bellevue_act_one_is_beatable_by_every_hero() {
+        bellevue_stretch("Act 1", 3, 58);
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn bellevue_act_two_is_beatable_by_every_hero() {
+        bellevue_stretch("Act 2", 58, 118);
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn bellevue_act_three_is_beatable_by_every_hero() {
+        bellevue_stretch("Act 3", 118, 178);
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn bellevue_act_four_the_glass_bridge_is_beatable_by_every_hero() {
+        bellevue_stretch("Act 4", 178, 238);
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn bellevue_act_five_is_beatable_by_every_hero() {
+        bellevue_stretch("Act 5", 238, 281);
+    }
+
+    /// Without the shuttles the glass bridge cannot be crossed: the gaps are too wide.
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_glass_bridge_cannot_be_crossed_without_the_shuttles() {
+        let src = crate::LevelId::Bellevue.source().replace(['[', ']'], ".");
+        let map = Tilemap::parse(&src).expect("bellevue without shuttles");
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 178, 9, Tier::Small);
+            let cfg = Search {
+                max_generations: 300,
+                ..Search::default()
+            };
+            assert!(
+                find_run(start, reached_col(238), &cfg).is_none(),
+                "{hero:?} crossed the glass bridge without a shuttle"
+            );
+        }
+    }
+
     // ---- Level 5: Ballard Locks
 
     fn locks() -> Tilemap {
