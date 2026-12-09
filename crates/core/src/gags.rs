@@ -8,7 +8,7 @@
 use crate::{LevelId, TILE};
 
 /// Columns where a bronze market pig sits on the ground (checked free in the level by a test).
-pub const PIG_COLS: [i32; 2] = [60, 336];
+pub const PIG_COLS: [i32; 2] = [60, 456];
 
 /// Ticks between gull flights, and how long one crossing takes.
 pub const GULL_PERIOD: u64 = 900;
