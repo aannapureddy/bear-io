@@ -2050,7 +2050,7 @@ mod tests {
     #[test]
     fn the_rat_king_roars_as_the_door_shuts_and_looses_its_scurriers() {
         use crate::{music_for, Music, Theme};
-        let mut w = square_at(349, 23);
+        let mut w = square_at(469, 23);
         let right = Input {
             right: true,
             ..Input::default()

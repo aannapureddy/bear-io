@@ -315,3 +315,11 @@ The Docks are now 512 columns: Act 1 pier 0-99, Act 2 warehouse row 100-199, Act
 - **Container yard:** steps up the end of a long container to its roof; the roof ends at a wall too tall to climb and the hold underneath has no door on the near side, so the way on is the **hatch** (three fragile crates) in the roof: stand on it and ground-pound (S, then Space in the air). You drop into the two-tile hold and walk out the far end. Proof: nobody crosses it with the core moves, and every hero's no-hit route pounds (`the_container_yard_cannot_be_crossed_without_a_ground_pound`).
 - **Ferry deck:** an Umbrella right after the flag, then two wide pits (8 and 9 tiles) with a six-tile island between them (a crab at its far end) and awnings and a sailor after. Murpin and Spawn cannot cross without the umbrella (`the_ferry_decks_pits_cannot_be_crossed_without_the_umbrella`); Bear's air-dash route is left open.
 - Bot recordings re-made: Murpin and Spawn 92.6 s, Bear 71.7 s. The recorder's legs now have a `Leg::Tools` stretch that may use every move (the pound).
+
+## Level 3 extension: two more acts
+
+Pioneer Square is now 496 columns. Two acts are added in the buried city after the flag at 288: **the cellar loop (cols 289-348)** and **the clock tower (cols 349-408)**; the cistern and the Rat King's door move 120 columns right (cistern 416-451, door at 472). New flags at 348 and 406.
+
+- **Cellar loop:** a Durpin crate, a ten-tile low tunnel (one tile high; a big hero has to duck), an Umbrella and an eight-tile water pit to glide over. Proofs: small and big heroes clear it; a big hero cannot walk through the tunnel upright, and Murpin and Spawn cannot cross the pit without the umbrella.
+- **Clock tower:** a shaft carved up through the rock above the hall. Five scaffolds (one-way platforms, three tiles apart, alternating sides) lead up to a gallery (a rat and a junkie on it) that runs over a wall across the hall and ends at a drop shaft back down to the hall floor. The wall means the hall cannot be walked under it: `the_clock_tower_cannot_be_skipped_without_its_scaffolds`. About 9 s up and 3.5 s down for Murpin and Spawn, 7 s and 3 s for Bear.
+- Bot recordings re-made: Murpin and Spawn 90.6 s, Bear 70.9 s. The recorder uses a `Leg::Climb` for the tower.

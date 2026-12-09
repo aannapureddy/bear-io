@@ -805,15 +805,116 @@ mod tests {
         square_stretch("hall 2", 215, 23, 289);
     }
 
+    /// The cellar loop, from the flag at 288 to the one at 348, as small and as big heroes.
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_cellar_loop_is_beatable_by_every_hero() {
+        square_stretch("cellar", 289, 23, 348);
+        let map = square();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 289, 23, Tier::Big);
+            let run = find_run(start, reached_col(348), &with_all_moves(1500))
+                .unwrap_or_else(|| panic!("{hero:?} (big) cannot clear the cellar"));
+            println!("Square cellar, {hero:?} (big): {:.1} s", secs(run.frames));
+        }
+    }
+
+    /// The low tunnel needs a duck from a big hero; the wide pit needs the umbrella (Bear's
+    /// air-dash route is left open).
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_cellar_tunnel_needs_a_duck_and_its_pit_needs_the_umbrella() {
+        let map = square();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 305, 23, Tier::Big);
+            assert!(
+                find_run(start, reached_col(324), &with_core_moves(200)).is_none(),
+                "{hero:?} walked through the low tunnel upright"
+            );
+        }
+        let src = crate::LevelId::Square.source().replace('U', ".");
+        let bare = Tilemap::parse(&src).expect("square without the umbrella");
+        for hero in [Hero::Murpin, Hero::Spawn] {
+            let start = start_at(&bare, hero, 326, 23, Tier::Small);
+            assert!(
+                find_run(start, reached_col(348), &with_all_moves(300)).is_none(),
+                "{hero:?} crossed the cellar pit with no umbrella"
+            );
+        }
+    }
+
+    /// The clock tower, from its flag: climb the scaffolds to the gallery, then drop back down.
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_clock_tower_is_climbed_and_descended_by_every_hero() {
+        let map = square();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 348, 23, Tier::Small);
+            let gallery =
+                |w: &World| w.player().pos.x >= 385.0 * 16.0 && w.player().pos.y < 7.0 * 16.0;
+            let cfg = Search {
+                width: 600,
+                max_generations: 2500,
+                ..Search::default()
+            };
+            let up = find_run_scored(start, gallery, locks_score, &cfg)
+                .unwrap_or_else(|| panic!("{hero:?} cannot climb the clock tower"));
+            let down = find_run(up.world.clone(), reached_col(406), &cfg)
+                .unwrap_or_else(|| panic!("{hero:?} cannot get down again"));
+            println!(
+                "Square tower, {hero:?}: {:.1} s up, {:.1} s down",
+                secs(up.frames),
+                secs(down.frames)
+            );
+        }
+    }
+
+    /// Without its scaffolds nobody gets past the clock tower: the hall is walled off under the
+    /// gallery, so the climb is the way on.
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_clock_tower_cannot_be_skipped_without_its_scaffolds() {
+        let mut rows: Vec<Vec<char>> = crate::LevelId::Square
+            .source()
+            .lines()
+            .filter(|l| !l.starts_with(';'))
+            .map(|l| l.chars().collect())
+            .collect();
+        for row in rows.iter_mut().take(23).skip(6) {
+            for cell in row.iter_mut().skip(355).take(15) {
+                if *cell == '=' {
+                    *cell = '.';
+                }
+            }
+        }
+        let bare: String = rows
+            .iter()
+            .map(|r| r.iter().collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let map = Tilemap::parse(&bare).unwrap();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 348, 23, Tier::Small);
+            let cfg = Search {
+                max_generations: 300,
+                ..Search::default()
+            };
+            assert!(
+                find_run(start, reached_col(400), &cfg).is_none(),
+                "{hero:?} got past the tower without climbing it"
+            );
+        }
+    }
+
     #[test]
     #[ignore = "slow in debug; run with `make playthrough`"]
     fn the_cistern_is_crossed_by_dropping_in_and_climbing_out() {
         let map = square();
         for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
-            let start = start_at(&map, hero, 289, 23, Tier::Small);
+            let start = start_at(&map, hero, 409, 23, Tier::Small);
             // Past the wall across the hall, back on the hall floor: down and up again.
             let past = |w: &World| {
-                w.player().pos.x >= 334.0 * 16.0 && w.player().pos.y < 24.0 * 16.0 - 8.0
+                w.player().pos.x >= 454.0 * 16.0 && w.player().pos.y < 24.0 * 16.0 - 8.0
             };
             let run = find_run(start, past, &Search::default())
                 .unwrap_or_else(|| panic!("{hero:?} cannot cross the cistern"));
@@ -824,7 +925,7 @@ mod tests {
     #[test]
     #[ignore = "slow in debug; run with `make playthrough`"]
     fn the_last_hall_reaches_the_boss_door_for_every_hero() {
-        square_stretch("hall 3", 334, 23, 351);
+        square_stretch("hall 3", 454, 23, 471);
     }
 
     #[test]
@@ -839,7 +940,7 @@ mod tests {
             .map(|l| l.chars().collect())
             .collect();
         for row in rows.iter_mut().skip(24).take(2) {
-            for cell in row.iter_mut().skip(296).take(6) {
+            for cell in row.iter_mut().skip(416).take(6) {
                 *cell = '#';
             }
         }
@@ -851,17 +952,17 @@ mod tests {
         let plugged = Tilemap::parse(&plugged).unwrap();
         let map = square();
         for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
-            let start = start_at(&plugged, hero, 289, 23, Tier::Small);
+            let start = start_at(&plugged, hero, 409, 23, Tier::Small);
             let cfg = Search {
                 max_generations: 220,
                 ..Search::default()
             };
             assert!(
-                find_run(start, reached_col(313), &cfg).is_none(),
+                find_run(start, reached_col(433), &cfg).is_none(),
                 "{hero:?} got over the wall"
             );
             // And a player who has dropped into the cistern can always climb back out.
-            let down = start_at(&map, hero, 299, 29, Tier::Small);
+            let down = start_at(&map, hero, 419, 29, Tier::Small);
             let out = |w: &World| w.player().pos.y < 24.0 * 16.0 - 8.0;
             assert!(
                 find_run(down, out, &Search::default()).is_some(),
@@ -925,11 +1026,17 @@ mod tests {
                 })),
                 to_col(215),
                 to_col(289),
+                // The cellar loop, then up the clock tower to the gallery and back down.
+                to_col(348),
+                Leg::Climb(Box::new(|w| {
+                    w.player().pos.x >= 385.0 * 16.0 && w.player().pos.y < 7.0 * 16.0
+                })),
+                to_col(406),
                 // Down into the cistern and out again, past the wall across the hall.
                 Leg::Goal(Box::new(|w| {
-                    w.player().pos.x >= 334.0 * 16.0 && w.player().pos.y < 24.0 * 16.0 - 8.0
+                    w.player().pos.x >= 454.0 * 16.0 && w.player().pos.y < 24.0 * 16.0 - 8.0
                 })),
-                to_col(351),
+                to_col(471),
                 Leg::Boss,
             ],
             // Cut at the flags, as the act proofs are, then the plaza.
@@ -1671,7 +1778,7 @@ mod tests {
     fn the_rat_king_can_be_beaten_by_every_hero_without_a_scratch() {
         let map = square();
         for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
-            let start = start_at(&map, hero, 350, 23, Tier::Small);
+            let start = start_at(&map, hero, 470, 23, Tier::Small);
             let cfg = Search {
                 width: 600,
                 max_generations: 1400,
