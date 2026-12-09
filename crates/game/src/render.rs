@@ -147,6 +147,35 @@ pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
     }
 }
 
+/// A leaping salmon: a silver-pink body with a darker back, a tail and an eye, tilting with
+/// its arc (nose up on the way out, nose down on the way back).
+fn draw_salmon(m: &bear_core::movers::Mover, tick: u64) {
+    let r = m.aabb(tick);
+    let (a, b) = m.ends();
+    let dir = if b.x >= a.x { 1.0 } else { -1.0 };
+    let next = m.pos(tick + 1);
+    let rising = next.y < m.pos(tick).y;
+    let (x, y) = (r.x.round(), r.y.round());
+    let body = Color::new(0.93, 0.62, 0.58, 1.0);
+    let back = Color::new(0.36, 0.45, 0.55, 1.0);
+    let belly = Color::new(0.98, 0.86, 0.82, 1.0);
+    // The thin deck you stand on, then the fish hanging a little below it.
+    draw_rectangle(x, y, r.w, 2.0, back);
+    draw_rectangle(x + 1.0, y + 2.0, r.w - 2.0, 3.0, body);
+    draw_rectangle(x + 2.0, y + 4.0, r.w - 6.0, 2.0, belly);
+    let (tail_x, nose_x) = if dir > 0.0 {
+        (x - 4.0, x + r.w)
+    } else {
+        (x + r.w, x - 3.0)
+    };
+    let tilt = if rising { -1.0 } else { 1.0 };
+    draw_rectangle(tail_x, y + 1.0 - tilt, 4.0, 2.0, back);
+    draw_rectangle(tail_x, y + 4.0 - tilt, 4.0, 2.0, back);
+    draw_rectangle(nose_x, y + 2.0 + tilt * 0.0, 3.0, 3.0, body);
+    let eye_x = if dir > 0.0 { x + r.w - 5.0 } else { x + 4.0 };
+    draw_rectangle(eye_x, y + 2.0, 1.0, 1.0, Color::new(0.05, 0.05, 0.08, 1.0));
+}
+
 /// Swimmable water, drawn over everything so the hero is seen through it: a translucent blue
 /// body, a bright wavy surface line and a few shimmering flecks.
 fn draw_water(world: &World) {
@@ -539,6 +568,12 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
 
     // Moving platforms: a faint track line, then the deck (greybox until the theme draws it).
     for m in world.movers() {
+        if m.is_salmon() {
+            if m.is_active(world.tick()) {
+                draw_salmon(m, world.tick());
+            }
+            continue;
+        }
         let (a, b) = m.ends();
         let w = m.size().x;
         let (ax, ay) = (a.x + w / 2.0, a.y + 3.0);

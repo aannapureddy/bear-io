@@ -214,6 +214,8 @@ impl World {
                 | SpawnKind::Track
                 | SpawnKind::TideLeft
                 | SpawnKind::TideRight
+                | SpawnKind::SalmonRight
+                | SpawnKind::SalmonLeft
                 | SpawnKind::Lamp => {}
             }
         }
@@ -263,6 +265,11 @@ impl World {
                 .tracks()
                 .iter()
                 .map(|&(a, b)| Mover::between(a, b))
+                .chain(map.spawns().iter().filter_map(|s| match s.kind {
+                    SpawnKind::SalmonRight => Some(Mover::leap(s.col, s.row, 1)),
+                    SpawnKind::SalmonLeft => Some(Mover::leap(s.col, s.row, -1)),
+                    _ => None,
+                }))
                 .collect(),
             map,
         };
@@ -678,6 +685,7 @@ impl World {
             let at = self.tick + 1;
             self.movers
                 .iter()
+                .filter(|m| m.is_active(at))
                 .map(|m| m.aabb(at))
                 .find(|b| falling && b.overlaps(&body) && prev_bottom <= b.y + 1.0)
                 .map(|b| b.y)
@@ -1095,10 +1103,14 @@ impl World {
             return;
         }
         let body = self.player.aabb();
-        let rider = self.movers.iter().find(|m| {
-            let b = m.aabb(self.tick);
-            body.x < b.right() && body.right() > b.x && (body.bottom() - b.y).abs() <= 1.5
-        });
+        let rider = self
+            .movers
+            .iter()
+            .filter(|m| m.is_active(self.tick + 1))
+            .find(|m| {
+                let b = m.aabb(self.tick);
+                body.x < b.right() && body.right() > b.x && (body.bottom() - b.y).abs() <= 1.5
+            });
         let Some(m) = rider else { return };
         let (from, to) = (m.pos(self.tick), m.pos(self.tick + 1));
         let delta = Vec2::new(to.x - from.x, to.y - from.y);

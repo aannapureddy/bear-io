@@ -187,6 +187,10 @@ Swimmable water is gentle by design: no air meter, nothing in it hurts, and the 
 
 Both are pure functions of the tick (so replays and the bot see the same lock). A **tide chamber** is marked `<` ... `>` on its top row (the full-water level) and is filled with `%` down to its floor: 180 frames full, 120 draining, 180 dry, 120 filling (a 600-frame cycle, 10 s). A **gate** (`|`) is a steel panel; gates in neighbouring blocks of three columns take turns, each open for 240 of every 480 frames, and blink for the last 45 frames before shutting. A gate never shuts on anyone: it waits until its tile is clear.
 
+## Leaping salmon (`f` / `h`, `crates/core/src/movers.rs`)
+
+A salmon is a mover (an arcing one-way platform) that leaps out of the water tile it is marked on, `f` landing to the right and `h` to the left: a 180-frame cycle, 84 frames under water, then a parabola 64 px high and 64 px across (28 px wide, so it is a small target). It is only there to stand on while it is above the water; you can only land on it from above, never from below (rising salmon pass through you). A hero reaches a ledge four tiles above the surface by catching it on the way down and jumping from it; without the salmon the proof in `playthrough.rs` cannot reach it. Searches over salmon need a height-aware ranking (`x - 3y`): ranking by x alone makes the bot hug the wall instead of waiting.
+
 ## Wave director (`crates/core/src/waves.rs`)
 
 Arena finales fought in waves (level legend `H` marks one; its row is the floor). The director is told each step how many hostile enemies are up in the arena and answers with spawns and events. Intro 120 frames after the door closes; 150 frames between a cleared wave and the next; a wave is cleared when all its enemies have been released and none is up (bonked Sleepies count as out). The last clear wins the level. Dying restarts from wave 1. Waves are `plaza_waves()`: 2, 3, 4, 5 and 6 Sleepies, escalating through the variants, with a Milk Bottle dropped when wave 3 falls; spawn columns are tiles from the door.
