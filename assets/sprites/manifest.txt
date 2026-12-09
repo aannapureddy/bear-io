@@ -124,6 +124,23 @@ sheet locks_far locks_far.png 640 128
 anim locks.bg.far locks_far 0 1 1 loop
 sheet locks_mid locks_mid.png 480 112
 anim locks.bg.mid locks_mid 0 1 1 loop
+sheet seal seal.png 30 22
+anim enemy.seal.walk seal 0 2 4 loop
+anim enemy.seal.windup seal 1 2 8 loop
+anim enemy.seal.lunge seal 2 2 6 loop
+anim enemy.seal.rest seal 3 1 1 loop
+anim enemy.seal.squashed seal 4 1 1 loop
+sheet barnacle barnacle.png 24 20
+anim enemy.barnacle.walk barnacle 0 2 3 loop
+anim enemy.barnacle.windup barnacle 1 2 8 loop
+anim enemy.barnacle.rest barnacle 2 1 1 loop
+anim enemy.barnacle.squashed barnacle 3 1 1 loop
+sheet puffer puffer.png 24 24
+anim enemy.puffer.walk puffer 0 2 4 loop
+anim enemy.puffer.windup puffer 1 2 8 loop
+anim enemy.puffer.lunge puffer 2 2 6 loop
+anim enemy.puffer.rest puffer 3 1 1 loop
+anim enemy.puffer.squashed puffer 4 1 1 loop
 sheet square_tiles square_tiles.png 16 16
 anim square.tile.solid_top square_tiles 0 2 1 loop
 anim square.tile.solid_mid square_tiles 1 2 1 loop

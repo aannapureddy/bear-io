@@ -266,7 +266,7 @@ pub fn enemy_pose(state: &EnemyState) -> EnemyPose {
         EnemyState::Climbing => EnemyPose::Climb,
         EnemyState::Nod(_) => EnemyPose::Nod,
         EnemyState::Wake(_) => EnemyPose::Wake,
-        EnemyState::Lunge(_) => EnemyPose::Lunge,
+        EnemyState::Lunge(_) | EnemyState::Spray(_) => EnemyPose::Lunge,
         EnemyState::Charge => EnemyPose::Charge,
         EnemyState::Skid(_) => EnemyPose::Skid,
         EnemyState::Bonked(_) => EnemyPose::Bonked,
@@ -288,10 +288,13 @@ pub fn enemy_key(kind: EnemyKind) -> &'static str {
         EnemyKind::Seagull => "seagull",
         EnemyKind::Sailor => "sailor",
         EnemyKind::Rat => "rat",
+        EnemyKind::Seal => "seal",
+        EnemyKind::Barnacle => "barnacle",
+        EnemyKind::Puffer => "puffer",
     }
 }
 
-pub const ENEMY_KINDS: [EnemyKind; 10] = [
+pub const ENEMY_KINDS: [EnemyKind; 13] = [
     EnemyKind::Crab,
     EnemyKind::Octopus,
     EnemyKind::Spider,
@@ -302,6 +305,9 @@ pub const ENEMY_KINDS: [EnemyKind; 10] = [
     EnemyKind::Seagull,
     EnemyKind::Sailor,
     EnemyKind::Rat,
+    EnemyKind::Seal,
+    EnemyKind::Barnacle,
+    EnemyKind::Puffer,
 ];
 
 /// The boss clip for its state.
@@ -563,6 +569,28 @@ anim murpin.big.rise murpin 1 3 12 once
             ),
             (
                 EnemyKind::Rat,
+                &[
+                    EnemyPose::Windup,
+                    EnemyPose::Lunge,
+                    EnemyPose::Rest,
+                    EnemyPose::Squashed,
+                ],
+            ),
+            (
+                EnemyKind::Seal,
+                &[
+                    EnemyPose::Windup,
+                    EnemyPose::Lunge,
+                    EnemyPose::Rest,
+                    EnemyPose::Squashed,
+                ],
+            ),
+            (
+                EnemyKind::Barnacle,
+                &[EnemyPose::Windup, EnemyPose::Rest, EnemyPose::Squashed],
+            ),
+            (
+                EnemyKind::Puffer,
                 &[
                     EnemyPose::Windup,
                     EnemyPose::Lunge,

@@ -31,6 +31,12 @@ pub enum EnemyKind {
     Sailor,
     /// A scurrying Pioneer Square rat: patrols, hears you, charges in short bursts.
     Rat,
+    /// A Ballard Locks seal: rears up at the water's edge, then charges.
+    Seal,
+    /// A barnacle crab: bolted to the wall, it spits long bubbles after a slow tell.
+    Barnacle,
+    /// A pufferfish: inflates, then sprays a fan of three bubbles.
+    Puffer,
 }
 
 impl EnemyKind {
@@ -47,6 +53,9 @@ impl EnemyKind {
             EnemyKind::Seagull => "Dive-Bomb Gull",
             EnemyKind::Sailor => "Anchor Sailor",
             EnemyKind::Rat => "Square Rat",
+            EnemyKind::Seal => "Locks Seal",
+            EnemyKind::Barnacle => "Barnacle Crab",
+            EnemyKind::Puffer => "Pufferfish",
         }
     }
 }
@@ -82,6 +91,42 @@ pub mod rat {
 }
 
 /// Tech-bro on a scooter (GDD section 7): a charger.
+/// The Locks' seal: the rat's machine with a longer, readable rear-up and a harder charge.
+pub mod seal {
+    pub const SIZE: (f32, f32) = (20.0, 12.0);
+    pub const PATROL_SPEED: f32 = 20.0;
+    pub const SIGHT_X: f32 = 176.0;
+    pub const SIGHT_Y: f32 = 40.0;
+    pub const TELL: u16 = 42; // 0.7 s, rearing on its flippers
+    pub const CHARGE_SPEED: f32 = 150.0;
+    pub const CHARGE: u16 = 32;
+    pub const BREATHER: u16 = 70;
+}
+
+/// A barnacle crab: the crab's machine, rooted to its spot, with a slow tell and a long spit.
+pub mod barnacle {
+    pub const SIZE: (f32, f32) = (16.0, 12.0);
+    pub const SIGHT_X: f32 = 128.0;
+    pub const SIGHT_Y: f32 = 40.0;
+    pub const WINDUP: u16 = 45; // 0.75 s, shell opens
+    pub const COOLDOWN: u16 = 150;
+    pub const BUBBLE_VEL: (f32, f32) = (75.0, -6.0);
+}
+
+/// A pufferfish hovering in the water: inflates, then sprays three bubbles in a fan.
+pub mod puffer {
+    pub const SIZE: (f32, f32) = (14.0, 14.0);
+    pub const SIGHT_X: f32 = 104.0;
+    pub const SIGHT_Y: f32 = 56.0;
+    pub const WINDUP: u16 = 42; // 0.7 s, swelling up
+    /// Frames of spraying: a bubble at its start, a third and two thirds through.
+    pub const SPRAY: u16 = 18;
+    pub const COOLDOWN: u16 = 120;
+    /// Bubble speed (px/s) and the three vertical fan speeds.
+    pub const BUBBLE_VX: f32 = 70.0;
+    pub const FAN: [f32; 3] = [-45.0, 0.0, 45.0];
+}
+
 pub mod techbro {
     pub const SIZE: (f32, f32) = (14.0, 18.0);
     /// Wakes up once the player is within this far (a bit over half a screen)...
@@ -287,6 +332,8 @@ pub enum EnemyState {
     Wake(u16),
     /// Junkie: lunging at the player; frames left.
     Lunge(u16),
+    /// Pufferfish: spraying its fan of bubbles; frames left.
+    Spray(u16),
     /// Tech-bro: charging in a straight line.
     Charge,
     /// Tech-bro: skidding to a stop at a wall or ledge; frames left.
@@ -413,6 +460,25 @@ impl Enemy {
         e
     }
 
+    /// A seal on the floor of tile (`col`, `row`).
+    pub fn seal(col: i32, row: i32) -> Self {
+        Self::standing(EnemyKind::Seal, seal::SIZE, col, row)
+    }
+
+    /// A barnacle crab on the floor of tile (`col`, `row`).
+    pub fn barnacle(col: i32, row: i32) -> Self {
+        Self::standing(EnemyKind::Barnacle, barnacle::SIZE, col, row)
+    }
+
+    /// A pufferfish hovering in the middle of tile (`col`, `row`).
+    pub fn puffer(col: i32, row: i32) -> Self {
+        let t = TILE as f32;
+        let mut e = Self::standing(EnemyKind::Puffer, puffer::SIZE, col, row);
+        e.pos.y = row as f32 * t + (t - e.size.y) / 2.0;
+        e.home = e.pos;
+        e
+    }
+
     /// A rat scurrying on the floor of tile (`col`, `row`).
     pub fn rat(col: i32, row: i32) -> Self {
         Self::standing(EnemyKind::Rat, rat::SIZE, col, row)
@@ -477,6 +543,9 @@ impl Enemy {
             | EnemyKind::Octopus
             | EnemyKind::Spider
             | EnemyKind::Seagull
+            | EnemyKind::Seal
+            | EnemyKind::Barnacle
+            | EnemyKind::Puffer
             | EnemyKind::Rat => EnemyClass::Burpin,
             EnemyKind::Junkie
             | EnemyKind::TechBro
@@ -551,11 +620,12 @@ impl Enemy {
             return None;
         }
         match self.kind {
-            EnemyKind::Crab => self.step_crab(map, player),
+            EnemyKind::Crab | EnemyKind::Barnacle => self.step_crab(map, player),
+            EnemyKind::Puffer => self.step_puffer(map, player),
             EnemyKind::Octopus => self.step_octopus(map, player),
             EnemyKind::Spider => self.step_spider(map, player),
             EnemyKind::Seagull => self.step_seagull(map, player),
-            EnemyKind::Rat => self.step_rat(map, player),
+            EnemyKind::Rat | EnemyKind::Seal => self.step_rat(map, player),
             EnemyKind::Junkie => self.step_junkie(map, player),
             EnemyKind::TechBro => self.step_techbro(map, player),
             EnemyKind::Barista | EnemyKind::Fishmonger | EnemyKind::Sailor => {
@@ -730,18 +800,45 @@ impl Enemy {
     }
 
     /// Scurry -> ears up and squeak -> a short burst -> catch its breath -> repeat.
+    /// The charger machine's numbers: (patrol speed, sight x, sight y, tell, charge speed,
+    /// charge frames, breather). The rat and the seal share it.
+    fn charger(&self) -> (f32, f32, f32, u16, f32, u16, u16) {
+        if self.kind == EnemyKind::Seal {
+            (
+                seal::PATROL_SPEED,
+                seal::SIGHT_X,
+                seal::SIGHT_Y,
+                seal::TELL,
+                seal::CHARGE_SPEED,
+                seal::CHARGE,
+                seal::BREATHER,
+            )
+        } else {
+            (
+                rat::PATROL_SPEED,
+                rat::SIGHT_X,
+                rat::SIGHT_Y,
+                rat::TELL,
+                rat::CHARGE_SPEED,
+                rat::CHARGE,
+                rat::BREATHER,
+            )
+        }
+    }
+
     fn step_rat(&mut self, map: &Tilemap, player: Aabb) -> Option<Projectile> {
+        let (patrol, sight_x, sight_y, tell, speed, charge, breather) = self.charger();
         match self.state {
             EnemyState::Squashed(left) => {
                 self.state = EnemyState::Squashed(left.saturating_sub(1));
             }
             EnemyState::Patrol => {
-                self.walk(map, rat::PATROL_SPEED);
+                self.walk(map, patrol);
                 let c = self.center();
                 let p = Vec2::new(player.x + player.w / 2.0, player.y + player.h / 2.0);
-                if (p.x - c.x).abs() <= rat::SIGHT_X && (p.y - c.y).abs() <= rat::SIGHT_Y {
+                if (p.x - c.x).abs() <= sight_x && (p.y - c.y).abs() <= sight_y {
                     self.face_player(player);
-                    self.state = EnemyState::Windup(rat::TELL + self.clock);
+                    self.state = EnemyState::Windup(tell + self.clock);
                 }
             }
             EnemyState::Windup(left) => {
@@ -751,14 +848,13 @@ impl Enemy {
                 self.state = if left > 1 {
                     EnemyState::Windup(left - 1)
                 } else {
-                    EnemyState::Lunge(rat::CHARGE)
+                    EnemyState::Lunge(charge)
                 };
             }
             EnemyState::Lunge(left) => {
-                let blocked = self.ledge_ahead_at(map, rat::CHARGE_SPEED)
-                    || self.walk_blindly(map, rat::CHARGE_SPEED);
+                let blocked = self.ledge_ahead_at(map, speed) || self.walk_blindly(map, speed);
                 self.state = if blocked || left <= 1 {
-                    EnemyState::Cooldown(rat::BREATHER)
+                    EnemyState::Cooldown(breather)
                 } else {
                     EnemyState::Lunge(left - 1)
                 };
@@ -774,6 +870,69 @@ impl Enemy {
             _ => {}
         }
         None
+    }
+
+    /// Hover -> inflate (the tell) -> a fan of three bubbles -> rest.
+    fn step_puffer(&mut self, _map: &Tilemap, player: Aabb) -> Option<Projectile> {
+        match self.state {
+            EnemyState::Squashed(left) => {
+                self.state = EnemyState::Squashed(left.saturating_sub(1));
+                None
+            }
+            EnemyState::Patrol => {
+                let c = self.center();
+                let p = Vec2::new(player.x + player.w / 2.0, player.y + player.h / 2.0);
+                if (p.x - c.x).abs() <= puffer::SIGHT_X && (p.y - c.y).abs() <= puffer::SIGHT_Y {
+                    self.face_player(player);
+                    self.state = EnemyState::Windup(puffer::WINDUP);
+                }
+                None
+            }
+            EnemyState::Windup(left) => {
+                self.face_player(player);
+                self.state = if left > 1 {
+                    EnemyState::Windup(left - 1)
+                } else {
+                    EnemyState::Spray(puffer::SPRAY)
+                };
+                None
+            }
+            EnemyState::Spray(left) => {
+                // A bubble when `left` is SPRAY, two thirds and one third of it.
+                let third = puffer::SPRAY / 3;
+                let shot = if left % third == 0 {
+                    Some(usize::from((puffer::SPRAY - left) / third).min(2))
+                } else {
+                    None
+                };
+                self.state = if left > 1 {
+                    EnemyState::Spray(left - 1)
+                } else {
+                    EnemyState::Cooldown(puffer::COOLDOWN)
+                };
+                shot.map(|i| {
+                    let c = self.center();
+                    let mouth = Vec2::new(
+                        c.x + f32::from(self.facing) * (self.size.x / 2.0 + 2.0),
+                        c.y,
+                    );
+                    Projectile::new(
+                        ProjKind::Bubble,
+                        mouth,
+                        Vec2::new(puffer::BUBBLE_VX * f32::from(self.facing), puffer::FAN[i]),
+                    )
+                })
+            }
+            EnemyState::Cooldown(left) => {
+                self.state = if left > 1 {
+                    EnemyState::Cooldown(left - 1)
+                } else {
+                    EnemyState::Patrol
+                };
+                None
+            }
+            _ => None,
+        }
     }
 
     /// Is there no floor under the leading edge a step ahead?
@@ -983,10 +1142,19 @@ impl Enemy {
                 None
             }
             EnemyState::Patrol => {
-                self.walk(map, crab::SPEED);
+                // A barnacle crab is rooted to its spot.
+                if self.kind == EnemyKind::Crab {
+                    self.walk(map, crab::SPEED);
+                } else {
+                    self.fall(map);
+                }
                 if self.sees(player) {
                     self.face_player(player);
-                    self.state = EnemyState::Windup(crab::WINDUP);
+                    self.state = EnemyState::Windup(if self.kind == EnemyKind::Crab {
+                        crab::WINDUP
+                    } else {
+                        barnacle::WINDUP
+                    });
                 }
                 None
             }
@@ -996,8 +1164,12 @@ impl Enemy {
                     self.state = EnemyState::Windup(left - 1);
                     return None;
                 }
-                self.state = EnemyState::Cooldown(crab::COOLDOWN);
-                let (vx, vy) = crab::BUBBLE_VEL;
+                let (cooldown, (vx, vy)) = if self.kind == EnemyKind::Crab {
+                    (crab::COOLDOWN, crab::BUBBLE_VEL)
+                } else {
+                    (barnacle::COOLDOWN, barnacle::BUBBLE_VEL)
+                };
+                self.state = EnemyState::Cooldown(cooldown);
                 let c = self.center();
                 let mouth = Vec2::new(
                     c.x + f32::from(self.facing) * (self.size.x / 2.0 + 2.0),
@@ -1026,7 +1198,12 @@ impl Enemy {
     fn sees(&self, player: Aabb) -> bool {
         let c = self.center();
         let p = Vec2::new(player.x + player.w / 2.0, player.y + player.h / 2.0);
-        (p.x - c.x).abs() <= crab::SIGHT_X && (p.y - c.y).abs() <= crab::SIGHT_Y
+        let (sx, sy) = if self.kind == EnemyKind::Barnacle {
+            (barnacle::SIGHT_X, barnacle::SIGHT_Y)
+        } else {
+            (crab::SIGHT_X, crab::SIGHT_Y)
+        };
+        (p.x - c.x).abs() <= sx && (p.y - c.y).abs() <= sy
     }
 
     fn face_player(&mut self, player: Aabb) {
@@ -1270,6 +1447,119 @@ mod tests {
     /// A player box at tile column `col` standing on row `row`'s floor.
     fn player_box(col: f32, row: i32) -> Aabb {
         Aabb::new(col * 16.0, (row + 1) as f32 * 16.0 - 16.0, 14.0, 16.0)
+    }
+
+    // ---- the Locks' creatures
+
+    #[test]
+    fn a_seal_rears_up_for_longer_than_a_rat_then_charges_faster() {
+        let m = map(&["S...............", "################"]);
+        let mut e = Enemy::seal(2, 0);
+        settle(&mut e, &m);
+        let p = player_box(9.0, 0);
+        e.step(&m, p);
+        assert!(matches!(e.state, EnemyState::Windup(_)), "it saw you");
+        let mut tell = 1;
+        while matches!(e.state, EnemyState::Windup(_)) {
+            e.step(&m, p);
+            tell += 1;
+        }
+        assert_eq!(
+            tell,
+            seal::TELL + 1,
+            "the whole rear-up is the stated length"
+        );
+        let x0 = e.pos.x;
+        e.step(&m, p);
+        assert!(matches!(e.state, EnemyState::Lunge(_)));
+        assert!((e.pos.x - x0 - seal::CHARGE_SPEED / 60.0).abs() < 0.2);
+        assert_eq!(e.class(), EnemyClass::Burpin);
+        assert_eq!(EnemyKind::Seal.display_name(), "Locks Seal");
+    }
+
+    #[test]
+    fn a_seal_stops_its_charge_at_the_edge_of_the_wall() {
+        let m = map(&["S.........", "#####....."]);
+        let mut e = Enemy::seal(2, 0);
+        settle(&mut e, &m);
+        let p = player_box(4.0, 0);
+        for _ in 0..400 {
+            e.step(&m, p);
+            assert!(e.pos.y <= 16.0, "never off the ledge: {}", e.pos.y);
+        }
+    }
+
+    #[test]
+    fn a_barnacle_crab_never_moves_and_spits_a_long_bubble_after_its_slow_tell() {
+        let m = map(&["S...............", "################"]);
+        let mut e = Enemy::barnacle(4, 0);
+        settle(&mut e, &m);
+        let x0 = e.pos.x;
+        for _ in 0..90 {
+            e.step(&m, FAR);
+        }
+        assert_eq!(e.pos.x, x0, "rooted to its spot");
+        let p = player_box(8.0, 0);
+        let mut shot = None;
+        let mut tell = 0;
+        for k in 0..200 {
+            if let Some(b) = e.step(&m, p) {
+                shot = Some((k, b));
+                break;
+            }
+            if matches!(e.state, EnemyState::Windup(_)) {
+                tell += 1;
+            }
+        }
+        let (_, bubble) = shot.expect("it spat");
+        assert_eq!(tell, barnacle::WINDUP, "the whole tell");
+        assert!(
+            bubble.velocity().x > crab::BUBBLE_VEL.0,
+            "a longer spit than the crab's"
+        );
+        assert!(matches!(e.state, EnemyState::Cooldown(c) if c == barnacle::COOLDOWN));
+    }
+
+    #[test]
+    fn a_puffer_swells_then_sprays_exactly_three_bubbles_in_a_fan() {
+        let m = map(&["S...............", "................"]);
+        let mut e = Enemy::puffer(4, 0);
+        let (home, p) = (e.pos, player_box(8.0, 0));
+        // It hovers: nothing moves it while it waits for you.
+        for _ in 0..60 {
+            e.step(&m, FAR);
+        }
+        assert_eq!(e.pos, home);
+        let mut bubbles = Vec::new();
+        let mut swelled = 0;
+        for _ in 0..(puffer::WINDUP + puffer::SPRAY + 10) {
+            if matches!(e.state, EnemyState::Windup(_)) {
+                swelled += 1;
+            }
+            if let Some(b) = e.step(&m, p) {
+                bubbles.push(b);
+            }
+        }
+        assert_eq!(swelled, puffer::WINDUP, "a full-length tell");
+        assert_eq!(bubbles.len(), 3, "three bubbles");
+        let mut vy: Vec<f32> = bubbles.iter().map(|b| b.velocity().y).collect();
+        vy.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        assert_eq!(vy, puffer::FAN.to_vec(), "a fan: up, level, down");
+        assert!(bubbles.iter().all(|b| b.velocity().x > 0.0), "toward you");
+        assert_eq!(e.pos, home, "still hovering");
+    }
+
+    #[test]
+    fn the_new_creatures_die_to_a_stomp_like_any_burpin() {
+        for mut e in [
+            Enemy::seal(2, 0),
+            Enemy::barnacle(2, 0),
+            Enemy::puffer(2, 0),
+        ] {
+            assert_eq!(e.target().stance, Stance::Active);
+            e.defeat();
+            assert_eq!(e.target().stance, Stance::Out);
+        }
     }
 
     #[test]
