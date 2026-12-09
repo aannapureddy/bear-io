@@ -365,11 +365,13 @@ pub fn proj_key(kind: ProjKind) -> &'static str {
         ProjKind::Stink => "stink",
         ProjKind::Slide => "slide",
         ProjKind::Rider => "rider",
+        ProjKind::Rock => "rock",
     }
 }
 
-pub const PROJ_KINDS: [ProjKind; 16] = [
+pub const PROJ_KINDS: [ProjKind; 17] = [
     ProjKind::Slide,
+    ProjKind::Rock,
     ProjKind::Rider,
     ProjKind::Bubble,
     ProjKind::Ink,

@@ -550,6 +550,14 @@ def fx(kind, f):
         r.rect(3, -9 + (f % 2), 1, 6, steel)
         c.outline(INK)
         return c
+    if kind == "rock":
+        rock, hi, lo = rgb("#7c7a84"), rgb("#a5a3ae"), rgb("#4e4c56")
+        r.ellipse(0, -6, 6, 6, rock)
+        r.rect(-5, -9, 4, 2, hi)
+        r.rect(1, -4, 4, 3, lo)
+        r.px(-2 + (f % 2), -2, lo)
+        c.outline(INK)
+        return c
     if kind == "rider":
         r.rect(-6, -3, 12, 2, rgb("#aab0bc"))
         r.rect(-6, -3, 3, 3, INK)
@@ -655,7 +663,7 @@ def fx_sheet():
     s = Sheet("fx", 32, 24)
     for name, n, fps in (("bubble", 1, 1), ("ink", 1, 1), ("web", 1, 1), ("scooter", 2, 10), ("latte", 2, 6),
                          ("puddle", 1, 1), ("fish", 1, 1), ("flop", 2, 6), ("webglob", 1, 1), ("webpuddle", 1, 1),
-                         ("anchor", 1, 1), ("scurrier", 2, 10), ("stink", 2, 5), ("slide", 1, 1), ("rider", 2, 10)):
+                         ("anchor", 1, 1), ("scurrier", 2, 10), ("stink", 2, 5), ("slide", 1, 1), ("rider", 2, 10), ("rock", 2, 8)):
         s.add(f"fx.{name}", [fx(name, i) for i in range(n)], fps, True)
     return s
 

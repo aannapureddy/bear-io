@@ -44,6 +44,8 @@
 //! | `c`  | a crow: a seagull that dives sooner and faster |
 //! | `i`  | a delivery drone: hovers like a gull, whines, then zips down at you |
 //! | `n`  | a slide-deck consultant: a barista-style thrower that lobs slides |
+//! | `A`  | the two ends of an avalanche run: cross the first and a wall of snow starts chasing you; cross the second and you are clear |
+//! | `o`  | a loose boulder overhead: it shakes, then falls on a cycle (a rockfall) |
 //! | `I`  | ice: the floor under this tile is slippery (poor grip, a long slide) |
 //! | `(` `)` | a wind gust tile: it pushes whoever is inside it left (`(`) or right (`)`) |
 //! | `}` `{` | a conveyor belt (right / left) on the floor under this tile: it carries whoever stands on it |
@@ -106,6 +108,10 @@ pub enum SpawnKind {
     Ice,
     GustLeft,
     GustRight,
+    /// An end of an avalanche run (the first starts it, the second ends it).
+    Avalanche,
+    /// A boulder that falls on a cycle.
+    Rockfall,
     /// A swarm of three scooter tech-bros in a staggered line.
     TechSwarm,
     Junkie,
@@ -341,6 +347,8 @@ impl Tilemap {
                             'n' => SpawnKind::Consultant,
                             'm' => SpawnKind::Spring,
                             'I' => SpawnKind::Ice,
+                            'A' => SpawnKind::Avalanche,
+                            'o' => SpawnKind::Rockfall,
                             '(' => SpawnKind::GustLeft,
                             ')' => SpawnKind::GustRight,
                             '}' => SpawnKind::BeltRight,
