@@ -327,3 +327,7 @@ Pioneer Square is now 496 columns. Two acts are added in the buried city after t
 - **Cellar loop:** a Durpin crate, a ten-tile low tunnel (one tile high; a big hero has to duck), an Umbrella and an eight-tile water pit to glide over. Proofs: small and big heroes clear it; a big hero cannot walk through the tunnel upright, and Murpin and Spawn cannot cross the pit without the umbrella.
 - **Clock tower:** a shaft carved up through the rock above the hall. Five scaffolds (one-way platforms, three tiles apart, alternating sides) lead up to a gallery (a rat and a junkie on it) that runs over a wall across the hall and ends at a drop shaft back down to the hall floor. The wall means the hall cannot be walked under it: `the_clock_tower_cannot_be_skipped_without_its_scaffolds`. About 9 s up and 3.5 s down for Murpin and Spawn, 7 s and 3 s for Bear.
 - Bot recordings re-made: Murpin and Spawn 90.6 s, Bear 70.9 s. The recorder uses a `Leg::Climb` for the tower.
+
+## Jokes for the added acts
+
+The Market gets its own death lines now (four, about the Gum Wall and the rooftops) and the Docks and the Square two each (the container hatch and glide; the clock tower and ducking). Every level's cycle is its own lines plus the sixteen general ones, and a test checks each cycle has no repeats and wraps cleanly.
