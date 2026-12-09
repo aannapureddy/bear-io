@@ -1161,6 +1161,28 @@ mod tests {
         bellevue_stretch("Act 5", 238, 281);
     }
 
+    /// The Tech CEO fight, from just before the door, with no hits taken.
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_tech_ceo_can_be_beaten_by_every_hero_without_a_scratch() {
+        let map = bellevue();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 281, 9, Tier::Small);
+            let cfg = Search {
+                width: 600,
+                max_generations: 1600,
+                ..Search::default()
+            };
+            let run = find_run_scored(start, |w| w.is_won(), boss_score, &cfg)
+                .unwrap_or_else(|| panic!("{hero:?} cannot beat the Tech CEO without a hit"));
+            println!(
+                "Tech CEO, {hero:?}: {:.1} s from the door, {} beans",
+                secs(run.frames),
+                run.beans
+            );
+        }
+    }
+
     /// Without the shuttles the glass bridge cannot be crossed: the gaps are too wide.
     #[test]
     #[ignore = "slow in debug; run with `make playthrough`"]

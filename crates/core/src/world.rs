@@ -1035,7 +1035,7 @@ impl World {
             if tick
                 .burp
                 .iter()
-                .any(|p| p.kind == crate::ProjKind::Scurrier)
+                .any(|p| matches!(p.kind, crate::ProjKind::Scurrier | crate::ProjKind::Rider))
             {
                 events.push(Event::Scurry);
             }

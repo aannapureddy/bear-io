@@ -35,6 +35,8 @@ pub enum ProjKind {
     Anchor,
     /// One of the Rat King's scurriers: a rat that races along the floor. Jump it.
     Scurrier,
+    /// One of the Tech CEO's summoned scooter riders: races along the floor at you. Jump it.
+    Rider,
     /// A consultant's slide: lobbed flat and quick; it hurts, then is gone where it lands.
     Slide,
     /// The Rat King's stink cloud: a fat green puff drifting at head height. Do not jump it.
@@ -75,6 +77,7 @@ impl ProjKind {
             ProjKind::Scurrier => Vec2::new(10.0, 6.0),
             ProjKind::Stink => Vec2::new(18.0, 14.0),
             ProjKind::Slide => Vec2::new(10.0, 8.0),
+            ProjKind::Rider => Vec2::new(12.0, 8.0),
         }
     }
 
@@ -87,6 +90,7 @@ impl ProjKind {
             | ProjKind::Anchor
             | ProjKind::Spout
             | ProjKind::Scurrier
+            | ProjKind::Rider
             | ProjKind::Slide
             | ProjKind::Stink => Effect::Hurt,
             ProjKind::Scooter | ProjKind::Fish | ProjKind::FishFlop => Effect::None,
@@ -96,7 +100,11 @@ impl ProjKind {
     /// Downward acceleration, px/s^2 (0 = floats).
     pub fn gravity(self) -> f32 {
         match self {
-            ProjKind::Bubble | ProjKind::Web | ProjKind::Scurrier | ProjKind::Stink => 0.0,
+            ProjKind::Bubble
+            | ProjKind::Web
+            | ProjKind::Scurrier
+            | ProjKind::Rider
+            | ProjKind::Stink => 0.0,
             ProjKind::Ink
             | ProjKind::Scooter
             | ProjKind::Latte
@@ -120,10 +128,10 @@ impl ProjKind {
             | ProjKind::WebGlob
             | ProjKind::Anchor
             | ProjKind::Slide => 300,
-            ProjKind::WebPuddle => 300, // 5 s
-            ProjKind::Puddle => 180,    // 3 s
-            ProjKind::Spout => 50,      // a little under a second
-            ProjKind::Scurrier => 260,  // long enough to cross any arena
+            ProjKind::WebPuddle => 300,                  // 5 s
+            ProjKind::Puddle => 180,                     // 3 s
+            ProjKind::Spout => 50,                       // a little under a second
+            ProjKind::Scurrier | ProjKind::Rider => 260, // long enough to cross any arena
             ProjKind::Stink => 210,
             ProjKind::FishFlop => 120, // 2 s
         }
@@ -257,6 +265,7 @@ impl Projectile {
             | ProjKind::Web
             | ProjKind::Scooter
             | ProjKind::Scurrier
+            | ProjKind::Rider
             | ProjKind::Stink => {
                 self.vel.y += self.kind.gravity() * DT;
                 self.pos.x += self.vel.x * DT;
