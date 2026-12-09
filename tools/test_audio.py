@@ -56,6 +56,15 @@ class AudioTests(unittest.TestCase):
             self.assertLess(abs(s[-1] - s[0]), 0.35, f"{n} pops at the loop point")
             self.assertGreater(len(s) / sr, 8.0)
 
+    def test_music_loops_are_levelled_to_one_loudness(self):
+        rms = {}
+        for n in names():
+            if n.startswith("music_"):
+                s, _ = load(n)
+                rms[n] = (sum(v * v for v in s) / len(s)) ** 0.5
+        lo, hi = min(rms.values()), max(rms.values())
+        self.assertLess(hi / lo, 1.1, f"loudest/quietest music differ by {hi / lo:.2f}x: {rms}")
+
     def test_the_whole_set_is_under_a_megabyte(self):
         total = sum(os.path.getsize(os.path.join(OUT, f + ".wav")) for f in names())
         self.assertLess(total, 4_700_000)
