@@ -430,6 +430,28 @@ WAVES_LEAD = [
     "F6 -  C6 A5 C6 - F6 -",
     "E6 D6 C6 B5 A5 - .  .",
 ]
+LOCKS_CHORDS = [(38, "min"), (34, "maj"), (41, "maj"), (36, "maj"), (38, "min"), (31, "min"), (34, "maj"), (33, "dom7")]
+LOCKS_LEAD = [
+    "A4 -  D5 F5 E5 -  D5 A4",
+    "D5 -  F5 Bb5 A5 - F5 D5",
+    "C5 -  F5 A5 G5 -  F5 C5",
+    "E5 -  G5 C6 B5 -  G5 E5",
+    "F5 -  A5 D6 C6 -  A5 F5",
+    "D5 -  G5 Bb5 A5 - G5 D5",
+    "Bb4 - D5 F5 E5 -  D5 Bb4",
+    "A4 C#5 E5 A5 G5 - .  .",
+]
+LOCKMASTER_CHORDS = [(38, "min"), (38, "min"), (34, "maj"), (36, "maj"), (38, "min"), (31, "min"), (34, "maj"), (33, "dom7")]
+LOCKMASTER_LEAD = [
+    "D5 D5 .  D5 F5 -  E5 -",
+    "D5 .  A4 .  D5 -  .  .",
+    "D5 D5 .  D5 Bb5 - A5 -",
+    "G5 -  .  C6 G5 E5 .  .",
+    "D5 D5 .  D5 A5 -  G5 -",
+    "F5 -  D5 Bb4 D5 - F5 -",
+    "Bb5 - F5 D5 F5 -  Bb5 -",
+    "A5 G5 F5 E5 D5 -  .  .",
+]
 SQUARE_CHORDS = [(40, "min"), (36, "maj"), (38, "maj"), (35, "dom7"), (40, "min"), (45, "min"), (35, "dom7"), (40, "min")]
 SQUARE_LEAD = [
     "E5 -  G5 B5 A5 G5 E5 -",
@@ -474,6 +496,13 @@ def build_music():
                                         lead_kind="square", lead_duty=0.4, lead_vol=0.5),
         "music_waves": render_track(144, 8, WAVES_CHORDS, WAVES_LEAD, "drive", "boss", lead_kind="saw",
                                     lead_vol=0.4),
+        # Ballard Locks: a foggy D-minor harbour loop, its Binky mix and the Lockmaster's fight.
+        "music_locks": render_track(104, 8, LOCKS_CHORDS, LOCKS_LEAD, "walk", "level", lead_kind="tri",
+                                    lead_vol=0.75, arp_vol=0.1),
+        "music_locks_fast": render_track(104 * 1.3, 8, LOCKS_CHORDS, LOCKS_LEAD, "walk", "level", transpose=2,
+                                         lead_kind="square", lead_duty=0.25, lead_vol=0.45),
+        "music_lockmaster": render_track(140, 8, LOCKMASTER_CHORDS, LOCKMASTER_LEAD, "drive", "boss",
+                                         lead_kind="saw", lead_vol=0.4),
     } | build_square_music()
 
 
