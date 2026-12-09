@@ -295,3 +295,7 @@ Rainier itself, a giant burping peak with a snow cap, heavy brows and glowing ey
 | 3 | Five boulders (32 px apart), three lava globs (50 px apart) and the steam |
 
 Bot proof: `the_mountain_can_be_beaten_by_every_hero_without_a_scratch` (about 13 s from the door, no hits).
+
+## Mt. Rainier sound
+
+Three new loops: `music_rainier` (a wide-open D-major climb, 112 bpm, triangle lead), `music_rainier_fast` (the Binky mix: 1.3x tempo, up a tone, square lead) and `music_mountain` (the Mountain's heavy D-minor eruption theme, saw lead, 132 bpm). The steam, spring and rock cues reuse existing effects. The audio budget is 4.7 MB (4.12 MB used); E10 trims it.

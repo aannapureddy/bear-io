@@ -475,6 +475,28 @@ CEO_LEAD = [
     "Db6 - Ab5 F5 Ab5 - Db6 -",
     "C6 Bb5 Ab5 G5 F5 - .  .",
 ]
+RAINIER_CHORDS = [(38, "maj"), (43, "maj"), (35, "min"), (40, "maj"), (38, "maj"), (31, "maj"), (43, "maj"), (45, "dom7")]
+RAINIER_LEAD = [
+    "D5 -  F#5 A5 B5 - A5 F#5",
+    "G5 -  B5 D6 C#6 - B5 G5",
+    "F#5 - B5 D6 F#6 - D6 B5",
+    "E5 -  G#5 B5 E6 - B5 G#5",
+    "F#5 - A5 D6 C#6 - A5 F#5",
+    "G5 -  B5 D6 B5 -  G5 D5",
+    "B5 -  D6 G6 F#6 - D6 B5",
+    "A5 G5 F#5 E5 D5 - .  .",
+]
+MOUNTAIN_CHORDS = [(38, "min"), (38, "min"), (34, "maj"), (36, "maj"), (38, "min"), (31, "min"), (34, "maj"), (33, "dom7")]
+MOUNTAIN_LEAD = [
+    "D5 D5 .  D5 F5 -  E5 -",
+    "D5 .  A4 .  D5 -  .  .",
+    "D5 D5 .  D5 Bb5 - A5 -",
+    "G5 -  .  C6 G5 E5 .  .",
+    "D5 D5 .  D5 A5 -  G5 -",
+    "F5 -  D5 Bb4 D5 - F5 -",
+    "Bb5 - A5 G5 F5 -  D5 -",
+    "A5 G5 F5 E5 D5 -  A4 .",
+]
 SQUARE_CHORDS = [(40, "min"), (36, "maj"), (38, "maj"), (35, "dom7"), (40, "min"), (45, "min"), (35, "dom7"), (40, "min")]
 SQUARE_LEAD = [
     "E5 -  G5 B5 A5 G5 E5 -",
@@ -521,6 +543,13 @@ def build_music():
                                     lead_vol=0.4),
         # Ballard Locks: a foggy D-minor harbour loop, its Binky mix and the Lockmaster's fight.
         # Bellevue: a bright, buffered F-major office-park loop, its Binky mix and the CEO's keynote drive.
+        # Mt. Rainier: a wide-open D-major climb, its Binky mix and the Mountain's slow, heavy eruption.
+        "music_rainier": render_track(112, 8, RAINIER_CHORDS, RAINIER_LEAD, "walk", "level", lead_kind="tri",
+                                      lead_vol=0.8, arp_vol=0.1),
+        "music_rainier_fast": render_track(112 * 1.3, 8, RAINIER_CHORDS, RAINIER_LEAD, "walk", "level",
+                                           transpose=2, lead_kind="square", lead_duty=0.25, lead_vol=0.45),
+        "music_mountain": render_track(132, 8, MOUNTAIN_CHORDS, MOUNTAIN_LEAD, "drive", "boss",
+                                       lead_kind="saw", lead_vol=0.42),
         "music_bellevue": render_track(126, 8, BELLEVUE_CHORDS, BELLEVUE_LEAD, "walk", "level", lead_kind="square",
                                        lead_duty=0.5, lead_vol=0.42),
         "music_bellevue_fast": render_track(126 * 1.3, 8, BELLEVUE_CHORDS, BELLEVUE_LEAD, "walk", "level",
@@ -579,7 +608,7 @@ def main():
         write_wav(name, samples, MUSIC_SR)
     total = sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT) if f.endswith(".wav"))
     print(f"wrote {len(sfx)} sound effects and {len(music)} music loops, {total} bytes ({total / 1024:.0f} KiB)")
-    assert total < 4_100_000, "audio must stay under its budget (4.1 MB; see AUDIO_BUDGET in sound.rs)"
+    assert total < 4_700_000, "audio must stay under its budget (4.7 MB; see AUDIO_BUDGET in sound.rs)"
 
 
 if __name__ == "__main__":

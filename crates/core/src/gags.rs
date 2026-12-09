@@ -168,12 +168,30 @@ pub const BELLEVUE_LOADING_LINES: [&str; 4] = [
     "Charging the scooters...",
 ];
 
+pub const RAINIER_DEATH_LINES: [&str; 8] = [
+    "The mountain is out. It was never going to be out for you.",
+    "Rainier is a volcano. This is not news to Rainier.",
+    "Should have brought a bigger umbrella",
+    "Avalanche: 1. You: 0.",
+    "A goat has opinions about your footwork",
+    "Thin air, thick snow",
+    "The Mountain burps. You are the burp now.",
+    "Sliding is, technically, still moving",
+];
+pub const RAINIER_LOADING_LINES: [&str; 4] = [
+    "Lacing up the boots...",
+    "Checking the weather (it is snowing)...",
+    "Counting the marmots (they are shy)...",
+    "Whistling at the mountain...",
+];
+
 /// The death line for the `n`th death in `level`: the level's own jokes first, then the
 /// general ones, cycling. (The Market has only the general ones.)
 pub fn death_line_for(level: LevelId, n: u32) -> &'static str {
     let own: &[&str] = match level {
-        // The Market, and the levels still waiting for their own jokes, use the general ones.
-        LevelId::Market | LevelId::Rainier => &[],
+        // The Market uses the general ones.
+        LevelId::Market => &[],
+        LevelId::Rainier => &RAINIER_DEATH_LINES,
         LevelId::Bellevue => &BELLEVUE_DEATH_LINES,
         LevelId::Locks => &LOCKS_DEATH_LINES,
         LevelId::Hill => &HILL_DEATH_LINES,
@@ -191,8 +209,9 @@ pub fn death_line_for(level: LevelId, n: u32) -> &'static str {
 /// The title-screen line for the `n`th visit while `level` is selected.
 pub fn loading_line_for(level: LevelId, n: u32) -> &'static str {
     let own: &[&str] = match level {
-        // The Market, and the levels still waiting for their own jokes, use the general ones.
-        LevelId::Market | LevelId::Rainier => &[],
+        // The Market uses the general ones.
+        LevelId::Market => &[],
+        LevelId::Rainier => &RAINIER_LOADING_LINES,
         LevelId::Bellevue => &BELLEVUE_LOADING_LINES,
         LevelId::Locks => &LOCKS_LOADING_LINES,
         LevelId::Hill => &HILL_LOADING_LINES,
@@ -318,6 +337,11 @@ mod tests {
             loading_line_for(LevelId::Bellevue, 0),
             BELLEVUE_LOADING_LINES[0]
         );
+        assert_eq!(death_line_for(LevelId::Rainier, 1), RAINIER_DEATH_LINES[0]);
+        assert_eq!(
+            loading_line_for(LevelId::Rainier, 0),
+            RAINIER_LOADING_LINES[0]
+        );
         assert_eq!(death_line_for(LevelId::Locks, 1), LOCKS_DEATH_LINES[0]);
         assert_eq!(loading_line_for(LevelId::Locks, 0), LOCKS_LOADING_LINES[0]);
         assert_eq!(death_line_for(LevelId::Hill, 1), HILL_DEATH_LINES[0]);
@@ -330,6 +354,7 @@ mod tests {
                 | LevelId::Square
                 | LevelId::Hill
                 | LevelId::Locks
+                | LevelId::Rainier
                 | LevelId::Bellevue => 24,
                 _ => 16,
             };
