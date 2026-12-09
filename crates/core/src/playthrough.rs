@@ -1351,6 +1351,28 @@ mod tests {
         }
     }
 
+    /// How much the simulation costs per 60 Hz step in every level, replaying the bot's runs:
+    /// the budget for a phone is 16 ms per frame for everything, so the sim gets a tiny share.
+    #[test]
+    #[ignore = "timing run; use `cargo test --release -p bear-core sim_cost -- --ignored --nocapture`"]
+    fn sim_cost_per_step_in_every_level_is_a_small_share_of_a_frame() {
+        use crate::demo::demo_for;
+        use std::time::Instant;
+        for level in crate::LevelId::ALL {
+            let demo = demo_for(level, Hero::Murpin).expect("a recording");
+            let mut w = World::new(Tilemap::parse(level.source()).unwrap(), Hero::Murpin);
+            let start = Instant::now();
+            let mut steps = 0u32;
+            while !w.is_won() && !demo.is_over(w.tick()) {
+                w.step(&demo.input_at(w.tick()));
+                steps += 1;
+            }
+            let micros = start.elapsed().as_secs_f64() * 1e6 / f64::from(steps);
+            println!("{level:?}: {micros:.1} us per step over {steps} steps");
+            assert!(micros < 1000.0, "{level:?} costs {micros} us per step");
+        }
+    }
+
     // ---- Level 7: Mt. Rainier
 
     fn rainier() -> Tilemap {
