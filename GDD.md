@@ -122,7 +122,9 @@ The same rules, heroes and boss template, three places in Seattle. Level select 
 
 **Cross-level rules.** A level's theme (`Market`, `Docks`, `Square`) picks its tiles, parallax, sky, music, death one-liners and title-screen lines, falling back to Market art for anything it lacks. Every level is proven beatable by all three heroes with no hits by the bot (`make playthrough`), and each trick a level requires has a negative proof that skipping it fails.
 
-## 15. The full game (plan, after v0.2.0)
+## 15. The full game (built after v0.2.0)
+**Status: built.** Every epic below (E1-E10) is implemented except two parked items the owner has yet to confirm: wall-jump (#99) and the teaching-moments and air-control retunes (#101, #102). What follows is the plan; TUNING.md has the numbers as built (including the whole-game table).
+
 The roadmap for turning the three-level game into a complete one. Details, dependencies and acceptance criteria live in the milestone epics (see [ROADMAP.md](ROADMAP.md), M7-M16).
 
 **Structure.** Seven levels in the order the map unlocks them: Pike Place Market, the Docks, Pioneer Square, **Judkins Park / Beacon Hill** (five acts; instead of a boss, a plaza finale of escalating waves of Sleepies), **Ballard Locks** (water, lock gates, a salmon ladder, seals and burpins; the Lockmaster boss is a proposal), **Bellevue** (swarms of scooter tech-bros, elevators, conveyors; a generic Tech CEO boss) and **Mt. Rainier** (ice, wind, an avalanche chase; the Mountain itself, burping, ends the game). Levels 1-3 get more acts once the new moves exist. Each new level has four to five acts.
