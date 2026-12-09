@@ -23,6 +23,7 @@
 //! | `Q`  | the boss of the docks, a Giant Burping Geoduck |
 //! | `R`  | the boss of Pioneer Square, the Rat King |
 //! | `d`  | where the phase-2 Durpin drops during the boss fight |
+//! | `H`  | a wave finale: the arena is fought in waves of Sleepies, not against a boss |
 //! | `[` `]` | the two ends of a barge's track on one row (see [`crate::movers`]) |
 //! | `^` `v` | the top and bottom of a lift's track in one column |
 //! | `C` `O` `W` | crab, octopus, spider (web) |
@@ -115,6 +116,9 @@ pub enum SpawnKind {
     Boss(BossKind),
     /// Where the boss fight's mid-fight Durpin lands.
     DurpinDrop,
+    /// Marks a wave finale (`H`): the arena behind the door is fought in waves, with no boss.
+    /// Its row is the floor the enemies stand on.
+    WaveFinale,
     /// One end of a moving platform's track (`[` `]` across, `^` `v` up and down).
     Track,
 }
@@ -295,6 +299,7 @@ impl Tilemap {
                             'Q' => SpawnKind::Boss(BossKind::Geoduck),
                             'R' => SpawnKind::Boss(BossKind::RatKing),
                             'd' => SpawnKind::DurpinDrop,
+                            'H' => SpawnKind::WaveFinale,
                             '[' | '^' => {
                                 open.push((other, col, row));
                                 SpawnKind::Track

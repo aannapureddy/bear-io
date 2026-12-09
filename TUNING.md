@@ -179,6 +179,10 @@ Up to four per level (`MAX_FINDS`, one save bit each, numbered in map order). Ne
 
 Three global badges, kept forever and announced on the results screen the first time they are earned: **Flawless Burper** (boss beaten without a hit or death inside the arena), **Clean Commute** (reached the boss door from the start with no hit or death), **Gentle Neighbour** (level won with zero bonks). A pit counts as a death, not a hit. The save line is `badges=<bits>`.
 
+## Wave director (`crates/core/src/waves.rs`)
+
+Arena finales fought in waves (level legend `H` marks one; its row is the floor). The director is told each step how many hostile enemies are up in the arena and answers with spawns and events. Intro 120 frames after the door closes; 150 frames between a cleared wave and the next; a wave is cleared when all its enemies have been released and none is up (bonked Sleepies count as out). The last clear wins the level. Dying restarts from wave 1. Waves are `plaza_waves()`: 2, 3, 4, 5 and 6 Sleepies, escalating through the variants, with a Milk Bottle dropped when wave 3 falls; spawn columns are tiles from the door.
+
 ## Sleepy variants and crows (`enemies::Variant`)
 
 Level legend `j` / `k` / `p` / `c`. Timings in frames at 60 Hz; speeds in px/s.

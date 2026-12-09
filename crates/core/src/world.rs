@@ -95,6 +95,10 @@ pub struct World {
     initial_boss: Option<Boss>,
     /// Where phase 2's Durpin drops (tile column, row).
     durpin_drop: Option<(i32, i32)>,
+    /// A wave finale in place of a boss: the director and the row its enemies stand on.
+    waves: Option<crate::waves::WaveDirector>,
+    initial_waves: Option<crate::waves::WaveDirector>,
+    finale_row: i32,
     /// The boss is beaten.
     won: bool,
     /// The step on which it was beaten (the clock stops there).
@@ -136,6 +140,7 @@ impl World {
         let mut door = None;
         let mut boss = None;
         let mut durpin_drop = None;
+        let mut finale_row = None;
         let mut golden: Vec<(i32, i32)> = Vec::new();
         for s in map.spawns() {
             match s.kind {
@@ -196,6 +201,7 @@ impl World {
                 }
                 SpawnKind::Boss(kind) => boss = Some(Boss::of(kind, s.col, s.row)),
                 SpawnKind::DurpinDrop => durpin_drop = Some((s.col, s.row)),
+                SpawnKind::WaveFinale => finale_row = Some(s.row),
                 // Hints are drawn straight from the map; tracks become movers below.
                 SpawnKind::Player
                 | SpawnKind::Hint
@@ -219,6 +225,10 @@ impl World {
             initial_boss: boss.clone(),
             boss,
             durpin_drop,
+            waves: finale_row.map(|_| crate::waves::WaveDirector::new(crate::waves::plaza_waves())),
+            initial_waves: finale_row
+                .map(|_| crate::waves::WaveDirector::new(crate::waves::plaza_waves())),
+            finale_row: finale_row.unwrap_or(0),
             won: false,
             win_tick: None,
             bonks: 0,
@@ -459,6 +469,9 @@ impl World {
                 }
                 events.push(Event::DoorClosed);
                 self.camera.set_left_limit(door.col as f32 * TILE as f32);
+                if let Some(waves) = &mut self.waves {
+                    waves.start();
+                }
                 if let Some(boss) = &mut self.boss {
                     boss.start();
                     if boss.kind() == crate::BossKind::RatKing {
@@ -881,6 +894,62 @@ impl World {
     /// Step the boss, then resolve the player touching it through [`rules`]:
     /// only a head stomp during its slump hurts it; every other stomp just
     /// bounces; touching it any other time hurts the player.
+    /// Run the wave director (if the level has a wave finale): spawn what it asks for, drop its
+    /// refills, and win the level when the last wave is cleared.
+    fn step_waves(&mut self, events: &mut Events) {
+        if self.is_dead() || self.won {
+            return;
+        }
+        let (Some(door), Some(waves)) = (self.door, self.waves.as_mut()) else {
+            return;
+        };
+        let t = TILE as f32;
+        let arena_left = door.col as f32 * t;
+        let alive = self
+            .enemies
+            .iter()
+            .filter(|e| e.pos.x >= arena_left && !e.is_defeated() && !e.is_bonked())
+            .count();
+        let out = waves.step(alive);
+        let row = self.finale_row;
+        for s in out.spawn {
+            let mut e = Enemy::sleepy(door.col + s.col, row, s.variant);
+            e.facing = -1;
+            self.enemies.push(e);
+        }
+        for ev in out.events {
+            match ev {
+                crate::waves::WaveEvent::Started { wave, .. } => {
+                    events.push(Event::WaveStart(wave))
+                }
+                crate::waves::WaveEvent::Cleared { wave, drop } => {
+                    events.push(Event::WaveClear(wave));
+                    if let Some(kind) = drop {
+                        let at = Vec2::new(arena_left + 10.0 * t, (row as f32 - 3.0) * t);
+                        self.items.push(Item::dropped(kind, at, 0.0));
+                    }
+                }
+                crate::waves::WaveEvent::AllCleared => {
+                    events.push(Event::Won);
+                    self.won = true;
+                    self.win_tick = Some(self.tick);
+                }
+            }
+        }
+    }
+
+    /// Which wave is in play and how many there are, if this level ends in a wave finale
+    /// and its arena has been entered.
+    pub fn wave(&self) -> Option<(u8, u8)> {
+        let waves = self.waves.as_ref()?;
+        (waves.phase() != crate::waves::Phase::Waiting).then(|| waves.progress())
+    }
+
+    /// The wave director's phase, if there is one (for the HUD).
+    pub fn wave_phase(&self) -> Option<crate::waves::Phase> {
+        self.waves.as_ref().map(|w| w.phase())
+    }
+
     fn step_boss(&mut self, prev_bottom: f32, input: &Input, events: &mut Events) {
         if self.is_dead() {
             return;
@@ -1005,7 +1074,11 @@ impl World {
         self.enemies = self.initial_enemies.clone();
         // Dying in the arena restarts the fight from the door, not the level.
         self.boss = self.initial_boss.clone();
+        self.waves = self.initial_waves.clone();
         if self.door.is_some_and(|d| d.crossed) {
+            if let Some(waves) = &mut self.waves {
+                waves.start();
+            }
             if let Some(boss) = &mut self.boss {
                 boss.start();
             }
@@ -1078,6 +1151,7 @@ impl World {
             self.collect_items(&mut events);
             self.step_enemies(prev_bottom, input, &mut events);
             self.step_boss(prev_bottom, input, &mut events);
+            self.step_waves(&mut events);
             self.step_shots(&mut events);
             self.check_checkpoints(&mut events);
             self.camera
@@ -3082,6 +3156,107 @@ mod tests {
             },
         );
         assert_eq!(w.finds(), (0b1, 1));
+    }
+
+    // ---- Wave finale
+
+    /// A short level: the player, a door, then a plaza with the `H` marker.
+    fn plaza() -> World {
+        let mut row = String::from("S...G");
+        row.push_str(&".".repeat(26));
+        row.replace_range(8..9, "H");
+        let floor = "#".repeat(row.len());
+        World::new(
+            Tilemap::parse(&format!("{row}\n{floor}")).unwrap(),
+            Hero::Bear,
+        )
+    }
+
+    /// Walk right until the door has closed behind the player.
+    fn enter_plaza(w: &mut World) {
+        step_until(w, &RIGHT, Event::DoorClosed, 300);
+    }
+
+    fn step_n(w: &mut World, n: usize) -> Events {
+        let mut all = Events::new();
+        for _ in 0..n {
+            all.extend(w.step(&Input::default()));
+        }
+        all
+    }
+
+    fn clear_the_arena(w: &mut World) {
+        for e in &mut w.enemies {
+            e.state = EnemyState::Shuffle(300);
+        }
+    }
+
+    #[test]
+    fn a_wave_finale_starts_when_the_door_closes_and_spawns_into_the_arena() {
+        let mut w = plaza();
+        assert_eq!(w.wave(), None, "nothing before the door");
+        enter_plaza(&mut w);
+        assert_eq!(w.wave(), Some((1, 5)));
+        assert!(w.enemies().is_empty(), "the intro is a breather");
+        let ev = step_n(&mut w, usize::from(crate::waves::INTRO) + 5);
+        assert!(ev.contains(&Event::WaveStart(1)));
+        assert!(!w.enemies().is_empty(), "the first Sleepies are in");
+        let door_x = 4.0 * 16.0;
+        assert!(
+            w.enemies().iter().all(|e| e.pos.x > door_x),
+            "inside the arena"
+        );
+        assert!(!w.is_won());
+    }
+
+    #[test]
+    fn clearing_every_wave_wins_the_level_with_a_refill_on_the_way() {
+        let mut w = plaza();
+        enter_plaza(&mut w);
+        let mut starts = 0;
+        let mut clears = 0;
+        let mut milk = false;
+        for _ in 0..6000 {
+            if w.is_won() {
+                break;
+            }
+            clear_the_arena(&mut w);
+            for e in w.step(&Input::default()) {
+                match e {
+                    Event::WaveStart(_) => starts += 1,
+                    Event::WaveClear(_) => clears += 1,
+                    _ => {}
+                }
+            }
+            milk |= w.items().iter().any(|i| i.kind == ItemKind::Milk);
+        }
+        assert!(w.is_won(), "the last clear wins");
+        assert_eq!((starts, clears), (5, 5));
+        assert!(milk, "a Milk Bottle dropped after the third wave");
+    }
+
+    #[test]
+    fn dying_in_the_plaza_restarts_the_fight_from_wave_one() {
+        let mut w = plaza();
+        enter_plaza(&mut w);
+        step_n(&mut w, usize::from(crate::waves::INTRO) + 10);
+        for _ in 0..400 {
+            clear_the_arena(&mut w);
+            w.step(&Input::default());
+        }
+        assert!(
+            w.wave().is_some_and(|(n, _)| n >= 2),
+            "into the second wave"
+        );
+        w.hurt_player(); // Small: dies
+        step_until(&mut w, &Input::default(), Event::Respawn, 300);
+        assert_eq!(w.wave(), Some((1, 5)), "back to the first wave");
+        assert!(
+            w.enemies().is_empty(),
+            "the Sleepies are gone until it starts again"
+        );
+        let ev = step_n(&mut w, usize::from(crate::waves::INTRO) + 5);
+        assert!(ev.contains(&Event::WaveStart(1)));
     }
 
     // ---- Run stats for badges
