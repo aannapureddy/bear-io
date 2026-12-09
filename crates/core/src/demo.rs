@@ -185,6 +185,9 @@ demos! {
     Square / Murpin => "square_murpin",
     Square / Spawn => "square_spawn",
     Square / Bear => "square_bear",
+    Hill / Murpin => "hill_murpin",
+    Hill / Spawn => "hill_spawn",
+    Hill / Bear => "hill_bear",
 }
 
 #[cfg(test)]
@@ -218,7 +221,12 @@ mod tests {
     /// one fails here: `make demos` records them again.
     #[test]
     fn every_recorded_demo_still_wins_without_a_hit() {
-        for level in [LevelId::Market, LevelId::Docks, LevelId::Square] {
+        for level in [
+            LevelId::Market,
+            LevelId::Docks,
+            LevelId::Square,
+            LevelId::Hill,
+        ] {
             for hero in Hero::ALL {
                 let demo = demo_for(level, hero).unwrap_or_else(|| {
                     panic!("no demo for {level:?} / {hero:?}: run `make demos`")

@@ -732,6 +732,8 @@ mod tests {
         Goal(Box<dyn Fn(&World) -> bool>),
         /// Beat the boss.
         Boss,
+        /// Win the wave finale.
+        Waves,
     }
 
     fn to_col(col: i32) -> Leg {
@@ -761,6 +763,15 @@ mod tests {
                 to_col(351),
                 Leg::Boss,
             ],
+            // Cut at the flags, as the act proofs are, then the plaza.
+            LevelId::Hill => vec![
+                to_col(68),
+                to_col(138),
+                to_col(198),
+                to_col(262),
+                to_col(286),
+                Leg::Waves,
+            ],
             // Levels still on their placeholder map have no recorded run yet.
             _ => vec![],
         }
@@ -772,7 +783,7 @@ mod tests {
         let mut world = World::new(Tilemap::parse(level.source()).unwrap(), hero);
         let mut plan = Vec::new();
         for (i, leg) in legs(level).into_iter().enumerate() {
-            let widths: &[usize] = if matches!(leg, Leg::Boss) {
+            let widths: &[usize] = if matches!(leg, Leg::Boss | Leg::Waves) {
                 &[600, 1200]
             } else {
                 &[300, 600, 1200]
@@ -787,6 +798,7 @@ mod tests {
                 let run = match &leg {
                     Leg::Goal(goal) => find_run(world.clone(), |w| goal(w), &cfg),
                     Leg::Boss => find_run_scored(world.clone(), |w| w.is_won(), boss_score, &cfg),
+                    Leg::Waves => find_run_scored(world.clone(), |w| w.is_won(), wave_score, &cfg),
                 };
                 if run.is_some() {
                     found = run;
@@ -819,7 +831,7 @@ mod tests {
                 if !name.starts_with(&only) || level.source().is_empty() {
                     continue;
                 }
-                if !["market", "docks", "square"].contains(&level.slug()) {
+                if !["market", "docks", "square", "hill"].contains(&level.slug()) {
                     continue;
                 }
                 let demo = Demo::new(solve_level(level, hero));
