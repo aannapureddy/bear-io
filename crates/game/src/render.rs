@@ -136,6 +136,8 @@ fn variant_dye(v: bear_core::Variant) -> (f32, f32, f32) {
         Variant::Caffeinated => (1.0, 0.65, 0.35),
         Variant::Pajama => (0.7, 0.8, 1.0),
         Variant::Crow => (0.35, 0.35, 0.5),
+        Variant::Drone => (0.7, 0.9, 1.0),
+        Variant::Consultant => (0.62, 0.7, 0.85),
     }
 }
 
@@ -535,6 +537,43 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
                     px(10.0 - k, 2.0 + k, 1.0, 1.0, BLACK);
                 }
             }
+        }
+    }
+
+    // Standing desks: a bright top on a spring, a little taller than a floor tile's lip.
+    for s in map.spawns().iter().filter(|s| s.kind == SpawnKind::Spring) {
+        let (x, y) = (s.col as f32 * t, (s.row + 1) as f32 * t);
+        let top = Color::new(0.95, 0.80, 0.45, 1.0);
+        draw_rectangle(
+            x + 1.0,
+            y - 9.0,
+            14.0,
+            3.0,
+            Color::new(0.15, 0.20, 0.30, 1.0),
+        );
+        draw_rectangle(x + 1.0, y - 8.0, 14.0, 1.0, top);
+        draw_rectangle(
+            x + 4.0,
+            y - 6.0,
+            1.0,
+            6.0,
+            Color::new(0.35, 0.40, 0.48, 1.0),
+        );
+        draw_rectangle(
+            x + 11.0,
+            y - 6.0,
+            1.0,
+            6.0,
+            Color::new(0.35, 0.40, 0.48, 1.0),
+        );
+        for k in 0..3 {
+            draw_rectangle(
+                x + 6.0,
+                y - 5.0 + k as f32 * 2.0,
+                4.0,
+                1.0,
+                Color::new(0.75, 0.78, 0.82, 1.0),
+            );
         }
     }
 

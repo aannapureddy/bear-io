@@ -278,6 +278,7 @@ anim fx.webpuddle fx 9 1 1 loop
 anim fx.anchor fx 10 1 1 loop
 anim fx.scurrier fx 11 2 10 loop
 anim fx.stink fx 12 2 5 loop
+anim fx.slide fx 13 1 1 loop
 sheet spout spout.png 16 40
 anim fx.spout spout 0 2 8 loop
 sheet decor decor.png 32 24

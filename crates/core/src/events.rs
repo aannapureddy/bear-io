@@ -47,6 +47,8 @@ pub enum Event {
     CrateBroken,
     /// A ground-pound hit the floor.
     Pound,
+    /// A standing desk sprang the player up.
+    Spring,
     /// A Golden Bean was found.
     Find,
     /// An Umbrella opened (a glide began).

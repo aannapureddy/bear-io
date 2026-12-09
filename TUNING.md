@@ -240,3 +240,9 @@ Stomp it while it is slumped (the `recover` pose, head on the deck, stars circli
 ## Tech-bro swarms (Bellevue)
 
 `t` places a swarm: three scooter tech-bros 20 px apart. They are the ordinary tech-bro (sight 176 x 96 px, charge 140 px/s, 18-frame skid at walls and ledges, bonked not killed) with one change: each waits `SWARM_STAGGER` = 15 frames (0.25 s) longer than the one in front after spotting you, so they roll out one at a time. Jump the first, land, jump the second: a rhythm, not a wall. A lone `T` still charges the moment it sees you.
+
+## Bellevue hazards
+
+- **Delivery drone** (`i`): a seagull-machine flyer (hovers on a lazy sweep, spots you below, dives) with a 20-frame whine (a crow's is 16, a gull's longer) and a 170 px/s dive. Bonk-free: stomp it after the dive like a gull.
+- **Slide-deck consultant** (`n`): a barista on the thrower machine; lobs slides (10 x 8 px, hurt on touch, 400 px/s^2 arc, 3/4 of a latte's flight time) that vanish where they land, leaving nothing behind.
+- **Standing desk** (`m`): sits on the floor tile; stand on it (not jump over it) and it springs you up at 465 px/s, about 120 px of height against a full jump's 56. A boost to reach a high platform, and a trap if you are not ready for what is up there.
