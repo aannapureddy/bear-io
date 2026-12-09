@@ -141,8 +141,45 @@ fn variant_dye(v: bear_core::Variant) -> (f32, f32, f32) {
 
 pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme) {
     draw_world_lit(world, sprites, look, theme);
+    draw_water(world);
     if let Some(u) = theme.underground_row() {
         draw_darkness(world, u);
+    }
+}
+
+/// Swimmable water, drawn over everything so the hero is seen through it: a translucent blue
+/// body, a bright wavy surface line and a few shimmering flecks.
+fn draw_water(world: &World) {
+    let cam = world.camera();
+    let (map, t, tick) = (world.map(), TILE as f32, world.tick());
+    let c0 = ((cam.x / t).floor() as i32 - 1).max(0);
+    let c1 = (((cam.x + VIEW_W as f32) / t).ceil() as i32 + 1).min(map.width() as i32);
+    let r0 = ((cam.y / t).floor() as i32 - 1).max(0);
+    let r1 = (((cam.y + VIEW_H as f32) / t).ceil() as i32 + 1).min(map.height() as i32);
+    let body = Color::new(0.16, 0.50, 0.68, 0.42);
+    let deep = Color::new(0.08, 0.26, 0.45, 0.20);
+    let foam = Color::new(0.80, 0.94, 1.0, 0.85);
+    for row in r0..r1 {
+        for col in c0..c1 {
+            if !map.is_water(col, row) {
+                continue;
+            }
+            let (x, y) = (col as f32 * t, row as f32 * t);
+            draw_rectangle(x, y, t, t, body);
+            if map.is_water(col, row + 1) {
+                draw_rectangle(x, y + t - 4.0, t, 4.0, deep);
+            }
+            if !map.is_water(col, row - 1) {
+                // The surface: a line that bobs a pixel either way along its length.
+                for i in 0..16 {
+                    let phase = ((tick / 8) as i32 + col * 16 + i) / 4;
+                    let dy = if phase % 2 == 0 { 0.0 } else { 1.0 };
+                    draw_rectangle(x + i as f32, y + dy, 1.0, 2.0, foam);
+                }
+            } else if (col * 7 + row * 13 + (tick / 20) as i32) % 9 == 0 {
+                draw_rectangle(x + 5.0, y + 6.0, 2.0, 1.0, foam);
+            }
+        }
     }
 }
 
@@ -278,7 +315,8 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
         for col in c0..c1 {
             let (x, y) = (col as f32 * t, row as f32 * t);
             match map.tile_at(col, row) {
-                Tile::Empty => {}
+                // Swimmable water is drawn over everything, by `draw_water`.
+                Tile::Empty | Tile::Water => {}
                 Tile::Solid | Tile::Secret => {
                     let open_above = !map.is_solid(col, row - 1);
                     let clip = match (open_above, row >= under) {

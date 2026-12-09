@@ -179,6 +179,10 @@ Up to four per level (`MAX_FINDS`, one save bit each, numbered in map order). Ne
 
 Three global badges, kept forever and announced on the results screen the first time they are earned: **Flawless Burper** (boss beaten without a hit or death inside the arena), **Clean Commute** (reached the boss door from the start with no hit or death), **Gentle Neighbour** (level won with zero bonks). A pit counts as a death, not a hit. The save line is `badges=<bits>`.
 
+## Swimming (`%` water tiles, `crates/core/src/player.rs`)
+
+Swimmable water is gentle by design: no air meter, nothing in it hurts, and the old `~` pit stays the deadly one. You swim while the centre of your body is in a `%` tile. Gravity is 300 px/s^2 with a sink limit of 70 px/s; Jump is a stroke (170 px/s upward) and holding it strokes again every 14 frames; walking speed is 75%; there is no ground-pound or glide in water (the umbrella is kept). A stroke carries any hero out onto a ledge level with the surface (tested for all three sizes). Splash and stroke have their own sounds.
+
 ## Wave director (`crates/core/src/waves.rs`)
 
 Arena finales fought in waves (level legend `H` marks one; its row is the floor). The director is told each step how many hostile enemies are up in the arena and answers with spawns and events. Intro 120 frames after the door closes; 150 frames between a cleared wave and the next; a wave is cleared when all its enemies have been released and none is up (bonked Sleepies count as out). The last clear wins the level. Dying restarts from wave 1. Waves are `plaza_waves()`: 2, 3, 4, 5 and 6 Sleepies, escalating through the variants, with a Milk Bottle dropped when wave 3 falls; spawn columns are tiles from the door.

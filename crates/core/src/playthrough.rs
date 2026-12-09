@@ -214,6 +214,34 @@ mod tests {
         assert!(secs(run.frames) < 15.0, "took {} s", secs(run.frames));
     }
 
+    /// Water is part of the level: the bot swims a deep, wide channel (a drop of five tiles
+    /// below the surface, twenty wide) and climbs out the far side, for every hero.
+    #[test]
+    fn the_bot_can_swim_a_flooded_channel_and_climb_out() {
+        let rows = [
+            "..............................",
+            "..............................",
+            "..............................",
+            ".S............................",
+            "####%%%%%%%%%%%%%%%%%%%%%%####",
+            "####%%%%%%%%%%%%%%%%%%%%%%####",
+            "####%%%%%%%%%%%%%%%%%%%%%%####",
+            "####%%%%%%%%%%%%%%%%%%%%%%####",
+            "##############################",
+        ];
+        let map = Tilemap::parse(&rows.join("\n")).unwrap();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 1, 3, Tier::Small);
+            let run = find_run(start, reached_col(28), &Search::default())
+                .unwrap_or_else(|| panic!("{hero:?} cannot swim the channel"));
+            assert!(
+                secs(run.frames) < 20.0,
+                "{hero:?} took {} s",
+                secs(run.frames)
+            );
+        }
+    }
+
     #[test]
     fn the_bot_reports_an_impossible_level() {
         // A wall four tiles high: taller than a full jump.

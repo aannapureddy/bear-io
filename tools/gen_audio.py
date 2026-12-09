@@ -240,6 +240,8 @@ def build_sfx():
                            mix(note("square", "G5", 0.2, 0.5), note("square", "C6", 0.2, 0.4)), gap=0.015)
     s["pickup_umbrella"] = seq_notes(["G5", "B5", "D6", "G6"], 0.06, "tri", 0.8)
     s["find"] = seq(note("square", "E6", 0.07, 0.6, duty=0.25), note("square", "G6", 0.07, 0.6, duty=0.25), note("square", "C7", 0.07, 0.6, duty=0.25), mix(note("square", "E7", 0.3, 0.55, duty=0.25), note("tri", "E6", 0.3, 0.5)), gap=0.0)
+    s["splash"] = mix(noise(0.3, vol=0.8, sweep=(1200, 5200), curve=1.5, seed=61), tone("sine", 300, 90, 0.18, 0.5, curve=1.6))
+    s["stroke"] = mix(noise(0.14, vol=0.45, sweep=(2400, 900), curve=1.6, seed=62), tone("sine", 360, 520, 0.12, 0.3, curve=1.3))
     s["glide"] = mix(noise(0.2, vol=0.5, sweep=(2500, 900), curve=1.4, seed=33), tone("sine", 700, 420, 0.18, 0.3, curve=1.5))
     s["pickup_binky"] = mix(seq_notes(["E6", "G6", "B6", "E7", "G7", "B7"], 0.05, "square", 0.5, duty=0.25),
                             tone("tri", 1320, 1760, 0.35, 0.3, vib=0.04, vib_hz=26))

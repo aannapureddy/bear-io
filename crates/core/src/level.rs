@@ -10,6 +10,7 @@
 //! | `#`  | solid |
 //! | `=`  | one-way platform (awning): solid only when landing from above |
 //! | `~`  | pit / water: touching it is deadly (the Puget Sound gap) |
+//! | `%`  | swimmable water: slows you, buoys you up, never hurts (the Locks) |
 //! | `b`  | fragile crate (solid; a powered Coffee Dash breaks it) |
 //! | `?`  | crate with a Durpin (solid; opens when bumped from below) |
 //! | `!` `&` | crate with a Milk Bottle / Baby Binky (solid) |
@@ -49,6 +50,9 @@ pub enum Tile {
     Solid,
     OneWay,
     Pit,
+    /// Swimmable water (`%`): not solid, never deadly; the player floats, strokes with jump
+    /// and moves at a gentler pace.
+    Water,
     Crate,
     /// A fragile crate (`b`): solid until a Milk-powered Coffee Dash breaks it.
     Fragile,
@@ -252,6 +256,7 @@ impl Tilemap {
                     '#' => Tile::Solid,
                     '=' => Tile::OneWay,
                     '~' => Tile::Pit,
+                    '%' => Tile::Water,
                     'b' => Tile::Fragile,
                     's' => Tile::Secret,
                     '?' | '!' | '&' | 'u' => {
@@ -414,6 +419,11 @@ impl Tilemap {
         } else {
             self.tiles[row as usize * self.width + col as usize]
         }
+    }
+
+    /// Is this tile swimmable water?
+    pub fn is_water(&self, col: i32, row: i32) -> bool {
+        self.tile_at(col, row) == Tile::Water
     }
 
     /// Solid from every direction (solid terrain and crates).
