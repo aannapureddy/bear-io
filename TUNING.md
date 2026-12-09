@@ -183,6 +183,10 @@ Three global badges, kept forever and announced on the results screen the first 
 
 Swimmable water is gentle by design: no air meter, nothing in it hurts, and the old `~` pit stays the deadly one. You swim while the centre of your body is in a `%` tile. Gravity is 300 px/s^2 with a sink limit of 70 px/s; Jump is a stroke (170 px/s upward) and holding it strokes again every 14 frames; walking speed is 75%; there is no ground-pound or glide in water (the umbrella is kept). A stroke carries any hero out onto a ledge level with the surface (tested for all three sizes). Splash and stroke have their own sounds.
 
+## Lock tides and gates (`crates/core/src/lockworks.rs`)
+
+Both are pure functions of the tick (so replays and the bot see the same lock). A **tide chamber** is marked `<` ... `>` on its top row (the full-water level) and is filled with `%` down to its floor: 180 frames full, 120 draining, 180 dry, 120 filling (a 600-frame cycle, 10 s). A **gate** (`|`) is a steel panel; gates in neighbouring blocks of three columns take turns, each open for 240 of every 480 frames, and blink for the last 45 frames before shutting. A gate never shuts on anyone: it waits until its tile is clear.
+
 ## Wave director (`crates/core/src/waves.rs`)
 
 Arena finales fought in waves (level legend `H` marks one; its row is the floor). The director is told each step how many hostile enemies are up in the arena and answers with spawns and events. Intro 120 frames after the door closes; 150 frames between a cleared wave and the next; a wave is cleared when all its enemies have been released and none is up (bonked Sleepies count as out). The last clear wins the level. Dying restarts from wave 1. Waves are `plaza_waves()`: 2, 3, 4, 5 and 6 Sleepies, escalating through the variants, with a Milk Bottle dropped when wave 3 falls; spawn columns are tiles from the door.

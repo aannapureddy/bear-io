@@ -117,6 +117,9 @@ pub struct World {
     crates: Vec<CrateState>,
     items: Vec<Item>,
     enemies: Vec<Enemy>,
+    /// Lock chambers whose water rises and falls, and the gates that open in turns.
+    tides: Vec<crate::lockworks::Tide>,
+    gates: Vec<(i32, i32)>,
     /// Every enemy as the level placed it: dying brings them all back.
     initial_enemies: Vec<Enemy>,
     projectiles: Vec<Projectile>,
@@ -209,10 +212,19 @@ impl World {
                 | SpawnKind::HintPound
                 | SpawnKind::HintGlide
                 | SpawnKind::Track
+                | SpawnKind::TideLeft
+                | SpawnKind::TideRight
                 | SpawnKind::Lamp => {}
             }
         }
-        Self {
+        let tides = crate::lockworks::Tide::all(&map);
+        let gates = (0..map.height() as i32)
+            .flat_map(|r| (0..map.width() as i32).map(move |c| (c, r)))
+            .filter(|&(c, r)| map.tile_at(c, r) == Tile::Gate)
+            .collect();
+        let mut world = Self {
+            tides,
+            gates,
             hero,
             tick: 0,
             prev_input: Input::default(),
@@ -253,7 +265,9 @@ impl World {
                 .map(|&(a, b)| Mover::between(a, b))
                 .collect(),
             map,
-        }
+        };
+        world.update_lockworks();
+        world
     }
 
     pub fn hero(&self) -> Hero {
@@ -894,6 +908,33 @@ impl World {
     /// Step the boss, then resolve the player touching it through [`rules`]:
     /// only a head stomp during its slump hurts it; every other stomp just
     /// bounces; touching it any other time hurts the player.
+    /// Move the tides and swing the gates for this tick. A gate never shuts on anyone: it waits
+    /// until its tile is clear.
+    fn update_lockworks(&mut self) {
+        use crate::collide::Aabb;
+        let tick = self.tick;
+        for tide in &self.tides {
+            tide.apply(&mut self.map, tick);
+        }
+        let t = TILE as f32;
+        for i in 0..self.gates.len() {
+            let (c, r) = self.gates[i];
+            let open = crate::lockworks::gate_open(c, tick);
+            match (open, self.map.tile_at(c, r)) {
+                (true, Tile::Gate) => self.map.set_tile(c, r, Tile::GateOpen),
+                (false, Tile::GateOpen) => {
+                    let cell = Aabb::new(c as f32 * t, r as f32 * t, t, t);
+                    let blocked = self.player.aabb().overlaps(&cell)
+                        || self.enemies.iter().any(|e| e.aabb().overlaps(&cell));
+                    if !blocked {
+                        self.map.set_tile(c, r, Tile::Gate);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
     /// Run the wave director (if the level has a wave finale): spawn what it asks for, drop its
     /// refills, and win the level when the last wave is cleared.
     fn step_waves(&mut self, events: &mut Events) {
@@ -1119,6 +1160,7 @@ impl World {
             if self.beam.is_some_and(|b| b.ttl == 0) {
                 self.beam = None;
             }
+            self.update_lockworks();
             self.carry_player();
             let prev_bottom = self.player.aabb().bottom();
             self.break_fragile_ahead(&mut events);
@@ -3162,6 +3204,71 @@ mod tests {
             },
         );
         assert_eq!(w.finds(), (0b1, 1));
+    }
+
+    // ---- Lock gates and tides
+
+    fn lock_world() -> World {
+        let rows = [
+            "#S.........#",
+            "#<%%%%%%%%>#",
+            "#%%%%%%%%%%#",
+            "#%%%%%%%%%%#",
+            "#%%%%%%%%%%#",
+            "############",
+        ];
+        World::new(Tilemap::parse(&rows.join("\n")).unwrap(), Hero::Bear)
+    }
+
+    #[test]
+    fn a_tide_drains_to_a_dry_floor_and_comes_back() {
+        let mut w = lock_world();
+        assert!(w.map().is_water(5, 1) && w.map().is_water(5, 4));
+        let mut dry = false;
+        for _ in 0..crate::lockworks::TIDE_CYCLE {
+            w.step(&Input::default());
+            dry |= !w.map().is_water(5, 1) && !w.map().is_water(5, 4);
+        }
+        assert!(dry, "fully drained at some point in the cycle");
+        // And it is back to full a whole cycle later, whatever the hero did.
+        w.step(&Input::default());
+        assert!(w.map().is_water(5, 1) && w.map().is_water(5, 4));
+    }
+
+    #[test]
+    fn a_gate_is_solid_when_shut_and_passable_when_open_and_never_shuts_on_you() {
+        let rows = ["#.........#", "#S..|.....#", "###########"];
+        let mut w = World::new(Tilemap::parse(&rows.join("\n")).unwrap(), Hero::Bear);
+        // Column 4 is in bank 1 (4 / 3 = 1): shut for the first half of the cycle.
+        assert_eq!(w.map().tile_at(4, 1), Tile::Gate);
+        assert!(w.map().is_solid(4, 1));
+        let right = Input {
+            right: true,
+            ..Input::default()
+        };
+        // Walking at it, you stop at the shut gate.
+        for _ in 0..120 {
+            w.step(&right);
+        }
+        assert!(w.player().pos.x < 4.0 * 16.0, "held back by the gate");
+        // When it opens, you can walk through, and standing in it keeps it from shutting.
+        for _ in 0..(crate::lockworks::GATE_CYCLE / 2) {
+            w.step(&right);
+        }
+        assert!(w.player().pos.x > 5.0 * 16.0, "through once it opened");
+        // Put the hero inside the gate tile and run past its shutting time: it waits.
+        w.player.pos = Vec2::new(4.0 * 16.0 + 2.0, 16.0);
+        w.player.vel = Vec2::default();
+        for _ in 0..crate::lockworks::GATE_CYCLE {
+            w.step(&Input::default());
+            let inside = w
+                .player()
+                .aabb()
+                .overlaps(&crate::collide::Aabb::new(64.0, 16.0, 16.0, 16.0));
+            if inside {
+                assert_ne!(w.map().tile_at(4, 1), Tile::Gate, "never shuts on the hero");
+            }
+        }
     }
 
     // ---- Wave finale

@@ -10,6 +10,8 @@
 //! | `#`  | solid |
 //! | `=`  | one-way platform (awning): solid only when landing from above |
 //! | `~`  | pit / water: touching it is deadly (the Puget Sound gap) |
+//! | `<` `>` | the two edges of a lock chamber on its top row: water (`%`) that rises and falls |
+//! | `\|`  | a lock gate: a steel panel that opens in turns with its neighbours |
 //! | `%`  | swimmable water: slows you, buoys you up, never hurts (the Locks) |
 //! | `b`  | fragile crate (solid; a powered Coffee Dash breaks it) |
 //! | `?`  | crate with a Durpin (solid; opens when bumped from below) |
@@ -53,6 +55,10 @@ pub enum Tile {
     /// Swimmable water (`%`): not solid, never deadly; the player floats, strokes with jump
     /// and moves at a gentler pace.
     Water,
+    /// A lock gate (`|`): solid while shut.
+    Gate,
+    /// A lock gate that is open right now: nothing to collide with.
+    GateOpen,
     Crate,
     /// A fragile crate (`b`): solid until a Milk-powered Coffee Dash breaks it.
     Fragile,
@@ -123,6 +129,9 @@ pub enum SpawnKind {
     /// Marks a wave finale (`H`): the arena behind the door is fought in waves, with no boss.
     /// Its row is the floor the enemies stand on.
     WaveFinale,
+    /// The left and right edge of a tide chamber (`<` `>`); each is also a water tile.
+    TideLeft,
+    TideRight,
     /// One end of a moving platform's track (`[` `]` across, `^` `v` up and down).
     Track,
 }
@@ -257,6 +266,16 @@ impl Tilemap {
                     '=' => Tile::OneWay,
                     '~' => Tile::Pit,
                     '%' => Tile::Water,
+                    '|' => Tile::Gate,
+                    '<' | '>' => {
+                        let kind = if ch == '<' {
+                            SpawnKind::TideLeft
+                        } else {
+                            SpawnKind::TideRight
+                        };
+                        spawns.push(Spawn { kind, col, row });
+                        Tile::Water
+                    }
                     'b' => Tile::Fragile,
                     's' => Tile::Secret,
                     '?' | '!' | '&' | 'u' => {
@@ -430,7 +449,7 @@ impl Tilemap {
     pub fn is_solid(&self, col: i32, row: i32) -> bool {
         matches!(
             self.tile_at(col, row),
-            Tile::Solid | Tile::Crate | Tile::Fragile | Tile::Secret
+            Tile::Solid | Tile::Crate | Tile::Fragile | Tile::Secret | Tile::Gate
         )
     }
 
