@@ -133,6 +133,9 @@ pub fn cue_for(event: &Event) -> Option<Cue> {
         Event::Won => Cue::Won,
         Event::Checkpoint => Cue::Checkpoint,
         Event::DoorClosed => Cue::DoorClosed,
+        // The waves reuse the boss-fight cues until they get their own.
+        Event::WaveStart(_) => Cue::BossPhase,
+        Event::WaveClear(_) => Cue::Checkpoint,
     })
 }
 

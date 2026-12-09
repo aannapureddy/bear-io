@@ -69,6 +69,10 @@ pub enum Event {
     Checkpoint,
     /// The player crossed the boss door and the arena closed behind them.
     DoorClosed,
+    /// Wave `n` (1-based) of an arena finale began.
+    WaveStart(u8),
+    /// Wave `n` was cleared.
+    WaveClear(u8),
 }
 
 /// Events from one step, in the order they occurred.

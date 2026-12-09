@@ -1187,6 +1187,26 @@ pub fn draw_hud(world: &World) {
             }
         }
     }
+    // Wave finale: a pip per wave in the middle (cleared ones lit gold, the one in play
+    // pulsing), as the boss's health does.
+    if let (Some((now, total)), Some(phase)) = (world.wave(), world.wave_phase()) {
+        use bear_core::waves::Phase;
+        for i in 0..total {
+            let n = i + 1;
+            let c = if phase == Phase::Done || n < now {
+                GOLD
+            } else if n == now && matches!(phase, Phase::Fighting(_)) {
+                if (world.tick() / 12) % 2 == 0 || crate::options::reduce_flash() {
+                    Color::new(0.90, 0.25, 0.35, 1.0)
+                } else {
+                    Color::new(1.0, 0.6, 0.6, 1.0)
+                }
+            } else {
+                Color::new(0.25, 0.27, 0.35, 1.0)
+            };
+            draw_rectangle(140.0 + f32::from(i) * 10.0, y + 4.0, 8.0, 6.0, c);
+        }
+    }
     // Power tier: three pips (Small, Big, Powered).
     let tier = world.player().tier;
     for (i, lit) in [true, tier != Tier::Small, tier == Tier::Powered]
