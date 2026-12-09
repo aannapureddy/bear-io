@@ -22,6 +22,7 @@ pub mod items;
 pub mod juice;
 pub mod level;
 pub mod levels;
+pub mod lockworks;
 pub mod math;
 pub mod medals;
 pub mod movers;

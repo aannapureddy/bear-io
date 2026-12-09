@@ -340,6 +340,64 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
                         draw_rectangle(x + 9.0, y + 9.0, 1.0, 4.0, crack);
                     }
                 }
+                Tile::Gate | Tile::GateOpen => {
+                    let closed = map.tile_at(col, row) == Tile::Gate;
+                    let warn = bear_core::lockworks::gate_warning(col, world.tick());
+                    let blink = warn && (world.tick() / 6) % 2 == 0;
+                    let steel = Color::new(0.30, 0.38, 0.46, 1.0);
+                    let steel_hi = Color::new(0.47, 0.58, 0.68, 1.0);
+                    let hazard = Color::new(0.88, 0.69, 0.19, 1.0);
+                    if closed {
+                        let a = if blink && !crate::options::reduce_flash() {
+                            0.45
+                        } else {
+                            1.0
+                        };
+                        draw_rectangle(x, y, t, t, Color::new(0.30, 0.38, 0.46, a));
+                        draw_rectangle(x, y, 2.0, t, Color::new(0.47, 0.58, 0.68, a));
+                        draw_rectangle(x + t - 2.0, y, 2.0, t, Color::new(0.17, 0.22, 0.28, a));
+                        for k in 0..4 {
+                            let yy = y + 1.0 + k as f32 * 4.0;
+                            draw_rectangle(
+                                x + 4.0,
+                                yy,
+                                8.0,
+                                2.0,
+                                Color::new(0.88, 0.69, 0.19, a * 0.9),
+                            );
+                        }
+                    } else {
+                        // Open: just the two posts it slides between, blinking if about to shut.
+                        let a = if blink && !crate::options::reduce_flash() {
+                            1.0
+                        } else {
+                            0.55
+                        };
+                        draw_rectangle(
+                            x,
+                            y,
+                            2.0,
+                            t,
+                            Color::new(steel_hi.r, steel_hi.g, steel_hi.b, a),
+                        );
+                        draw_rectangle(
+                            x + t - 2.0,
+                            y,
+                            2.0,
+                            t,
+                            Color::new(steel.r, steel.g, steel.b, a),
+                        );
+                        if warn {
+                            draw_rectangle(
+                                x + 5.0,
+                                y + 6.0,
+                                6.0,
+                                2.0,
+                                Color::new(hazard.r, hazard.g, hazard.b, 0.8),
+                            );
+                        }
+                    }
+                }
                 Tile::OneWay => {
                     let plank = if row >= under {
                         art.under_awning.or(art.awning)
