@@ -124,6 +124,16 @@ sheet locks_far locks_far.png 640 128
 anim locks.bg.far locks_far 0 1 1 loop
 sheet locks_mid locks_mid.png 480 112
 anim locks.bg.mid locks_mid 0 1 1 loop
+sheet bellevue_tiles bellevue_tiles.png 16 16
+anim bellevue.tile.solid_top bellevue_tiles 0 2 1 loop
+anim bellevue.tile.solid_mid bellevue_tiles 1 2 1 loop
+anim bellevue.tile.awning bellevue_tiles 2 2 1 loop
+sheet bellevue_cart bellevue_cart.png 48 8
+anim bellevue.tile.mover bellevue_cart 0 1 1 loop
+sheet bellevue_far bellevue_far.png 640 128
+anim bellevue.bg.far bellevue_far 0 1 1 loop
+sheet bellevue_mid bellevue_mid.png 480 112
+anim bellevue.bg.mid bellevue_mid 0 1 1 loop
 sheet seal seal.png 30 22
 anim enemy.seal.walk seal 0 2 4 loop
 anim enemy.seal.windup seal 1 2 8 loop

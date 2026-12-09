@@ -43,6 +43,10 @@ const SHEETS: &[(&str, &[u8])] = &[
     sheet!("locks_boat.png"),
     sheet!("locks_far.png"),
     sheet!("locks_mid.png"),
+    sheet!("bellevue_tiles.png"),
+    sheet!("bellevue_cart.png"),
+    sheet!("bellevue_far.png"),
+    sheet!("bellevue_mid.png"),
     sheet!("seal.png"),
     sheet!("barnacle.png"),
     sheet!("puffer.png"),
@@ -448,6 +452,25 @@ mod tests {
             assert!(h.is_some() && h != mk, "hill {name} has its own art");
         }
         assert!(hill.mover.is_some(), "a light-rail car to ride");
+    }
+
+    #[test]
+    fn bellevue_has_its_own_tiles_backdrop_and_shuttle() {
+        let m = Manifest::parse(include_str!("../../../assets/sprites/manifest.txt")).unwrap();
+        let (bellevue, market) = (
+            WorldArt::resolve(&m, Theme::Eastside),
+            WorldArt::resolve(&m, Theme::Market),
+        );
+        for (name, l, mk) in [
+            ("solid_top", bellevue.solid_top, market.solid_top),
+            ("solid_mid", bellevue.solid_mid, market.solid_mid),
+            ("awning", bellevue.awning, market.awning),
+            ("bg_far", bellevue.bg_far, market.bg_far),
+            ("bg_mid", bellevue.bg_mid, market.bg_mid),
+        ] {
+            assert!(l.is_some() && l != mk, "bellevue {name} has its own art");
+        }
+        assert!(bellevue.mover.is_some(), "a shuttle roof to ride");
     }
 
     #[test]
