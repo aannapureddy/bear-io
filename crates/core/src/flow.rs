@@ -493,10 +493,10 @@ mod tests {
         assert_eq!(t.handle(WATCH), None);
         // And no recorded run means no watching: the placeholder levels have none.
         let mut p = on_the_map();
-        for _ in 0..5 {
+        for _ in 0..6 {
             p.handle(DOWN);
         }
-        assert_eq!(p.level, LevelId::Bellevue);
+        assert_eq!(p.level, LevelId::Rainier);
         assert!(!p.can_watch());
         assert_eq!(p.handle(WATCH), None);
     }

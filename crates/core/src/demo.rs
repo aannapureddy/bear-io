@@ -191,6 +191,9 @@ demos! {
     Locks / Murpin => "locks_murpin",
     Locks / Spawn => "locks_spawn",
     Locks / Bear => "locks_bear",
+    Bellevue / Murpin => "bellevue_murpin",
+    Bellevue / Spawn => "bellevue_spawn",
+    Bellevue / Bear => "bellevue_bear",
 }
 
 #[cfg(test)]
@@ -230,6 +233,7 @@ mod tests {
             LevelId::Square,
             LevelId::Hill,
             LevelId::Locks,
+            LevelId::Bellevue,
         ] {
             for hero in Hero::ALL {
                 let demo = demo_for(level, hero).unwrap_or_else(|| {
