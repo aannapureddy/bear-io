@@ -112,6 +112,8 @@ Level 3: a tall map with a brick street and a buried city under it, darkness lit
 
 ## The full game (M7-M16)
 
+**Status (December 2026):** M7-M15 are built and merged; M16 (polish) is down to the release candidates, which wait for the owner's playtest and go-ahead. Parked for the owner: wall-jump (#99), teaching moments (#101) and the jump/air-control retune (#102).
+
 The plan for turning three levels into a complete game: a world map and progress, new moves, collectibles and medals, gamepad and touch, four new levels (Judkins Park / Beacon Hill, Ballard Locks, Bellevue, Mt. Rainier), longer levels 1-3, and a v1.0. Each milestone has an epic issue (label `epic`) with the sub-issues below it; the board is [bear-io: The Full Game](https://github.com/users/aannapureddy/projects/3). Release tags (v0.3 after M9, v0.4 after M11-M12, v0.5 after M13, v0.9 after M14 and M10, v1.0 after M15-M16) happen only on the owner's go-ahead.
 
 ### M7: World map & progress
