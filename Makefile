@@ -24,6 +24,7 @@ dist: ## Build the wasm release and assemble dist/
 	rm -rf dist && mkdir -p dist
 	cp target/$(WASM_TARGET)/release/bear-io.wasm dist/
 	cp web/index.html web/mq_js_bundle.js dist/
+	python3 tools/check_size.py
 
 web: dist ## Build wasm and serve at http://localhost:$(PORT)
 	@echo "Serving http://localhost:$(PORT)  (Ctrl-C to stop)"

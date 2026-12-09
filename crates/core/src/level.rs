@@ -619,13 +619,14 @@ mod tests {
                 "no {kind:?} between the flag and the door"
             );
         }
-        // The mid-level flag closes Act 2.
-        let flag = map
+        // A flag closes Act 1 (99) and the middle of Act 2 (189); the flag at 278 closes Act 2.
+        let flags: Vec<i32> = map
             .spawns()
             .iter()
-            .find(|s| s.kind == SpawnKind::Checkpoint)
-            .unwrap();
-        assert_eq!(flag.col, 278);
+            .filter(|s| s.kind == SpawnKind::Checkpoint)
+            .map(|s| s.col)
+            .collect();
+        assert!(flags.starts_with(&[99, 189, 278]), "{flags:?}");
     }
 
     #[test]

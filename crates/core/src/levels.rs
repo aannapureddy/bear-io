@@ -506,6 +506,40 @@ mod tests {
         );
     }
 
+    /// Balance guards for the whole game: a death never costs more than 140 columns of
+    /// progress, and every level hides at least two Golden Beans.
+    #[test]
+    fn every_level_has_close_checkpoints_and_two_hidden_finds() {
+        for id in LevelId::ALL {
+            let map = Tilemap::parse(id.source()).unwrap();
+            let mut marks: Vec<i32> = map
+                .spawns()
+                .iter()
+                .filter(|s| s.kind == SpawnKind::Checkpoint)
+                .map(|s| s.col)
+                .collect();
+            marks.push(0);
+            marks.push(
+                map.spawns()
+                    .iter()
+                    .find(|s| s.kind == SpawnKind::BossDoor)
+                    .map_or(map.width() as i32, |s| s.col),
+            );
+            marks.sort_unstable();
+            let gap = marks.windows(2).map(|w| w[1] - w[0]).max().unwrap();
+            assert!(gap <= 140, "{id:?}: {gap} columns between checkpoints");
+            let finds = map
+                .spawns()
+                .iter()
+                .filter(|s| s.kind == SpawnKind::GoldenBean)
+                .count();
+            assert!(
+                (2..=crate::world::MAX_FINDS).contains(&finds),
+                "{id:?}: {finds} finds"
+            );
+        }
+    }
+
     #[test]
     fn rainier_climbs_through_its_weather_in_order_and_ends_at_the_boss_door() {
         let map = Tilemap::parse(LevelId::Rainier.source()).unwrap();
