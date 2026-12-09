@@ -757,11 +757,11 @@ mod tests {
         );
         // The cistern: open room two floors under the street hall.
         assert!(
-            !map.is_solid(310, 28) && map.is_solid(310, 24),
+            !map.is_solid(430, 28) && map.is_solid(430, 24),
             "a sub-basement under the hall"
         );
         assert!(
-            map.is_solid(300, 31) && map.is_solid(325, 30),
+            map.is_solid(420, 31) && map.is_solid(445, 30),
             "with a floor of its own"
         );
     }
