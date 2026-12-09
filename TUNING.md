@@ -224,3 +224,15 @@ A tile that looks like plain wall (with hairline cracks) and breaks to any dash 
 ## Teaching keycaps: level legend
 
 A level can carry keycap prompts that bob over the spot where a control is first needed: `x` (press X), `y` (hold S to duck), `z` (S + Space in the air to ground-pound) and `w` (hold Space while falling to glide). Each marker is a single sign in one place, so a control is taught once per level. They are scenery only. The pause screen lists the new moves too.
+
+## The Lockmaster (Ballard Locks boss)
+
+A giant burping sea lion in a harbour-master's cap; 56 x 46 px upright, 28 px slumped, three hits like the other bosses. It is a proposal the owner can still veto; the pattern lives in `Boss::burp_lockmaster`.
+
+| Phase | Burp |
+|---|---|
+| 1 | Four waterspouts (12 x 36 px) around where you stood, 36 px apart, so the middle gap (24 px) is safe; or jump (a full jump clears 56) |
+| 2 | + two drifting bubbles (high and low) |
+| 3 | + two ink-black bilge globs lobbed into the gaps beside you (38 px either side), so the safe place keeps moving |
+
+Stomp it while it is slumped (the `recover` pose, head on the deck, stars circling). Bot proof: `the_lockmaster_can_be_beaten_by_every_hero_without_a_scratch` (about 13 s from the door, no hits).

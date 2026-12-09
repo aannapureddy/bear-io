@@ -1303,4 +1303,25 @@ mod tests {
             );
         }
     }
+    /// The Lockmaster fight, from just before the door, with no hits taken.
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_lockmaster_can_be_beaten_by_every_hero_without_a_scratch() {
+        let map = locks();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 278, 9, Tier::Small);
+            let cfg = Search {
+                width: 600,
+                max_generations: 1400,
+                ..Search::default()
+            };
+            let run = find_run_scored(start, |w| w.is_won(), boss_score, &cfg)
+                .unwrap_or_else(|| panic!("{hero:?} cannot beat the Lockmaster without a hit"));
+            println!(
+                "Lockmaster, {hero:?}: {:.1} s from the door, {} beans",
+                secs(run.frames),
+                run.beans
+            );
+        }
+    }
 }

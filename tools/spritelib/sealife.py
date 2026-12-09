@@ -4,6 +4,8 @@ Every clip is bottom-centre anchored on the hitbox, facing right (the game flips
 mirrors the state machines in crates/core/src/enemies.rs: each windup is a readable tell
 (the seal rears up and barks, the barnacle opens its shell, the puffer swells).
 """
+import math
+
 from .canvas import Canvas, Rel, Sheet, rgb
 
 INK = rgb("#1b1426")
@@ -147,5 +149,86 @@ def puffer_sheet():
     return s
 
 
+def lockmaster(pose, f):
+    """The Lockmaster, 72x60; bottom-centre on its hitbox (56 wide, 46 tall; 28 slumped).
+
+    A sea lion the size of a tug who runs the locks, in a peaked harbour-master's cap. It
+    rears up on its flippers to burp (throat swelling, mouth open) and flops its head down
+    on the deck, cap askew and stars circling, when it can be stomped."""
+    c = Canvas(72, 60)
+    r = Rel(c)
+    fur, fur_lo, fur_hi = rgb("#7a5a44"), rgb("#563e2e"), rgb("#9a7658")
+    belly, cap, gold = rgb("#b99a7e"), rgb("#233a5c"), rgb("#f2c23a")
+    if pose == "dormant":
+        fur, fur_lo, fur_hi = rgb("#4f3d31"), rgb("#382b22"), rgb("#5f4a3b")
+        belly, cap = rgb("#6c5848"), rgb("#1a2638")
+    low = pose == "recover"
+    swell = {"windup": 2 + (f % 2) * 2, "intro": 3}.get(pose, 0)
+    # The long body, resting on the deck, and the hind flippers trailing behind it.
+    r.ellipse(-4, -9, 24, 9, fur)
+    r.ellipse(-4, -7, 22, 6, fur_lo)
+    r.ellipse(-3, -11, 22, 7, fur)
+    r.rect(-30, -5, 8, 3, fur_lo)
+    r.rect(-33, -7, 4, 2, fur_lo)
+    r.hline(-16, -4, 30, belly)
+    if pose == "dormant":
+        # Asleep: head down on the deck, cap over its eyes.
+        r.ellipse(20, -10, 7, 6, fur)
+        r.rect(14, -18, 12, 4, cap)
+        r.rect(24, -16, 6, 2, cap)
+        r.rect(18, -15, 3, 1, gold)
+        r.rect(27, -9, 3, 2, belly)
+        c.outline(INK)
+        return c
+    # The neck and head: up on the front flippers, or flopped forward when slumped.
+    if low:
+        hx, hy = 22, -12
+        r.rect(8, -17, 14, 9, fur)
+    else:
+        top = 38
+        hx, hy = 18, -top
+        for k in range(0, top - 12, 3):
+            wob = 1 if (f % 2 and pose == "hurt") else 0
+            r.ellipse(14 + wob, -10 - k, 7 + (swell if k > 12 else 0), 4, fur)
+        r.rect(8, -14, 4, 8, fur_lo)           # the propped front flipper
+    r.ellipse(hx, hy, 9, 7, fur)
+    r.ellipse(hx + 1, hy + 2, 7, 4, belly)
+    # Snout, whiskers, eye and the cap.
+    mouth_open = pose in ("windup", "intro")
+    r.rect(hx + 6, hy - 1, 8, 5, fur)
+    r.rect(hx + 12, hy, 3, 3, INK)              # the nose
+    if mouth_open:
+        r.rect(hx + 6, hy + 3, 9, 4, INK)       # a wide bark
+        r.rect(hx + 8, hy + 3, 5, 1, WHITE)
+        r.rect(hx + 17, hy - 2, 1, 1, WHITE)
+        r.rect(hx + 19, hy + 2, 1, 1, WHITE)
+    for k in (-2, 0, 2):
+        r.rect(hx + 12, hy + 3 + k // 2, 7, 1, WHITE)   # whiskers
+    r.rect(hx + 3, hy - 3, 3, 3, WHITE)
+    r.px(hx + 5, hy - 2, INK)
+    tilt = 3 if low else 0
+    r.rect(hx - 6, hy - 9 + tilt, 14, 4, cap)
+    r.rect(hx + 2, hy - 7 + tilt, 12, 2, cap)  # the peak
+    r.rect(hx - 1, hy - 8 + tilt, 4, 2, gold)
+    if low or pose == "hurt":
+        for k in range(3):
+            a = f * 0.9 + k * 2.1
+            r.rect(hx + round(math.cos(a) * 9) - 1, hy - 14 + round(math.sin(a) * 2), 2, 2, rgb("#ffd23f"))
+    c.outline(INK)
+    return c
+
+
+def lockmaster_sheet():
+    s = Sheet("lockmaster", 72, 60)
+    s.add("boss.lockmaster.dormant", [lockmaster("dormant", 0)], 1, True)
+    s.add("boss.lockmaster.intro", [lockmaster("intro", i) for i in range(2)], 6, True)
+    s.add("boss.lockmaster.idle", [lockmaster("idle", i) for i in range(2)], 3, True)
+    s.add("boss.lockmaster.windup", [lockmaster("windup", i) for i in range(2)], 8, True)
+    s.add("boss.lockmaster.recover", [lockmaster("recover", i) for i in range(2)], 7, True)
+    s.add("boss.lockmaster.hurt", [lockmaster("hurt", i) for i in range(2)], 12, True)
+    s.add("boss.lockmaster.defeated", [lockmaster("defeated", 0)], 1, True)
+    return s
+
+
 def sheets():
-    return [seal_sheet(), barnacle_sheet(), puffer_sheet()]
+    return [seal_sheet(), barnacle_sheet(), puffer_sheet(), lockmaster_sheet()]

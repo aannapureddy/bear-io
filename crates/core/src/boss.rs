@@ -51,10 +51,17 @@ pub enum BossKind {
     Geoduck,
     /// Level 3: the Rat King.
     RatKing,
+    /// Level 5: the Lockmaster, a giant burping sea lion who runs the Ballard Locks.
+    Lockmaster,
 }
 
 impl BossKind {
-    pub const ALL: [BossKind; 3] = [BossKind::Octopus, BossKind::Geoduck, BossKind::RatKing];
+    pub const ALL: [BossKind; 4] = [
+        BossKind::Octopus,
+        BossKind::Geoduck,
+        BossKind::RatKing,
+        BossKind::Lockmaster,
+    ];
 
     /// Name used in clip names (`boss.geoduck.idle`) and the HUD.
     pub fn key(self) -> &'static str {
@@ -62,6 +69,7 @@ impl BossKind {
             BossKind::Octopus => "octopus",
             BossKind::Geoduck => "geoduck",
             BossKind::RatKing => "ratking",
+            BossKind::Lockmaster => "lockmaster",
         }
     }
 
@@ -70,6 +78,7 @@ impl BossKind {
             BossKind::Octopus => "Giant Burping Octopus",
             BossKind::Geoduck => "Giant Burping Geoduck",
             BossKind::RatKing => "The Rat King",
+            BossKind::Lockmaster => "The Lockmaster",
         }
     }
 
@@ -79,6 +88,7 @@ impl BossKind {
             BossKind::Octopus => SIZE_UP,
             BossKind::Geoduck => Vec2::new(40.0, 56.0),
             BossKind::RatKing => Vec2::new(52.0, 40.0),
+            BossKind::Lockmaster => Vec2::new(56.0, 46.0),
         }
     }
 
@@ -88,6 +98,7 @@ impl BossKind {
             BossKind::Octopus => SIZE_LOW,
             BossKind::Geoduck => Vec2::new(40.0, 32.0),
             BossKind::RatKing => Vec2::new(52.0, 26.0),
+            BossKind::Lockmaster => Vec2::new(56.0, 28.0),
         }
     }
 }
@@ -342,6 +353,7 @@ impl Boss {
             BossKind::Octopus => self.burp_octopus(),
             BossKind::Geoduck => self.burp_geoduck(),
             BossKind::RatKing => self.burp_ratking(),
+            BossKind::Lockmaster => self.burp_lockmaster(),
         }
     }
 
@@ -375,6 +387,48 @@ impl Boss {
                 Vec2::new(from.x, from.y + 18.0),
                 Vec2::new(dir * 32.0, 0.0),
             ));
+        }
+        out
+    }
+
+    /// The Lockmaster's burp is a surge from the lock: a row of four waterspouts bursting up
+    /// around where you stood (the middle gap is the safe one, or jump: a spout is 36 px tall
+    /// and a full jump clears 56), then bubbles drifting after you, then two ink-black bilge
+    /// globs landing in the gaps beside you, so the safe place keeps moving.
+    fn burp_lockmaster(&self) -> Vec<Projectile> {
+        let from = self.mouth();
+        let dir = f32::from(self.facing);
+        let h = ProjKind::Spout.size().y;
+        let mut out: Vec<Projectile> = [-56.0, -20.0, 20.0, 56.0]
+            .iter()
+            .map(|dx| {
+                let at = Vec2::new(self.aim.x + dx, self.foot.y - h / 2.0);
+                Projectile::new(ProjKind::Spout, at, Vec2::default())
+            })
+            .collect();
+        if self.phase() >= 2 {
+            out.push(Projectile::new(
+                ProjKind::Bubble,
+                from,
+                Vec2::new(dir * 46.0, -8.0),
+            ));
+            out.push(Projectile::new(
+                ProjKind::Bubble,
+                Vec2::new(from.x, from.y + 18.0),
+                Vec2::new(dir * 34.0, 0.0),
+            ));
+        }
+        if self.phase() >= 3 {
+            let floor_y = self.foot.y - 6.0;
+            for dx in [-38.0, 38.0] {
+                let to = Vec2::new(self.aim.x + dx, floor_y);
+                out.push(Projectile::lob(
+                    ProjKind::Ink,
+                    from,
+                    to,
+                    lob_steps(to.x - from.x),
+                ));
+            }
         }
         out
     }
@@ -536,12 +590,45 @@ mod tests {
     }
 
     #[test]
+    fn the_lockmasters_surge_is_four_spouts_with_a_safe_middle_then_bubbles_then_bilge() {
+        let mut b = Boss::of(BossKind::Lockmaster, 20, 9);
+        b.aim = Vec2::new(200.0, 144.0);
+        b.hits = 0;
+        let burp = b.burp();
+        let spouts: Vec<_> = burp.iter().filter(|p| p.kind == ProjKind::Spout).collect();
+        assert_eq!(spouts.len(), 4);
+        let mut xs: Vec<f32> = spouts.iter().map(|s| s.aabb().x).collect();
+        xs.sort_by(f32::total_cmp);
+        // The middle gap is wide enough for a hero (14 px) and sits where you stood.
+        let mid_gap = xs[2] - (xs[1] + ProjKind::Spout.size().x);
+        assert!(mid_gap >= 16.0, "{mid_gap}");
+        assert!(
+            ((xs[1] + xs[2]) / 2.0 + 6.0 - 200.0).abs() < 0.01,
+            "centred on the player"
+        );
+        assert_eq!(burp.len(), 4, "phase 1 is only spouts");
+        b.hits = 1;
+        let bubbles = b
+            .burp()
+            .iter()
+            .filter(|p| p.kind == ProjKind::Bubble)
+            .count();
+        assert_eq!(bubbles, 2, "bubbles join from phase 2");
+        b.hits = 2;
+        let burp = b.burp();
+        let ink: Vec<_> = burp.iter().filter(|p| p.kind == ProjKind::Ink).collect();
+        assert_eq!(ink.len(), 2, "bilge globs join in phase 3");
+        assert_eq!(burp.len(), 8);
+        assert_eq!(BossKind::Lockmaster.name(), "The Lockmaster");
+    }
+
+    #[test]
     fn the_bosses_differ_in_size_and_each_has_a_lower_stance() {
         let sizes: std::collections::HashSet<String> = BossKind::ALL
             .iter()
             .map(|k| format!("{:?}", k.size_up()))
             .collect();
-        assert_eq!(sizes.len(), 3);
+        assert_eq!(sizes.len(), 4);
         for k in BossKind::ALL {
             assert!(k.size_low().y < k.size_up().y, "{k:?} slumps lower");
             let b = Boss::of(k, 20, 9);
