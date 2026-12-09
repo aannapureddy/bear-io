@@ -44,6 +44,8 @@
 //! | `c`  | a crow: a seagull that dives sooner and faster |
 //! | `i`  | a delivery drone: hovers like a gull, whines, then zips down at you |
 //! | `n`  | a slide-deck consultant: a barista-style thrower that lobs slides |
+//! | `I`  | ice: the floor under this tile is slippery (poor grip, a long slide) |
+//! | `(` `)` | a wind gust tile: it pushes whoever is inside it left (`(`) or right (`)`) |
 //! | `}` `{` | a conveyor belt (right / left) on the floor under this tile: it carries whoever stands on it |
 //! | `m`  | a standing desk: stand on it and it springs you high (no collision; sits on the floor) |
 //!
@@ -100,6 +102,10 @@ pub enum SpawnKind {
     /// A conveyor belt carrying you right or left (the floor under the tile).
     BeltRight,
     BeltLeft,
+    /// Ice under this tile; wind gusts pushing left or right.
+    Ice,
+    GustLeft,
+    GustRight,
     /// A swarm of three scooter tech-bros in a staggered line.
     TechSwarm,
     Junkie,
@@ -334,6 +340,9 @@ impl Tilemap {
                             'i' => SpawnKind::Drone,
                             'n' => SpawnKind::Consultant,
                             'm' => SpawnKind::Spring,
+                            'I' => SpawnKind::Ice,
+                            '(' => SpawnKind::GustLeft,
+                            ')' => SpawnKind::GustRight,
                             '}' => SpawnKind::BeltRight,
                             '{' => SpawnKind::BeltLeft,
                             'T' => SpawnKind::TechBro,

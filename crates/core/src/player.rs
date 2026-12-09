@@ -18,6 +18,11 @@ const NEVER: u8 = u8::MAX;
 /// Hitbox height while ducking (px): under a one-tile (16 px) gap for every tier.
 pub const DUCK_HEIGHT: f32 = 12.0;
 
+/// On ice, acceleration is this fraction of normal (slow to get going)...
+pub const ICE_ACCEL: f32 = 0.35;
+/// ...and friction this fraction (a long slide to a stop).
+pub const ICE_FRICTION: f32 = 0.12;
+
 /// Every movement constant, in pixels and seconds. Starting values from the GDD.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Tuning {
@@ -217,6 +222,8 @@ pub struct Player {
     binky: u16,
     /// Frames of web slowdown left.
     slow: u16,
+    /// Is the floor underfoot ice? Set by the world each step.
+    on_ice: bool,
     /// The dash in progress, if any.
     dash: Option<Dash>,
     /// Crouching: a lower hitbox that fits under one-tile gaps. Stays on while there is no
@@ -271,6 +278,7 @@ impl Player {
             invuln: 0,
             binky: 0,
             slow: 0,
+            on_ice: false,
             dash: None,
             air_dash_used: false,
             ducking: false,
@@ -328,6 +336,15 @@ impl Player {
     /// Frames of web slowdown remaining.
     pub fn slow_frames(&self) -> u16 {
         self.slow
+    }
+
+    /// Tell the player whether the floor under them is ice (grip is poor while it is).
+    pub fn set_on_ice(&mut self, ice: bool) {
+        self.on_ice = ice;
+    }
+
+    pub fn is_on_ice(&self) -> bool {
+        self.on_ice
     }
 
     /// Slow the player for `frames`. A second web refreshes the timer; it never stacks.
@@ -626,7 +643,16 @@ impl Player {
         } else {
             t.air_control
         };
-        let rate = if dir != 0.0 { t.accel } else { t.friction } * control;
+        let grip = if self.on_ground && self.on_ice {
+            if dir != 0.0 {
+                ICE_ACCEL
+            } else {
+                ICE_FRICTION
+            }
+        } else {
+            1.0
+        };
+        let rate = if dir != 0.0 { t.accel } else { t.friction } * control * grip;
         let mut top_speed = if self.slow > 0 {
             t.walk_speed * t.slow_factor
         } else {

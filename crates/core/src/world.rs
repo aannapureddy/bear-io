@@ -67,6 +67,10 @@ pub struct RunStats {
 }
 
 /// Beans a Golden Bean is worth, on top of being a find.
+/// How hard a wind gust pushes whoever is inside it, px/s: enough to drift you off a jump,
+/// not enough to stop you walking into it.
+pub const GUST_SPEED: f32 = 40.0;
+
 /// A conveyor belt's speed, px/s: a stroll's worth, so walking against it is a slog.
 pub const BELT_SPEED: f32 = 45.0;
 
@@ -226,6 +230,9 @@ impl World {
                 | SpawnKind::Spring
                 | SpawnKind::BeltRight
                 | SpawnKind::BeltLeft
+                | SpawnKind::Ice
+                | SpawnKind::GustLeft
+                | SpawnKind::GustRight
                 | SpawnKind::Track
                 | SpawnKind::TideLeft
                 | SpawnKind::TideRight
@@ -1114,6 +1121,7 @@ impl World {
 
     /// A player standing on a mover goes where it goes this step (walls still stop them).
     fn carry_player(&mut self) {
+        self.apply_weather();
         if !self.player.on_ground {
             return;
         }
@@ -1134,6 +1142,34 @@ impl World {
         let delta = Vec2::new(to.x - from.x, to.y - from.y);
         if delta.x != 0.0 || delta.y != 0.0 {
             let moved = move_and_collide(&self.map, body, delta);
+            self.player.pos = Vec2::new(moved.aabb.x, moved.aabb.y);
+        }
+    }
+
+    /// Ice underfoot and wind gusts around the player (the Mountain's weather).
+    fn apply_weather(&mut self) {
+        let t = TILE as f32;
+        let body = self.player.aabb();
+        let c = self.player.center();
+        let (ccol, crow) = ((c.x / t).floor() as i32, (c.y / t).floor() as i32);
+        let mut wind = 0.0;
+        let mut ice = false;
+        for s in self.map.spawns() {
+            match s.kind {
+                SpawnKind::GustRight if (s.col, s.row) == (ccol, crow) => wind += GUST_SPEED,
+                SpawnKind::GustLeft if (s.col, s.row) == (ccol, crow) => wind -= GUST_SPEED,
+                SpawnKind::Ice => {
+                    ice |= self.player.on_ground
+                        && body.right() > s.col as f32 * t
+                        && body.x < (s.col + 1) as f32 * t
+                        && (body.bottom() - (s.row + 1) as f32 * t).abs() < 0.5;
+                }
+                _ => {}
+            }
+        }
+        self.player.set_on_ice(ice);
+        if wind != 0.0 {
+            let moved = move_and_collide(&self.map, body, Vec2::new(wind * crate::DT, 0.0));
             self.player.pos = Vec2::new(moved.aabb.x, moved.aabb.y);
         }
     }
@@ -1335,6 +1371,95 @@ mod tests {
             ea.iter().flatten().any(|e| *e == Event::Jump),
             "script should have jumped at least once"
         );
+    }
+
+    #[test]
+    fn ice_makes_you_slide_a_long_way_and_plain_floor_does_not() {
+        let slide = |level: &str| {
+            let mut w = World::new(Tilemap::parse(level).unwrap(), Hero::Bear);
+            for _ in 0..20 {
+                w.step(&Input::default());
+            }
+            let right = Input {
+                right: true,
+                ..Input::default()
+            };
+            for _ in 0..30 {
+                w.step(&right);
+            }
+            let x = w.player().pos.x;
+            for _ in 0..60 {
+                w.step(&Input::default());
+            }
+            (w.player().pos.x - x, w.player().is_on_ice())
+        };
+        let plain = format!(
+            "{}\nS{}\n{}\n",
+            ".".repeat(34),
+            ".".repeat(33),
+            "#".repeat(34)
+        );
+        let icy = format!(
+            "{}\nS{}\n{}\n",
+            ".".repeat(34),
+            "I".repeat(33),
+            "#".repeat(34)
+        );
+        let (plain_slide, plain_ice) = slide(&plain);
+        let (ice_slide, on_ice) = slide(&icy);
+        assert!(!plain_ice && on_ice);
+        assert!(
+            plain_slide < 10.0,
+            "plain floor stops quickly: {plain_slide}"
+        );
+        assert!(
+            ice_slide > 3.0 * plain_slide.max(2.0),
+            "ice slides on: {ice_slide} vs {plain_slide}"
+        );
+    }
+
+    #[test]
+    fn a_wind_gust_pushes_whoever_is_inside_it() {
+        let level = "..........\n..........\nS..)))....\n##########\n";
+        let mut w = World::new(Tilemap::parse(level).unwrap(), Hero::Bear);
+        for _ in 0..20 {
+            w.step(&Input::default());
+        }
+        // Standing in the gust tile (col 3): shoved right even with no keys held.
+        let right = Input {
+            right: true,
+            ..Input::default()
+        };
+        while w.player().center().x < 3.0 * 16.0 + 4.0 {
+            w.step(&right);
+        }
+        w.step(&Input::default());
+        let x = w.player().pos.x;
+        for _ in 0..10 {
+            w.step(&Input::default());
+        }
+        assert!(
+            w.player().pos.x > x + 2.0,
+            "pushed along: {}",
+            w.player().pos.x - x
+        );
+        // The same gust blowing the other way pushes back.
+        let flipped = level.replace(')', "(");
+        let mut w = World::new(Tilemap::parse(&flipped).unwrap(), Hero::Bear);
+        for _ in 0..20 {
+            w.step(&Input::default());
+        }
+        while w.player().center().x < 3.0 * 16.0 + 4.0 {
+            w.step(&right);
+        }
+        for _ in 0..12 {
+            w.step(&Input::default());
+        }
+        let x = w.player().pos.x;
+        for _ in 0..10 {
+            w.step(&Input::default());
+        }
+        assert!(w.player().pos.x < x, "a left gust pushes left");
     }
 
     #[test]

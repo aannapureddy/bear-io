@@ -540,6 +540,36 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
         }
     }
 
+    // Ice: a glossy blue-white sheen over the floor tile under the marker.
+    for s in map.spawns().iter().filter(|s| s.kind == SpawnKind::Ice) {
+        let (x, y) = (s.col as f32 * t, (s.row + 1) as f32 * t);
+        draw_rectangle(x, y, t, 3.0, Color::new(0.70, 0.88, 0.98, 0.85));
+        draw_rectangle(x, y, t, 1.0, Color::new(1.0, 1.0, 1.0, 0.9));
+        let glint = ((world.tick() / 10 + s.col as u64 * 3) % 4) as f32;
+        draw_rectangle(x + 3.0 + glint * 3.0, y + 1.0, 2.0, 1.0, WHITE);
+    }
+
+    // Wind gusts: pale streaks racing the way it blows.
+    for s in map
+        .spawns()
+        .iter()
+        .filter(|s| matches!(s.kind, SpawnKind::GustLeft | SpawnKind::GustRight))
+    {
+        let dir = if s.kind == SpawnKind::GustRight {
+            1.0
+        } else {
+            -1.0
+        };
+        let (x, y) = (s.col as f32 * t, s.row as f32 * t);
+        let phase = ((world.tick() as f32 * 0.8 * dir) + s.col as f32 * 5.0 + s.row as f32 * 3.0)
+            .rem_euclid(t);
+        for k in 0..2 {
+            let yy = y + 3.0 + k as f32 * 7.0;
+            let sx = x + (phase + k as f32 * 6.0).rem_euclid(t);
+            draw_rectangle(sx, yy, 5.0, 1.0, Color::new(0.95, 0.98, 1.0, 0.35));
+        }
+    }
+
     // Conveyor belts: a dark band over the floor with chevrons sliding along it.
     for s in map
         .spawns()
