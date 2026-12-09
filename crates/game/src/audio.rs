@@ -104,6 +104,9 @@ const WAVS: &[(&str, &[u8])] = &[
     wav!("music_bellevue"),
     wav!("music_bellevue_fast"),
     wav!("music_ceo"),
+    wav!("music_rainier"),
+    wav!("music_rainier_fast"),
+    wav!("music_mountain"),
 ];
 
 pub struct Audio {
