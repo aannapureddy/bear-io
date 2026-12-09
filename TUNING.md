@@ -299,3 +299,11 @@ Bot proof: `the_mountain_can_be_beaten_by_every_hero_without_a_scratch` (about 1
 ## Mt. Rainier sound
 
 Three new loops: `music_rainier` (a wide-open D-major climb, 112 bpm, triangle lead), `music_rainier_fast` (the Binky mix: 1.3x tempo, up a tone, square lead) and `music_mountain` (the Mountain's heavy D-minor eruption theme, saw lead, 132 bpm). The steam, spring and rock cues reuse existing effects. The audio budget is 4.7 MB (4.12 MB used); E10 trims it.
+
+## Level 1 extension: two more acts
+
+Level 1 is now 512 columns: Act 1 Teach 0-99, Act 2 Escalate 100-279, **Act 3 the Gum Wall alley 280-339**, **Act 4 the rooftop run 340-399**, Act 5 the corridor 400-491, boss arena 492+. New flags at 339 and 397 (and 278 as before).
+
+- **Gum Wall alley:** a Durpin crate (`?`) just ahead of a ten-tile tunnel, one tile high, under a wall that reaches the sky. A small hero walks through; a hero who grew from the Durpin has to duck (S) to fit. Proof: a Big hero cannot pass without ducking (`a_big_hero_cannot_walk_through_the_gum_wall_tunnel`).
+- **Rooftop run:** an Umbrella (`U`) right after the flag, an eight-tile pit under an arc of beans (glide across: hold Space while falling), awning stalls, a gull and a four-tile hop. The heroes without a dash cannot cross the eight-tile pit without the umbrella (`the_rooftop_pit_cannot_be_crossed_without_the_umbrella`); Bear's air-dash route is left open.
+- Bot recordings re-made: Murpin and Spawn 91.4 s (was about 60 s), Bear 69.1 s; medal targets follow them.
