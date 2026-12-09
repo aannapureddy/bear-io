@@ -273,3 +273,13 @@ Bot proof: `the_tech_ceo_can_be_beaten_by_every_hero_without_a_scratch` (about 1
 
 - **Avalanche** (`A`, exactly two in a level): cross the first and a wall of snow starts 208 px behind you, rolling right at 68 px/s (a walk is 100). Be behind its front and you are buried (a quick respawn, like a pit). Cross the second marker and you are clear. Dying inside the run restarts the wall behind the new spot; a checkpoint before the run restarts the whole run.
 - **Rockfall** (`o`): a boulder on a cliff lip. Every 150 steps (2.5 s; each marker offset so neighbours are not in step) it shakes for 45 steps, then lets go and falls straight down at 600 px/s^2, hurting on touch and breaking on the first thing it hits. Place one in an empty tile above a ledge: it falls to the floor below it.
+
+## Mountain creatures (Mt. Rainier)
+
+All on existing machines, dyed to tell them apart (and sharing their sounds):
+
+| Creature | Char | Machine | Numbers |
+|---|---|---|---|
+| Marmot | `l` | rat charger | shy: patrols 14 px/s, sight 88 x 24 px, a 42-frame whistle (tell), a 16-frame dash at 120 px/s, a 100-frame rest. Stompable. |
+| Mountain goat | `1` | rat charger | patrols 26 px/s, sight 128 x 28 px, a 32-frame tell, a 24-frame butt at 200 px/s, a 50-frame rest. Stompable. |
+| Steam vent | `2` | crab burpin | rooted; notices you within 40 px sideways / 88 px up or down, opens for 50 frames, jets a steam puff straight up at 85 px/s, rests 110 frames. Do not jump over it when it opens. |
