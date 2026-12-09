@@ -11,8 +11,8 @@ mod view;
 
 use bear_core::{
     ambient_cue, cue_for, demo_for, format_time, hero_pose, music_for, Animator, Cue, Demo,
-    FixedStepper, Flow, FlowEvent, Hero, HeroPose, Input, Juice, LevelId, Music, Screen, Tilemap,
-    World,
+    FixedStepper, Flow, FlowEvent, Hero, HeroPose, Input, Juice, LevelId, Music, Screen, SpawnKind,
+    Tilemap, World,
 };
 use macroquad::prelude::*;
 use view::PixelView;
@@ -128,20 +128,31 @@ impl Game {
     }
 
     /// Developer shortcuts while the overlay is on: F2 takes a hit, F3 cycles
-    /// the tier, F4 warps ahead (Act 2, Act 3, the boss door, then back).
+    /// the tier, F4 warps ahead (each checkpoint, then the boss door, then back to the start).
     fn debug_keys(&mut self) {
         if is_key_pressed(KeyCode::F7) {
             self.world.debug_give_umbrella();
         }
         if is_key_pressed(KeyCode::F4) {
-            const STOPS: [i32; 4] = [3, 100, 280, 368];
-            let here = (self.world.player().pos.x / 16.0) as i32;
-            let next = STOPS
+            // The start, every checkpoint flag and the tile before the boss door, in map order:
+            // whatever the level, F4 walks you through its acts.
+            let mut stops: Vec<(i32, i32)> = self
+                .world
+                .map()
+                .spawns()
                 .iter()
-                .find(|&&c| c > here + 2)
-                .copied()
-                .unwrap_or(STOPS[0]);
-            self.world.debug_warp(next, 9);
+                .filter_map(|s| match s.kind {
+                    SpawnKind::Player | SpawnKind::Checkpoint => Some((s.col, s.row)),
+                    SpawnKind::BossDoor => Some((s.col - 2, s.row)),
+                    _ => None,
+                })
+                .collect();
+            stops.sort_unstable();
+            let here = (self.world.player().pos.x / 16.0) as i32;
+            if let Some(&(col, row)) = stops.iter().find(|&&(c, _)| c > here + 2).or(stops.first())
+            {
+                self.world.debug_warp(col, row);
+            }
         }
         if is_key_pressed(KeyCode::F2) {
             let _events = self.world.hurt_player();

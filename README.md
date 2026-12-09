@@ -34,7 +34,7 @@ Browser build (auto-deployed from `main`): https://aannapureddy.github.io/bear-i
 | - and = | Volume down / up |
 | E | Effects on / off (particles, hit-stop, boss screen shake) for anyone who finds them tiring |
 | R | Toggle the rain |
-| F1 or ` | Debug overlay (hitbox, state, FPS); then F2 = take a hit, F3 = cycle tier, F4 = warp ahead (Act 2, Act 3, boss door), F5 = open every level on the map (or `BEARIO_UNLOCK=1` natively), F6 = jump to the ending, F7 = give yourself an Umbrella |
+| F1 or ` | Debug overlay (hitbox, state, FPS); then F2 = take a hit, F3 = cycle tier, F4 = warp ahead (each checkpoint, then the boss door), F5 = open every level on the map (or `BEARIO_UNLOCK=1` natively), F6 = jump to the ending, F7 = give yourself an Umbrella |
 
 ## What is in it
 
