@@ -202,16 +202,16 @@ impl LevelId {
         }
     }
 
-    /// The boss at the end of this level.
-    pub fn boss(self) -> crate::BossKind {
+    /// The boss at the end of this level; `None` where the finale is fought in waves.
+    pub fn boss(self) -> Option<crate::BossKind> {
         match self {
-            LevelId::Market => crate::BossKind::Octopus,
-            LevelId::Docks => crate::BossKind::Geoduck,
-            LevelId::Square => crate::BossKind::RatKing,
+            LevelId::Market => Some(crate::BossKind::Octopus),
+            LevelId::Docks => Some(crate::BossKind::Geoduck),
+            LevelId::Square => Some(crate::BossKind::RatKing),
+            // Beacon Hill ends in the plaza wave fight, with no boss.
+            LevelId::Hill => None,
             // Placeholders until each level gets its own finale (see the epics).
-            LevelId::Hill | LevelId::Locks | LevelId::Bellevue | LevelId::Rainier => {
-                crate::BossKind::Octopus
-            }
+            LevelId::Locks | LevelId::Bellevue | LevelId::Rainier => Some(crate::BossKind::Octopus),
         }
     }
 
@@ -513,18 +513,35 @@ mod tests {
             let count = |k: SpawnKind| map.spawns().iter().filter(|s| s.kind == k).count();
             assert_eq!(count(SpawnKind::Player), 1, "{id:?} spawn");
             assert_eq!(count(SpawnKind::BossDoor), 1, "{id:?} door");
-            assert_eq!(
-                count(SpawnKind::Boss(id.boss())),
-                1,
-                "{id:?} needs exactly one {:?}",
-                id.boss()
-            );
-            let bosses = map
-                .spawns()
-                .iter()
-                .filter(|s| matches!(s.kind, SpawnKind::Boss(_)))
-                .count();
-            assert_eq!(bosses, 1, "{id:?} has only its own boss");
+            match id.boss() {
+                Some(boss) => {
+                    assert_eq!(
+                        count(SpawnKind::Boss(boss)),
+                        1,
+                        "{id:?} needs exactly one {boss:?}"
+                    );
+                    let bosses = map
+                        .spawns()
+                        .iter()
+                        .filter(|s| matches!(s.kind, SpawnKind::Boss(_)))
+                        .count();
+                    assert_eq!(bosses, 1, "{id:?} has only its own boss");
+                    assert_eq!(count(SpawnKind::WaveFinale), 0, "{id:?} has a boss");
+                }
+                None => {
+                    assert_eq!(
+                        count(SpawnKind::WaveFinale),
+                        1,
+                        "{id:?} needs a wave finale"
+                    );
+                    assert!(
+                        !map.spawns()
+                            .iter()
+                            .any(|s| matches!(s.kind, SpawnKind::Boss(_))),
+                        "{id:?} fights in waves, not a boss"
+                    );
+                }
+            }
             assert!(
                 count(SpawnKind::Checkpoint) >= 1,
                 "{id:?} needs a checkpoint"

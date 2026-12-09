@@ -865,6 +865,73 @@ mod tests {
         }
     }
 
+    /// Rank wave-fight states: waves cleared dominate, then Sleepies bonked in this wave,
+    /// then being close to the nearest one still up (to get at it).
+    fn wave_score(w: &World) -> f32 {
+        let (wave, _) = w.wave().unwrap_or((0, 0));
+        let me = w.player().center();
+        let bonked = w.enemies().iter().filter(|e| e.is_bonked()).count();
+        let nearest = w
+            .enemies()
+            .iter()
+            .filter(|e| !e.is_bonked() && !e.is_defeated())
+            .map(|e| (e.center().x - me.x).abs())
+            .fold(f32::MAX, f32::min);
+        let near = if nearest == f32::MAX { 0.0 } else { nearest };
+        f32::from(wave) * 100_000.0 + bonked as f32 * 1_000.0 - near
+    }
+
+    /// The whole plaza finale, from just before the door, with no hits taken.
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_hill_wave_finale_can_be_won_by_every_hero_without_a_scratch() {
+        let map = hill();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 286, 9, Tier::Small);
+            let cfg = Search {
+                width: 600,
+                max_generations: 4000,
+                ..Search::default()
+            };
+            let run = find_run_scored(start, |w| w.is_won(), wave_score, &cfg)
+                .unwrap_or_else(|| panic!("{hero:?} cannot win the plaza without a hit"));
+            println!(
+                "Hill finale, {hero:?}: {:.1} s, {} beans",
+                secs(run.frames),
+                run.beans
+            );
+        }
+    }
+
+    /// The finale is not a formality: a hero who walks in and then stands still is not
+    /// carried to a win (the waves come and have to be fought), and the Sleepies do get to him.
+    #[test]
+    fn standing_still_in_the_plaza_does_not_win() {
+        let map = hill();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let mut w = start_at(&map, hero, 286, 9, Tier::Small);
+            let right = crate::Input {
+                right: true,
+                ..crate::Input::default()
+            };
+            let mut closed = false;
+            for _ in 0..200 {
+                closed |= w.step(&right).contains(&Event::DoorClosed);
+                if closed {
+                    break;
+                }
+            }
+            assert!(closed, "{hero:?} walks through the door");
+            let mut hurt = false;
+            for _ in 0..4000 {
+                let ev = w.step(&crate::Input::default());
+                hurt |= ev.contains(&Event::Hurt) || ev.contains(&Event::Died);
+                assert!(!w.is_won(), "{hero:?} won by doing nothing");
+            }
+            assert!(hurt, "{hero:?} should have been caught by a Sleepy");
+        }
+    }
+
     #[test]
     #[ignore = "slow in debug; run with `make playthrough`"]
     fn hill_act_one_is_beatable_by_every_hero() {
