@@ -307,3 +307,11 @@ Level 1 is now 512 columns: Act 1 Teach 0-99, Act 2 Escalate 100-279, **Act 3 th
 - **Gum Wall alley:** a Durpin crate (`?`) just ahead of a ten-tile tunnel, one tile high, under a wall that reaches the sky. A small hero walks through; a hero who grew from the Durpin has to duck (S) to fit. Proof: a Big hero cannot pass without ducking (`a_big_hero_cannot_walk_through_the_gum_wall_tunnel`).
 - **Rooftop run:** an Umbrella (`U`) right after the flag, an eight-tile pit under an arc of beans (glide across: hold Space while falling), awning stalls, a gull and a four-tile hop. The heroes without a dash cannot cross the eight-tile pit without the umbrella (`the_rooftop_pit_cannot_be_crossed_without_the_umbrella`); Bear's air-dash route is left open.
 - Bot recordings re-made: Murpin and Spawn 91.4 s (was about 60 s), Bear 69.1 s; medal targets follow them.
+
+## Level 2 extension: two more acts
+
+The Docks are now 512 columns: Act 1 pier 0-99, Act 2 warehouse row 100-199, Act 3 ferry terminal 200-299 (flag 279), **Act 4 the container yard 280-339**, **Act 5 the ferry deck 340-399**, Act 6 the quay 400-491, boss arena 492+. New flags at 339 and 397.
+
+- **Container yard:** steps up the end of a long container to its roof; the roof ends at a wall too tall to climb and the hold underneath has no door on the near side, so the way on is the **hatch** (three fragile crates) in the roof: stand on it and ground-pound (S, then Space in the air). You drop into the two-tile hold and walk out the far end. Proof: nobody crosses it with the core moves, and every hero's no-hit route pounds (`the_container_yard_cannot_be_crossed_without_a_ground_pound`).
+- **Ferry deck:** an Umbrella right after the flag, then two wide pits (8 and 9 tiles) with a six-tile island between them (a crab at its far end) and awnings and a sailor after. Murpin and Spawn cannot cross without the umbrella (`the_ferry_decks_pits_cannot_be_crossed_without_the_umbrella`); Bear's air-dash route is left open.
+- Bot recordings re-made: Murpin and Spawn 92.6 s, Bear 71.7 s. The recorder's legs now have a `Leg::Tools` stretch that may use every move (the pound).

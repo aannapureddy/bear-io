@@ -876,6 +876,9 @@ mod tests {
     enum Leg {
         /// Search until this is true.
         Goal(Box<dyn Fn(&World) -> bool>),
+        /// Search until this is true with every move the bot knows (the container yard's
+        /// hatch needs a ground-pound).
+        Tools(Box<dyn Fn(&World) -> bool>),
         /// Search until this is true, ranking states by height as well as distance (the
         /// Locks' climbs, where waiting for a salmon beats hugging a wall).
         Climb(Box<dyn Fn(&World) -> bool>),
@@ -903,7 +906,16 @@ mod tests {
                 to_col(490),
                 Leg::Boss,
             ],
-            LevelId::Docks => vec![to_col(99), to_col(199), to_col(279), to_col(370), Leg::Boss],
+            LevelId::Docks => vec![
+                to_col(99),
+                to_col(199),
+                to_col(279),
+                // The container yard: down through the hatch, then the ferry deck.
+                Leg::Tools(Box::new(reached_col(339))),
+                to_col(397),
+                to_col(490),
+                Leg::Boss,
+            ],
             LevelId::Square => vec![
                 to_col(56),
                 to_col(111),
@@ -979,6 +991,13 @@ mod tests {
                 };
                 let run = match &leg {
                     Leg::Goal(goal) => find_run(world.clone(), |w| goal(w), &cfg),
+                    Leg::Tools(goal) => {
+                        let all = Search {
+                            moves: ALL_MOVES,
+                            ..cfg
+                        };
+                        find_run(world.clone(), |w| goal(w), &all)
+                    }
                     Leg::Climb(goal) => {
                         find_run_scored(world.clone(), |w| goal(w), locks_score, &cfg)
                     }
@@ -1524,8 +1543,62 @@ mod tests {
 
     #[test]
     #[ignore = "slow in debug; run with `make playthrough`"]
-    fn docks_act_four_is_beatable_by_every_hero() {
-        docks_stretch("Act 4", 279, 370);
+    fn docks_act_four_the_container_yard_is_beatable_by_every_hero() {
+        let map = docks();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 279, 9, Tier::Small);
+            let run = find_run(start, reached_col(339), &with_all_moves(1500))
+                .unwrap_or_else(|| panic!("{hero:?} cannot clear the container yard"));
+            assert!(
+                run.moves.iter().any(|m| m == "Pound"),
+                "{hero:?} must have pounded through the hatch: {:?}",
+                run.moves
+            );
+            println!("Container yard, {hero:?}: {:.1} s", secs(run.frames));
+        }
+    }
+
+    /// The roof of the container cannot be crossed (the end wall is too tall) and its hold has
+    /// no other door: without a ground-pound nobody gets through.
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_container_yard_cannot_be_crossed_without_a_ground_pound() {
+        let map = docks();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 279, 9, Tier::Small);
+            assert!(
+                find_run(start, reached_col(339), &with_core_moves(300)).is_none(),
+                "{hero:?} crossed the yard without pounding"
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn docks_act_five_the_ferry_deck_is_beatable_by_every_hero() {
+        docks_stretch("Act 5", 339, 397);
+    }
+
+    /// The two wide pits on the ferry deck want the umbrella (Bear's air-dash route is left
+    /// open, as in the Market).
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_ferry_decks_pits_cannot_be_crossed_without_the_umbrella() {
+        let src = crate::LevelId::Docks.source().replace('U', ".");
+        let map = Tilemap::parse(&src).expect("docks without the umbrella");
+        for hero in [Hero::Murpin, Hero::Spawn] {
+            let start = start_at(&map, hero, 339, 9, Tier::Small);
+            assert!(
+                find_run(start, reached_col(380), &with_all_moves(300)).is_none(),
+                "{hero:?} crossed the ferry deck's pits with no umbrella"
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn docks_act_six_the_quay_is_beatable_by_every_hero() {
+        docks_stretch("Act 6", 397, 490);
     }
 
     /// Without the barges the wide water cannot be crossed by anyone, so the movers are
@@ -1576,7 +1649,7 @@ mod tests {
     fn the_geoduck_can_be_beaten_by_every_hero_without_a_scratch() {
         let map = docks();
         for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
-            let start = start_at(&map, hero, 368, 9, Tier::Small);
+            let start = start_at(&map, hero, 488, 9, Tier::Small);
             let cfg = Search {
                 width: 600,
                 max_generations: 1200,
