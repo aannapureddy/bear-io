@@ -263,3 +263,8 @@ A generic founder in a fleece vest, headset and very white sneakers (no real per
 | 3 | Five slides (32 px apart), four riders at 125 px/s, and after every slump the CEO *pivots* 72 px across the stage (there and back) with a full idle to find it again |
 
 Bot proof: `the_tech_ceo_can_be_beaten_by_every_hero_without_a_scratch` (about 13 s from the door, no hits).
+
+## Ice and wind (Mt. Rainier)
+
+- **Ice** (`I`): placed on the empty tile above the floor it makes slippery. While you stand on it, acceleration is 35% of normal and friction 12%: slow to get going, a long slide to stop (about 3x the distance of plain floor). Jumping is unaffected (you only have poor grip while grounded on it).
+- **Wind gusts** (`)` right, `(` left): a block of gust tiles pushes whoever is inside them 40 px/s sideways, in the air or on the ground. Enough to drift you off a jump or hurry you along a ledge, never enough to stop you walking into it. Drawn as pale streaks racing the way it blows.
