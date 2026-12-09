@@ -146,6 +146,18 @@ def normalize(samples, peak=0.85):
     return [s * peak / m for s in samples]
 
 
+MUSIC_RMS = 0.155   # every music loop is levelled to this loudness (the mix pass)
+
+
+def level_music(samples, rms=MUSIC_RMS):
+    """Scale a loop to a common RMS so no level or boss is louder than another; never clip."""
+    cur = (sum(s * s for s in samples) / len(samples)) ** 0.5 or 1.0
+    k = rms / cur
+    peak = max(abs(s) for s in samples) or 1.0
+    k = min(k, 0.95 / peak)
+    return [s * k for s in samples]
+
+
 def write_wav(name, samples, sr=SR):
     os.makedirs(OUT, exist_ok=True)
     frames = bytearray()
@@ -605,7 +617,7 @@ def main():
         write_wav(name, normalize(samples))
     music = build_music()
     for name, samples in sorted(music.items()):
-        write_wav(name, samples, MUSIC_SR)
+        write_wav(name, level_music(samples), MUSIC_SR)
     total = sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT) if f.endswith(".wav"))
     print(f"wrote {len(sfx)} sound effects and {len(music)} music loops, {total} bytes ({total / 1024:.0f} KiB)")
     assert total < 4_700_000, "audio must stay under its budget (4.7 MB; see AUDIO_BUDGET in sound.rs)"

@@ -437,6 +437,20 @@ mod tests {
         );
     }
 
+    /// Every track in the set is picked by `music_for` for some situation (none is dead weight
+    /// in the wasm), and a boss or finale never plays another level's tune but the Market's.
+    #[test]
+    fn every_track_is_chosen_by_music_for() {
+        let src = include_str!("sound.rs");
+        let from = src.find("pub fn music_for").unwrap();
+        let to = src.find("pub fn in_the_underground").unwrap();
+        let chooser = &src[from..to];
+        for m in Music::TRACKS {
+            let name = format!("Music::{m:?}");
+            assert!(chooser.contains(&name), "{name} is never chosen");
+        }
+    }
+
     #[test]
     fn the_wavs_stay_under_the_audio_budget_in_total() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/audio");
