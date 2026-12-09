@@ -242,6 +242,73 @@ mod tests {
         }
     }
 
+    /// A pool with a ledge four tiles above its surface: higher than any jump or stroke can
+    /// reach, but a salmon leaps most of the way and carries you to it. `marker` is `f` for the
+    /// salmon, `%` for a pool without one.
+    fn salmon_pool(marker: char) -> Tilemap {
+        let rows = [
+            "................".to_string(),
+            "................".to_string(),
+            "................".to_string(),
+            "................".to_string(),
+            "...........#####".to_string(),
+            "...........#####".to_string(),
+            "...........#####".to_string(),
+            ".S.........#####".to_string(),
+            format!("###%%{marker}%%%%%#####"),
+            "###%%%%%%%%#####".to_string(),
+            "###%%%%%%%%#####".to_string(),
+            "###%%%%%%%%#####".to_string(),
+            "################".to_string(),
+        ];
+        Tilemap::parse(&rows.join("\n")).unwrap()
+    }
+
+    #[test]
+    fn the_bot_rides_a_salmon_up_to_a_ledge_no_jump_can_reach() {
+        let map = salmon_pool('f');
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 1, 7, Tier::Small);
+            // Climbing matters as much as going right here, so height counts in the ranking.
+            let run = find_run_scored(
+                start,
+                reached_col(13),
+                |w| w.player().pos.x - 3.0 * w.player().pos.y,
+                &Search::default(),
+            )
+            .unwrap_or_else(|| panic!("{hero:?} cannot ride the salmon"));
+            assert!(
+                secs(run.frames) < 30.0,
+                "{hero:?} took {} s",
+                secs(run.frames)
+            );
+        }
+    }
+
+    #[test]
+    fn without_the_salmon_the_ledge_cannot_be_reached() {
+        let map = salmon_pool('%');
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 1, 7, Tier::Small);
+            let cfg = Search {
+                width: 300,
+                max_generations: 600,
+                ..Search::default()
+            };
+            // The same height-aware ranking as the proof above, so this is a fair search.
+            assert!(
+                find_run_scored(
+                    start,
+                    reached_col(13),
+                    |w| w.player().pos.x - 3.0 * w.player().pos.y,
+                    &cfg
+                )
+                .is_none(),
+                "{hero:?} should need the salmon"
+            );
+        }
+    }
+
     #[test]
     fn the_bot_reports_an_impossible_level() {
         // A wall four tiles high: taller than a full jump.

@@ -10,6 +10,7 @@
 //! | `#`  | solid |
 //! | `=`  | one-way platform (awning): solid only when landing from above |
 //! | `~`  | pit / water: touching it is deadly (the Puget Sound gap) |
+//! | `f` `h` | a salmon that leaps from this water tile, landing to the right (`f`) or left (`h`) |
 //! | `<` `>` | the two edges of a lock chamber on its top row: water (`%`) that rises and falls |
 //! | `\|`  | a lock gate: a steel panel that opens in turns with its neighbours |
 //! | `%`  | swimmable water: slows you, buoys you up, never hurts (the Locks) |
@@ -132,6 +133,9 @@ pub enum SpawnKind {
     /// The left and right edge of a tide chamber (`<` `>`); each is also a water tile.
     TideLeft,
     TideRight,
+    /// A leaping salmon (`f` right, `h` left), launched from this tile's water.
+    SalmonRight,
+    SalmonLeft,
     /// One end of a moving platform's track (`[` `]` across, `^` `v` up and down).
     Track,
 }
@@ -324,6 +328,8 @@ impl Tilemap {
                             'R' => SpawnKind::Boss(BossKind::RatKing),
                             'd' => SpawnKind::DurpinDrop,
                             'H' => SpawnKind::WaveFinale,
+                            'f' => SpawnKind::SalmonRight,
+                            'h' => SpawnKind::SalmonLeft,
                             '[' | '^' => {
                                 open.push((other, col, row));
                                 SpawnKind::Track
@@ -359,7 +365,12 @@ impl Tilemap {
                             player = Some((col, row));
                         }
                         spawns.push(Spawn { kind, col, row });
-                        Tile::Empty
+                        // A salmon's marker is the water it leaps out of.
+                        if matches!(kind, SpawnKind::SalmonRight | SpawnKind::SalmonLeft) {
+                            Tile::Water
+                        } else {
+                            Tile::Empty
+                        }
                     }
                 };
                 tiles.push(tile);

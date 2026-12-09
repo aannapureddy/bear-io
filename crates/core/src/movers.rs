@@ -8,7 +8,9 @@
 //!
 //! Level markers: `[` and `]` on one row are the two ends of a barge's track (its centre
 //! travels between the middles of those two tiles); `^` and `v` in one column are the top
-//! and bottom of a lift's track.
+//! and bottom of a lift's track. `f` and `h` mark water tiles where a **salmon** leaps from,
+//! landing to the right (`f`) or the left (`h`): an arcing one-way platform that is only there
+//! while it is in the air.
 
 use crate::{collide::Aabb, math::Vec2, TILE};
 
@@ -21,8 +23,27 @@ pub const SPEED: f32 = 36.0;
 /// How long it waits at each end, in steps (0.75 s).
 pub const PAUSE: u64 = 45;
 
+/// A salmon's whole cycle, in steps (3 s): under water, then a leap.
+pub const LEAP_CYCLE: u64 = 180;
+/// Steps it spends under water, out of play, at the start of each cycle.
+pub const LEAP_SUBMERGED: u64 = 84;
+/// How high a leap goes (px) and how far it carries sideways (px).
+pub const LEAP_HEIGHT: f32 = 64.0;
+pub const LEAP_RUN: f32 = 64.0;
+/// A salmon's width in pixels (its thickness is [`THICKNESS`]).
+pub const SALMON_WIDTH: f32 = 28.0;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Kind {
+    /// Straight track, end to end and back.
+    Track,
+    /// A salmon leaping from the water at `a` to `b` along a parabola.
+    Leap,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Mover {
+    kind: Kind,
     /// Top-left of the platform at one end of the track.
     a: Vec2,
     /// Top-left at the other end.
@@ -40,6 +61,7 @@ impl Mover {
         let corner = |(c, r): (i32, i32)| Vec2::new(c as f32 * t + t / 2.0 - w / 2.0, r as f32 * t);
         let (a, b) = (corner(from), corner(to));
         Self {
+            kind: Kind::Track,
             a,
             b,
             // Spread them out: a pure function of where the track starts.
@@ -47,8 +69,44 @@ impl Mover {
         }
     }
 
+    /// A salmon leaping from the water tile `(col, row)` (its surface is the tile's top),
+    /// carrying `dir` (+1 right, -1 left) across and landing back in the water.
+    pub fn leap(col: i32, row: i32, dir: i32) -> Self {
+        let t = TILE as f32;
+        let a = Vec2::new(
+            col as f32 * t + t / 2.0 - SALMON_WIDTH / 2.0,
+            row as f32 * t,
+        );
+        Self {
+            kind: Kind::Leap,
+            a,
+            b: Vec2::new(a.x + dir.signum() as f32 * LEAP_RUN, a.y),
+            offset: (col as u64 * 53 + row as u64 * 29) % LEAP_CYCLE,
+        }
+    }
+
+    /// Is it a salmon?
+    pub fn is_salmon(&self) -> bool {
+        self.kind == Kind::Leap
+    }
+
+    /// Is it there to stand on at `tick`? Barges and lifts always are; a salmon only while
+    /// it is above the water.
+    pub fn is_active(&self, tick: u64) -> bool {
+        match self.kind {
+            Kind::Track => true,
+            Kind::Leap => {
+                let t = (tick + self.offset) % LEAP_CYCLE;
+                t > LEAP_SUBMERGED + 4 && t < LEAP_CYCLE - 4
+            }
+        }
+    }
+
     pub fn size(&self) -> Vec2 {
-        Vec2::new(WIDTH_TILES as f32 * TILE as f32, THICKNESS)
+        match self.kind {
+            Kind::Track => Vec2::new(WIDTH_TILES as f32 * TILE as f32, THICKNESS),
+            Kind::Leap => Vec2::new(SALMON_WIDTH, THICKNESS),
+        }
     }
 
     /// Steps to cross the whole track once.
@@ -59,6 +117,20 @@ impl Mover {
 
     /// Where the platform's top-left is after `tick` steps.
     pub fn pos(&self, tick: u64) -> Vec2 {
+        if self.kind == Kind::Leap {
+            let t = (tick + self.offset) % LEAP_CYCLE;
+            // Below the surface until it leaps, then a parabola over the rest of the cycle.
+            let air = (LEAP_CYCLE - LEAP_SUBMERGED) as f32;
+            let u = if t < LEAP_SUBMERGED {
+                0.0
+            } else {
+                (t - LEAP_SUBMERGED) as f32 / air
+            };
+            return Vec2::new(
+                self.a.x + (self.b.x - self.a.x) * u,
+                self.a.y - LEAP_HEIGHT * 4.0 * u * (1.0 - u),
+            );
+        }
         let go = self.travel_steps();
         let cycle = 2 * (go + PAUSE);
         let t = (tick + self.offset) % cycle;
@@ -184,5 +256,53 @@ mod tests {
         let ((c0, c1), (r0, r1)) = barge().swept_tiles();
         assert!(c0 <= 9 && c1 >= 21, "{c0}..{c1}");
         assert_eq!((r0, r1), (9, 9));
+    }
+
+    // ---- Salmon
+
+    #[test]
+    fn a_salmon_stays_under_water_then_leaps_in_a_parabola_and_lands_across() {
+        let m = Mover::leap(10, 20, 1);
+        let t = TILE as f32;
+        let surface = 20.0 * t;
+        let mut peak = surface;
+        let mut seen_air = false;
+        for k in 0..LEAP_CYCLE * 3 {
+            let p = m.pos(k);
+            assert!(p.y <= surface + 0.001, "never below the surface: {p:?}");
+            assert!(p.x >= m.a.x - 0.001 && p.x <= m.b.x + 0.001);
+            if m.is_active(k) {
+                seen_air = true;
+                assert!(p.y < surface, "only active while above the water: {p:?}");
+            }
+            peak = peak.min(p.y);
+        }
+        assert!(seen_air);
+        // Apex at the stated height, half way across.
+        assert!((surface - peak - LEAP_HEIGHT).abs() < 1.5, "peak {peak}");
+        let (a, b) = (m.pos(0), m.b);
+        assert!((b.x - a.x - LEAP_RUN).abs() < 0.01, "lands a run away");
+    }
+
+    #[test]
+    fn a_salmon_leaps_left_when_asked_and_repeats_exactly() {
+        let left = Mover::leap(10, 20, -1);
+        assert!(left.b.x < left.a.x);
+        for k in [0, 7, 100, 179] {
+            assert_eq!(left.pos(k), left.pos(k + LEAP_CYCLE));
+        }
+        assert!(left.is_salmon() && !barge().is_salmon());
+    }
+
+    #[test]
+    fn a_salmon_moves_smoothly_and_slowly_enough_to_ride() {
+        let m = Mover::leap(10, 20, 1);
+        for k in 0..LEAP_CYCLE * 2 {
+            if m.is_active(k) && m.is_active(k + 1) {
+                let (p, q) = (m.pos(k), m.pos(k + 1));
+                let d = ((q.x - p.x).powi(2) + (q.y - p.y).powi(2)).sqrt();
+                assert!(d < 3.2, "step {k} moved {d}");
+            }
+        }
     }
 }
