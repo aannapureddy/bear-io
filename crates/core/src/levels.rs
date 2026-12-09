@@ -507,6 +507,46 @@ mod tests {
     }
 
     #[test]
+    fn rainier_climbs_through_its_weather_in_order_and_ends_at_the_boss_door() {
+        let map = Tilemap::parse(LevelId::Rainier.source()).unwrap();
+        assert_eq!(map.width(), 300);
+        let at = |k: SpawnKind| -> Vec<i32> {
+            map.spawns()
+                .iter()
+                .filter(|s| s.kind == k)
+                .map(|s| s.col)
+                .collect()
+        };
+        // Marmots first, goats and wind in the meadow, ice on the glacier, the avalanche run
+        // in the caves, vents and goats in the crater.
+        assert!(at(SpawnKind::Marmot).iter().any(|&c| c < 60));
+        assert!(at(SpawnKind::Goat).iter().all(|&c| c >= 60));
+        assert!(at(SpawnKind::GustRight)
+            .iter()
+            .any(|&c| (60..120).contains(&c)));
+        assert!(at(SpawnKind::Ice).iter().all(|&c| (120..180).contains(&c)));
+        assert!(at(SpawnKind::GustLeft)
+            .iter()
+            .any(|&c| (120..180).contains(&c)));
+        let run = at(SpawnKind::Avalanche);
+        assert_eq!(run.len(), 2, "one avalanche run");
+        assert!(run.iter().all(|&c| (180..240).contains(&c)));
+        assert!(at(SpawnKind::Rockfall).iter().any(|&c| c < 60));
+        assert!(at(SpawnKind::Rockfall)
+            .iter()
+            .any(|&c| (180..240).contains(&c)));
+        assert!(at(SpawnKind::Vent).iter().any(|&c| c >= 240));
+        assert!(
+            !at(SpawnKind::Checkpoint)
+                .iter()
+                .any(|&c| c > run[0] && c < run[1]),
+            "no flag inside the avalanche run"
+        );
+        assert!(at(SpawnKind::Checkpoint).len() >= 5, "a flag per act");
+        assert!(at(SpawnKind::BossDoor).iter().all(|&c| c >= 240));
+    }
+
+    #[test]
     fn bellevue_teaches_its_hazards_in_order_and_ends_at_the_boss_door() {
         let map = Tilemap::parse(LevelId::Bellevue.source()).unwrap();
         assert_eq!(map.width(), 300);
