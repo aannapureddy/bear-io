@@ -635,7 +635,7 @@ anim murpin.big.rise murpin 1 3 12 once
             assert!(m.anim_index(&format!("fx.{}", proj_key(k))).is_some());
         }
         // The geoduck and the Rat King have a full set of their own.
-        for boss in ["geoduck", "ratking", "lockmaster", "ceo"] {
+        for boss in ["geoduck", "ratking", "lockmaster", "ceo", "mountain"] {
             for k in BOSS_POSE_KEYS {
                 assert!(
                     m.anim_index(&format!("boss.{boss}.{k}")).is_some(),

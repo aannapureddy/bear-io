@@ -283,3 +283,15 @@ All on existing machines, dyed to tell them apart (and sharing their sounds):
 | Marmot | `l` | rat charger | shy: patrols 14 px/s, sight 88 x 24 px, a 42-frame whistle (tell), a 16-frame dash at 120 px/s, a 100-frame rest. Stompable. |
 | Mountain goat | `1` | rat charger | patrols 26 px/s, sight 128 x 28 px, a 32-frame tell, a 24-frame butt at 200 px/s, a 50-frame rest. Stompable. |
 | Steam vent | `2` | crab burpin | rooted; notices you within 40 px sideways / 88 px up or down, opens for 50 frames, jets a steam puff straight up at 85 px/s, rests 110 frames. Do not jump over it when it opens. |
+
+## The Mountain (the final boss)
+
+Rainier itself, a giant burping peak with a snow cap, heavy brows and glowing eyes. 60 x 52 px upright, 60 x 28 px with its summit slumped (the stomp window, stars circling), three hits. It ends the game: defeating it plays the ending and the credits.
+
+| Phase | Eruption |
+|---|---|
+| 1 | Three boulders shaken loose from 120 px up, falling (600 px/s^2) around where you stood, 50 px apart: stand in a gap or keep moving |
+| 2 | + two steam puffs drifting after you (one high, one low) and two lava globs lobbed into the gaps beside you (30 px either side) |
+| 3 | Five boulders (32 px apart), three lava globs (50 px apart) and the steam |
+
+Bot proof: `the_mountain_can_be_beaten_by_every_hero_without_a_scratch` (about 13 s from the door, no hits).

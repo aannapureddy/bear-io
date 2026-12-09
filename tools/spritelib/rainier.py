@@ -9,7 +9,8 @@ not define.
 """
 import random
 
-from .canvas import Canvas, Sheet, rgb
+from .canvas import Canvas, Rel, Sheet, rgb
+from .enemies import WHITE, stars
 
 T = 16
 INK = rgb("#15202b")
@@ -157,6 +158,74 @@ def mid_layer():
     return c
 
 
+def mountain(pose, f):
+    """The Mountain, 88x72; bottom-centre on its hitbox (60 wide, 52 tall; 28 slumped).
+
+    A great grey-blue peak in a snow cap, with a face: heavy brows, glowing eyes and a mouth
+    that opens on the crater to burp steam. It rears up to erupt and slumps its summit low
+    (stars circling) when it can be stomped."""
+    c = Canvas(88, 72)
+    r = Rel(c)
+    rock, rock_hi, rock_lo = rgb("#6d6a78"), rgb("#8d8a9a"), rgb("#4a4856")
+    snow, snow_lo = rgb("#f2f7fb"), rgb("#c3d6e6")
+    lava = rgb("#ff7a2a")
+    if pose == "dormant":
+        rock, rock_hi, rock_lo = rgb("#55535f"), rgb("#6d6a78"), rgb("#3a3944")
+        snow, snow_lo = rgb("#c9d3dc"), rgb("#a5b3c1")
+    low = pose == "recover"
+    top = 24 if low else 50
+    swell = {"windup": 2 + (f % 2) * 2, "intro": 3}.get(pose, 0)
+    # The body: a stack of ever-narrower bands, a mountain.
+    for k in range(top):
+        half = 30 - (k * 22) // top + (swell if k < top // 2 else 0)
+        col = rock if (k // 6) % 2 == 0 else rock_lo
+        r.rect(-half, -k - 1, 2 * half, 1, col)
+        r.px(-half, -k - 1, rock_hi)
+    # The snow cap and its ragged skirt.
+    cap = top // 3
+    for k in range(cap):
+        half = 30 - ((top - k) * 22) // top
+        r.rect(-half, -top + k, 2 * half, 1, snow)
+    for x in range(-12, 13, 4):
+        r.rect(x, -top + cap, 3, 2 + (x % 3), snow_lo)
+    # The crater on top, glowing when it is about to erupt.
+    glow = lava if pose in ("windup", "intro") else rgb("#7a3a2a")
+    r.rect(-6, -top - 1, 12, 2, glow)
+    if pose in ("windup", "intro"):
+        for k in range(3):  # a plume of steam
+            r.rect(-3 + (k + f) % 3, -top - 4 - k * 3, 6 - k, 2, rgb("#e8f0f8"))
+    # The face: brow, eyes and the mouth that opens to burp.
+    ey = -(top * 2) // 5
+    eye = rgb("#ffcf5a") if pose not in ("dormant",) else rgb("#7d7358")
+    r.rect(-14, ey - 3, 10, 3, rock_lo)
+    r.rect(4, ey - 3, 10, 3, rock_lo)
+    for sx in (-12, 6):
+        r.rect(sx, ey, 6, 4 - (2 if low or pose == "dormant" else 0), eye)
+        r.px(sx + 3, ey + 1, INK)
+    mw, mh = {"windup": (14, 6 + (f % 2) * 2), "intro": (16, 8)}.get(pose, (8, 3) if not low else (6, 2))
+    r.rect(-mw // 2, ey + 8, mw, mh, rgb("#2a0e10"))
+    if pose in ("windup", "intro"):
+        r.rect(-mw // 2 + 1, ey + 8 + mh - 1, mw - 2, 1, lava)
+    if low or pose == "hurt":
+        stars(r, -top - 6, f, 3)
+    c.outline(INK)
+    if pose == "hurt" and f % 2 == 0:
+        c.tint(WHITE, 0.75)
+    return c
+
+
+def mountain_sheet():
+    s = Sheet("mountain", 88, 72)
+    s.add("boss.mountain.dormant", [mountain("dormant", 0)], 1, True)
+    s.add("boss.mountain.intro", [mountain("intro", i) for i in range(2)], 6, True)
+    s.add("boss.mountain.idle", [mountain("idle", i) for i in range(2)], 3, True)
+    s.add("boss.mountain.windup", [mountain("windup", i) for i in range(2)], 8, True)
+    s.add("boss.mountain.recover", [mountain("recover", i) for i in range(2)], 7, True)
+    s.add("boss.mountain.hurt", [mountain("hurt", i) for i in range(2)], 12, True)
+    s.add("boss.mountain.defeated", [mountain("defeated", 0)], 1, True)
+    return s
+
+
 def sheets():
     s = Sheet("rainier_tiles", T, T)
     s.add("rainier.tile.solid_top", [tile_solid_top(i) for i in range(2)], 1, True)
@@ -168,4 +237,4 @@ def sheets():
     far.add("rainier.bg.far", [far_layer()], 1, True)
     mid = Sheet("rainier_mid", 480, 112)
     mid.add("rainier.bg.mid", [mid_layer()], 1, True)
-    return [s, shelf, far, mid]
+    return [s, shelf, far, mid, mountain_sheet()]

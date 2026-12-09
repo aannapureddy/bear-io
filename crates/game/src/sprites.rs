@@ -51,6 +51,7 @@ const SHEETS: &[(&str, &[u8])] = &[
     sheet!("rainier_ice.png"),
     sheet!("rainier_far.png"),
     sheet!("rainier_mid.png"),
+    sheet!("mountain.png"),
     sheet!("ceo.png"),
     sheet!("seal.png"),
     sheet!("barnacle.png"),
