@@ -7,7 +7,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from spritelib import bellevue, docks, heroes, hill, locks, sealife, square, world  # noqa: E402
+from spritelib import bellevue, docks, heroes, hill, locks, rainier, sealife, square, world  # noqa: E402
 
 
 def lum(c):
@@ -33,7 +33,8 @@ def backdrop_samples():
     out = []
     for layer in (world.far_layer(), world.mid_layer(), docks.far_layer(), docks.mid_layer(),
                   square.far_layer(), square.mid_layer(), hill.far_layer(), hill.mid_layer(),
-                  locks.far_layer(), locks.mid_layer(), bellevue.far_layer(), bellevue.mid_layer()):
+                  locks.far_layer(), locks.mid_layer(), bellevue.far_layer(), bellevue.mid_layer(),
+                  rainier.far_layer(), rainier.mid_layer()):
         for row in layer.p:
             out += [px for px in row if px[3] == 255]
     out.sort(key=lum)
@@ -72,7 +73,7 @@ class HeroContrast(unittest.TestCase):
 
 class SheetShapes(unittest.TestCase):
     def test_all_frames_match_their_sheet_size(self):
-        for s in heroes.all_sheets() + world.sheets() + docks.sheets() + hill.sheets() + locks.sheets() + bellevue.sheets() + sealife.sheets() + square.sheets():
+        for s in heroes.all_sheets() + world.sheets() + docks.sheets() + hill.sheets() + locks.sheets() + bellevue.sheets() + rainier.sheets() + sealife.sheets() + square.sheets():
             for _, _, _, frames in s.rows:
                 for f in frames:
                     self.assertEqual((f.w, f.h), (s.fw, s.fh), s.name)

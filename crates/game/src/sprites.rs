@@ -47,6 +47,10 @@ const SHEETS: &[(&str, &[u8])] = &[
     sheet!("bellevue_cart.png"),
     sheet!("bellevue_far.png"),
     sheet!("bellevue_mid.png"),
+    sheet!("rainier_tiles.png"),
+    sheet!("rainier_ice.png"),
+    sheet!("rainier_far.png"),
+    sheet!("rainier_mid.png"),
     sheet!("ceo.png"),
     sheet!("seal.png"),
     sheet!("barnacle.png"),
@@ -453,6 +457,25 @@ mod tests {
             assert!(h.is_some() && h != mk, "hill {name} has its own art");
         }
         assert!(hill.mover.is_some(), "a light-rail car to ride");
+    }
+
+    #[test]
+    fn rainier_has_its_own_tiles_backdrop_and_ice_shelf() {
+        let m = Manifest::parse(include_str!("../../../assets/sprites/manifest.txt")).unwrap();
+        let (rainier, market) = (
+            WorldArt::resolve(&m, Theme::Mountain),
+            WorldArt::resolve(&m, Theme::Market),
+        );
+        for (name, l, mk) in [
+            ("solid_top", rainier.solid_top, market.solid_top),
+            ("solid_mid", rainier.solid_mid, market.solid_mid),
+            ("awning", rainier.awning, market.awning),
+            ("bg_far", rainier.bg_far, market.bg_far),
+            ("bg_mid", rainier.bg_mid, market.bg_mid),
+        ] {
+            assert!(l.is_some() && l != mk, "rainier {name} has its own art");
+        }
+        assert!(rainier.mover.is_some(), "an ice shelf to ride");
     }
 
     #[test]

@@ -142,6 +142,16 @@ anim boss.ceo.windup ceo 3 2 8 loop
 anim boss.ceo.recover ceo 4 2 7 loop
 anim boss.ceo.hurt ceo 5 2 12 loop
 anim boss.ceo.defeated ceo 6 1 1 loop
+sheet rainier_tiles rainier_tiles.png 16 16
+anim rainier.tile.solid_top rainier_tiles 0 2 1 loop
+anim rainier.tile.solid_mid rainier_tiles 1 2 1 loop
+anim rainier.tile.awning rainier_tiles 2 2 1 loop
+sheet rainier_ice rainier_ice.png 48 8
+anim rainier.tile.mover rainier_ice 0 1 1 loop
+sheet rainier_far rainier_far.png 640 128
+anim rainier.bg.far rainier_far 0 1 1 loop
+sheet rainier_mid rainier_mid.png 480 112
+anim rainier.bg.mid rainier_mid 0 1 1 loop
 sheet seal seal.png 30 22
 anim enemy.seal.walk seal 0 2 4 loop
 anim enemy.seal.windup seal 1 2 8 loop
