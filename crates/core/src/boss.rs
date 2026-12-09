@@ -58,15 +58,18 @@ pub enum BossKind {
     Lockmaster,
     /// Level 6: the Tech CEO, a generic founder in a fleece vest.
     TechCeo,
+    /// Level 7: the Mountain itself, a giant burping Rainier.
+    Mountain,
 }
 
 impl BossKind {
-    pub const ALL: [BossKind; 5] = [
+    pub const ALL: [BossKind; 6] = [
         BossKind::Octopus,
         BossKind::Geoduck,
         BossKind::RatKing,
         BossKind::Lockmaster,
         BossKind::TechCeo,
+        BossKind::Mountain,
     ];
 
     /// Name used in clip names (`boss.geoduck.idle`) and the HUD.
@@ -77,6 +80,7 @@ impl BossKind {
             BossKind::RatKing => "ratking",
             BossKind::Lockmaster => "lockmaster",
             BossKind::TechCeo => "ceo",
+            BossKind::Mountain => "mountain",
         }
     }
 
@@ -87,6 +91,7 @@ impl BossKind {
             BossKind::RatKing => "The Rat King",
             BossKind::Lockmaster => "The Lockmaster",
             BossKind::TechCeo => "The Tech CEO",
+            BossKind::Mountain => "The Mountain",
         }
     }
 
@@ -98,6 +103,7 @@ impl BossKind {
             BossKind::RatKing => Vec2::new(52.0, 40.0),
             BossKind::Lockmaster => Vec2::new(56.0, 46.0),
             BossKind::TechCeo => Vec2::new(28.0, 46.0),
+            BossKind::Mountain => Vec2::new(60.0, 52.0),
         }
     }
 
@@ -109,6 +115,7 @@ impl BossKind {
             BossKind::RatKing => Vec2::new(52.0, 26.0),
             BossKind::Lockmaster => Vec2::new(56.0, 28.0),
             BossKind::TechCeo => Vec2::new(28.0, 26.0),
+            BossKind::Mountain => Vec2::new(60.0, 28.0),
         }
     }
 }
@@ -385,6 +392,7 @@ impl Boss {
             BossKind::RatKing => self.burp_ratking(),
             BossKind::Lockmaster => self.burp_lockmaster(),
             BossKind::TechCeo => self.burp_ceo(),
+            BossKind::Mountain => self.burp_mountain(),
         }
     }
 
@@ -418,6 +426,58 @@ impl Boss {
                 Vec2::new(from.x, from.y + 18.0),
                 Vec2::new(dir * 32.0, 0.0),
             ));
+        }
+        out
+    }
+
+    /// The Mountain's eruption: boulders shaken loose from the sky around where you stood
+    /// (three, then five), steam puffs drifting after you (phase 2 on) and lava belched in
+    /// arcs into the gaps beside you. Keep moving, stand in the gaps, and stomp the crater
+    /// while it slumps.
+    fn burp_mountain(&self) -> Vec<Projectile> {
+        let from = self.mouth();
+        let dir = f32::from(self.facing);
+        let floor_y = self.foot.y - 6.0;
+        let offsets: &[f32] = if self.phase() >= 3 {
+            &[-64.0, -32.0, 0.0, 32.0, 64.0]
+        } else {
+            &[-50.0, 0.0, 50.0]
+        };
+        let mut out: Vec<Projectile> = offsets
+            .iter()
+            .map(|dx| {
+                Projectile::new(
+                    ProjKind::Rock,
+                    Vec2::new(self.aim.x + dx, self.foot.y - 120.0),
+                    Vec2::default(),
+                )
+            })
+            .collect();
+        if self.phase() >= 2 {
+            out.push(Projectile::new(
+                ProjKind::Bubble,
+                from,
+                Vec2::new(dir * 46.0, -8.0),
+            ));
+            out.push(Projectile::new(
+                ProjKind::Bubble,
+                Vec2::new(from.x, from.y + 18.0),
+                Vec2::new(dir * 34.0, 0.0),
+            ));
+            let lava: &[f32] = if self.phase() >= 3 {
+                &[-50.0, 0.0, 50.0]
+            } else {
+                &[-30.0, 30.0]
+            };
+            for dx in lava {
+                let to = Vec2::new(self.aim.x + dx, floor_y);
+                out.push(Projectile::lob(
+                    ProjKind::Ink,
+                    from,
+                    to,
+                    lob_steps(to.x - from.x),
+                ));
+            }
         }
         out
     }
@@ -746,12 +806,65 @@ mod tests {
     }
 
     #[test]
+    fn the_mountain_drops_boulders_then_adds_steam_and_lava_and_grows_in_phase_three() {
+        let mut b = Boss::of(BossKind::Mountain, 40, 9);
+        b.aim = Vec2::new(500.0, 144.0);
+        b.facing = -1;
+        let count = |b: &Boss, k: ProjKind| b.burp().iter().filter(|p| p.kind == k).count();
+        b.hits = 0;
+        assert_eq!(
+            (
+                count(&b, ProjKind::Rock),
+                count(&b, ProjKind::Bubble),
+                count(&b, ProjKind::Ink)
+            ),
+            (3, 0, 0)
+        );
+        b.hits = 1;
+        assert_eq!(
+            (
+                count(&b, ProjKind::Rock),
+                count(&b, ProjKind::Bubble),
+                count(&b, ProjKind::Ink)
+            ),
+            (3, 2, 2)
+        );
+        b.hits = 2;
+        assert_eq!(
+            (
+                count(&b, ProjKind::Rock),
+                count(&b, ProjKind::Bubble),
+                count(&b, ProjKind::Ink)
+            ),
+            (5, 2, 3)
+        );
+        // The boulders fall from above where you stood, 32 px apart: a hero (14 px) fits
+        // between them.
+        let mut xs: Vec<f32> = b
+            .burp()
+            .iter()
+            .filter(|p| p.kind == ProjKind::Rock)
+            .map(|p| p.aabb().x)
+            .collect();
+        xs.sort_by(f32::total_cmp);
+        assert!(xs
+            .windows(2)
+            .all(|w| w[1] - (w[0] + ProjKind::Rock.size().x) >= 16.0));
+        assert!(b
+            .burp()
+            .iter()
+            .filter(|p| p.kind == ProjKind::Rock)
+            .all(|p| p.aabb().bottom() < 10.0 * TILE as f32 - 80.0));
+        assert_eq!(BossKind::Mountain.name(), "The Mountain");
+    }
+
+    #[test]
     fn the_bosses_differ_in_size_and_each_has_a_lower_stance() {
         let sizes: std::collections::HashSet<String> = BossKind::ALL
             .iter()
             .map(|k| format!("{:?}", k.size_up()))
             .collect();
-        assert_eq!(sizes.len(), 5);
+        assert_eq!(sizes.len(), 6);
         for k in BossKind::ALL {
             assert!(k.size_low().y < k.size_up().y, "{k:?} slumps lower");
             let b = Boss::of(k, 20, 9);

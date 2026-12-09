@@ -152,6 +152,14 @@ sheet rainier_far rainier_far.png 640 128
 anim rainier.bg.far rainier_far 0 1 1 loop
 sheet rainier_mid rainier_mid.png 480 112
 anim rainier.bg.mid rainier_mid 0 1 1 loop
+sheet mountain mountain.png 88 72
+anim boss.mountain.dormant mountain 0 1 1 loop
+anim boss.mountain.intro mountain 1 2 6 loop
+anim boss.mountain.idle mountain 2 2 3 loop
+anim boss.mountain.windup mountain 3 2 8 loop
+anim boss.mountain.recover mountain 4 2 7 loop
+anim boss.mountain.hurt mountain 5 2 12 loop
+anim boss.mountain.defeated mountain 6 1 1 loop
 sheet seal seal.png 30 22
 anim enemy.seal.walk seal 0 2 4 loop
 anim enemy.seal.windup seal 1 2 8 loop

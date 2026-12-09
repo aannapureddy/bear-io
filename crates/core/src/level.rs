@@ -27,6 +27,7 @@
 //! | `K`  | the boss, a Giant Burping Octopus (dormant until the door is crossed) |
 //! | `Q`  | the boss of the docks, a Giant Burping Geoduck |
 //! | `R`  | the boss of Pioneer Square, the Rat King |
+//! | `3`  | the last boss: the Mountain itself, a giant burping Rainier |
 //! | `E`  | the boss of Bellevue, the Tech CEO (a generic founder in a fleece vest) |
 //! | `X`  | the boss of the Locks, the Lockmaster (a giant burping sea lion) |
 //! | `d`  | where the phase-2 Durpin drops during the boss fight |
@@ -380,6 +381,7 @@ impl Tilemap {
                             'R' => SpawnKind::Boss(BossKind::RatKing),
                             'X' => SpawnKind::Boss(BossKind::Lockmaster),
                             'E' => SpawnKind::Boss(BossKind::TechCeo),
+                            '3' => SpawnKind::Boss(BossKind::Mountain),
                             'd' => SpawnKind::DurpinDrop,
                             'H' => SpawnKind::WaveFinale,
                             'a' => SpawnKind::Seal,

@@ -1269,6 +1269,28 @@ mod tests {
         bellevue_stretch("Act 5", 238, 281);
     }
 
+    /// The final fight: the Mountain, from just before the door, with no hits taken.
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_mountain_can_be_beaten_by_every_hero_without_a_scratch() {
+        let map = rainier();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 281, 9, Tier::Small);
+            let cfg = Search {
+                width: 600,
+                max_generations: 1800,
+                ..Search::default()
+            };
+            let run = find_run_scored(start, |w| w.is_won(), boss_score, &cfg)
+                .unwrap_or_else(|| panic!("{hero:?} cannot beat the Mountain without a hit"));
+            println!(
+                "Mountain, {hero:?}: {:.1} s from the door, {} beans",
+                secs(run.frames),
+                run.beans
+            );
+        }
+    }
+
     /// The Tech CEO fight, from just before the door, with no hits taken.
     #[test]
     #[ignore = "slow in debug; run with `make playthrough`"]
