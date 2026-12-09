@@ -246,3 +246,8 @@ Stomp it while it is slumped (the `recover` pose, head on the deck, stars circli
 - **Delivery drone** (`i`): a seagull-machine flyer (hovers on a lazy sweep, spots you below, dives) with a 20-frame whine (a crow's is 16, a gull's longer) and a 170 px/s dive. Bonk-free: stomp it after the dive like a gull.
 - **Slide-deck consultant** (`n`): a barista on the thrower machine; lobs slides (10 x 8 px, hurt on touch, 400 px/s^2 arc, 3/4 of a latte's flight time) that vanish where they land, leaving nothing behind.
 - **Standing desk** (`m`): sits on the floor tile; stand on it (not jump over it) and it springs you up at 465 px/s, about 120 px of height against a full jump's 56. A boost to reach a high platform, and a trap if you are not ready for what is up there.
+
+## Elevators and conveyor belts (Bellevue)
+
+- **Elevators** are the existing lifts (`^` top, `v` bottom of a column): 36 px/s, 0.75 s pause at each end; Bellevue draws them with its own shuttle-roof platform.
+- **Conveyor belts** (`}` right, `{` left): placed on the empty tile just above the floor they move. Whoever stands on that floor is carried 45 px/s (walls still stop them): a stroll's worth, so walking with it is fast and against it a slog. A jump leaves it at once. The belt is drawn as a dark band with sliding yellow chevrons.
