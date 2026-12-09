@@ -114,6 +114,16 @@ sheet hill_far hill_far.png 640 128
 anim hill.bg.far hill_far 0 1 1 loop
 sheet hill_mid hill_mid.png 480 112
 anim hill.bg.mid hill_mid 0 1 1 loop
+sheet locks_tiles locks_tiles.png 16 16
+anim locks.tile.solid_top locks_tiles 0 2 1 loop
+anim locks.tile.solid_mid locks_tiles 1 2 1 loop
+anim locks.tile.awning locks_tiles 2 2 1 loop
+sheet locks_boat locks_boat.png 48 8
+anim locks.tile.mover locks_boat 0 1 1 loop
+sheet locks_far locks_far.png 640 128
+anim locks.bg.far locks_far 0 1 1 loop
+sheet locks_mid locks_mid.png 480 112
+anim locks.bg.mid locks_mid 0 1 1 loop
 sheet square_tiles square_tiles.png 16 16
 anim square.tile.solid_top square_tiles 0 2 1 loop
 anim square.tile.solid_mid square_tiles 1 2 1 loop

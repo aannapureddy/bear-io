@@ -7,7 +7,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from spritelib import docks, heroes, hill, square, world  # noqa: E402
+from spritelib import docks, heroes, hill, locks, square, world  # noqa: E402
 
 
 def lum(c):
@@ -32,7 +32,8 @@ def backdrop_samples():
     """The distinct backdrop colours the hero is seen against, weighted by area."""
     out = []
     for layer in (world.far_layer(), world.mid_layer(), docks.far_layer(), docks.mid_layer(),
-                  square.far_layer(), square.mid_layer(), hill.far_layer(), hill.mid_layer()):
+                  square.far_layer(), square.mid_layer(), hill.far_layer(), hill.mid_layer(),
+                  locks.far_layer(), locks.mid_layer()):
         for row in layer.p:
             out += [px for px in row if px[3] == 255]
     out.sort(key=lum)
@@ -71,7 +72,7 @@ class HeroContrast(unittest.TestCase):
 
 class SheetShapes(unittest.TestCase):
     def test_all_frames_match_their_sheet_size(self):
-        for s in heroes.all_sheets() + world.sheets() + docks.sheets() + hill.sheets() + square.sheets():
+        for s in heroes.all_sheets() + world.sheets() + docks.sheets() + hill.sheets() + locks.sheets() + square.sheets():
             for _, _, _, frames in s.rows:
                 for f in frames:
                     self.assertEqual((f.w, f.h), (s.fw, s.fh), s.name)

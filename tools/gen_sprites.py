@@ -12,7 +12,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from spritelib import decor, docks, enemies, heroes, hill, square, world  # noqa: E402
+from spritelib import decor, docks, enemies, heroes, hill, locks, square, world  # noqa: E402
 from spritelib.canvas import Canvas, write_png  # noqa: E402
 
 OUT = os.path.join(HERE, "..", "assets", "sprites")
@@ -24,6 +24,7 @@ def sheets():
     out += world.sheets()
     out += docks.sheets()
     out += hill.sheets()
+    out += locks.sheets()
     out += square.sheets()
     out += enemies.sheets()
     out += decor.sheets()
