@@ -70,6 +70,8 @@ cues! {
     BossPhase => "boss_phase",
     BossDefeated => "boss_defeated",
     Won => "won",
+    WaveStart => "wave_start",
+    WaveClear => "wave_clear",
     Checkpoint => "checkpoint",
     DoorClosed => "door_closed",
     UiConfirm => "ui_confirm",
@@ -133,9 +135,8 @@ pub fn cue_for(event: &Event) -> Option<Cue> {
         Event::Won => Cue::Won,
         Event::Checkpoint => Cue::Checkpoint,
         Event::DoorClosed => Cue::DoorClosed,
-        // The waves reuse the boss-fight cues until they get their own.
-        Event::WaveStart(_) => Cue::BossPhase,
-        Event::WaveClear(_) => Cue::Checkpoint,
+        Event::WaveStart(_) => Cue::WaveStart,
+        Event::WaveClear(_) => Cue::WaveClear,
     })
 }
 
@@ -156,10 +157,14 @@ pub enum Music {
     SquareUnder,
     SquareFast,
     SquareBoss,
+    /// Beacon Hill: the stroll, its Binky mix and the plaza's wave fight.
+    HillStreet,
+    HillFast,
+    HillWaves,
 }
 
 impl Music {
-    pub const TRACKS: [Music; 10] = [
+    pub const TRACKS: [Music; 13] = [
         Music::Level,
         Music::LevelFast,
         Music::Boss,
@@ -170,6 +175,9 @@ impl Music {
         Music::SquareUnder,
         Music::SquareFast,
         Music::SquareBoss,
+        Music::HillStreet,
+        Music::HillFast,
+        Music::HillWaves,
     ];
 
     /// The file stem, or `None` for silence.
@@ -186,6 +194,9 @@ impl Music {
             Music::SquareUnder => Some("music_underground"),
             Music::SquareFast => Some("music_square_fast"),
             Music::SquareBoss => Some("music_ratking"),
+            Music::HillStreet => Some("music_hill"),
+            Music::HillFast => Some("music_hill_fast"),
+            Music::HillWaves => Some("music_waves"),
         }
     }
 }
@@ -210,14 +221,22 @@ pub fn music_for(world: &World, theme: Theme) -> Music {
     if world.is_won() {
         return Music::Silence;
     }
+    // A wave finale has its own fight music from the moment the arena closes.
+    if theme == Theme::Hill
+        && world
+            .wave_phase()
+            .is_some_and(|p| p != crate::waves::Phase::Waiting)
+    {
+        return Music::HillWaves;
+    }
     let starred = world.player().is_starred();
     match (theme, starred) {
-        (Theme::Market | Theme::Hill | Theme::Locks | Theme::Eastside | Theme::Mountain, false) => {
-            Music::Level
-        }
-        (Theme::Market | Theme::Hill | Theme::Locks | Theme::Eastside | Theme::Mountain, true) => {
+        (Theme::Market | Theme::Locks | Theme::Eastside | Theme::Mountain, false) => Music::Level,
+        (Theme::Market | Theme::Locks | Theme::Eastside | Theme::Mountain, true) => {
             Music::LevelFast
         }
+        (Theme::Hill, false) => Music::HillStreet,
+        (Theme::Hill, true) => Music::HillFast,
         (Theme::Docks, false) => Music::DocksLevel,
         (Theme::Docks, true) => Music::DocksFast,
         (Theme::Square, true) => Music::SquareFast,
@@ -267,9 +286,9 @@ pub fn ambient_cue(world: &World, theme: Theme) -> Option<Cue> {
     None
 }
 
-/// The most the audio files may weigh in total, bytes: three levels of music and effects
-/// ride in the wasm. (Raised from 1 MB when the second level's music landed.)
-pub const AUDIO_BUDGET: u64 = 2_400_000;
+/// The most the audio files may weigh in total, bytes: the music and effects ride in the wasm.
+/// (Raised from 1 MB for the second level and from 2.4 MB for Beacon Hill; E10 trims it.)
+pub const AUDIO_BUDGET: u64 = 3_200_000;
 
 /// Master volume and mute, adjusted in tenths. Starts fairly quiet: chiptune is loud.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -397,6 +416,36 @@ mod tests {
         ] {
             assert_eq!(m.file(), Some(file));
         }
+    }
+
+    #[test]
+    fn beacon_hill_has_its_own_music_and_the_waves_have_their_own_sounds() {
+        assert_eq!(cue_for(&Event::WaveStart(2)), Some(Cue::WaveStart));
+        assert_eq!(cue_for(&Event::WaveClear(2)), Some(Cue::WaveClear));
+        for (m, file) in [
+            (Music::HillStreet, "music_hill"),
+            (Music::HillFast, "music_hill_fast"),
+            (Music::HillWaves, "music_waves"),
+        ] {
+            assert_eq!(m.file(), Some(file));
+        }
+    }
+
+    #[test]
+    fn the_hill_plays_its_stroll_until_the_arena_closes_then_the_wave_fight() {
+        let level = format!("S...G....H{}\n{}", ".".repeat(20), "#".repeat(30));
+        let mut w = World::new(crate::Tilemap::parse(&level).unwrap(), Hero::Bear);
+        assert_eq!(music_for(&w, Theme::Hill), Music::HillStreet);
+        let right = crate::Input {
+            right: true,
+            ..crate::Input::default()
+        };
+        for _ in 0..120 {
+            w.step(&right);
+        }
+        assert_eq!(music_for(&w, Theme::Hill), Music::HillWaves);
+        // Other themes never get the wave music.
+        assert_ne!(music_for(&w, Theme::Square), Music::HillWaves);
     }
 
     #[test]

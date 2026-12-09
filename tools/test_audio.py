@@ -44,7 +44,8 @@ class AudioTests(unittest.TestCase):
         for n, bpm in (("music_level", 124), ("music_level_fast", 124 * 1.3), ("music_boss", 150),
                        ("music_docks", 100), ("music_docks_fast", 100 * 1.3), ("music_geoduck", 138),
                        ("music_square", 112), ("music_square_fast", 112 * 1.3), ("music_underground", 76),
-                       ("music_ratking", 148)):
+                       ("music_ratking", 148), ("music_hill", 118), ("music_hill_fast", 118 * 1.3),
+                       ("music_waves", 144)):
             s, sr = load(n)
             bar = round(4 * 60.0 / bpm * sr)
             self.assertEqual(len(s), bar * 8, f"{n} must be exactly 8 bars")
@@ -54,7 +55,7 @@ class AudioTests(unittest.TestCase):
 
     def test_the_whole_set_is_under_a_megabyte(self):
         total = sum(os.path.getsize(os.path.join(OUT, f + ".wav")) for f in names())
-        self.assertLess(total, 2_400_000)
+        self.assertLess(total, 3_200_000)
 
     def test_generation_is_deterministic(self):
         import importlib.util

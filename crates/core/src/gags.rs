@@ -116,14 +116,31 @@ pub const SQUARE_LOADING_LINES: [&str; 4] = [
     "Whispering to the rats...",
 ];
 
+/// One-liners only Beacon Hill gets.
+pub const HILL_DEATH_LINES: [&str; 8] = [
+    "Everything on Beacon Hill is uphill from here",
+    "Outlasted by a Sleepy. Respect.",
+    "The light rail came and went. So did you.",
+    "A jogger said 'on your left' and meant it",
+    "The garden did not need the extra fertilizer",
+    "Nap time. Yours, this time.",
+    "Caffeinated Sleepies are a lot",
+    "The view is great from down here, too",
+];
+pub const HILL_LOADING_LINES: [&str; 4] = [
+    "Watering the community garden...",
+    "Waiting for the light rail...",
+    "Walking the dog uphill...",
+    "Hushing the neighbors' wind chimes...",
+];
+
 /// The death line for the `n`th death in `level`: the level's own jokes first, then the
 /// general ones, cycling. (The Market has only the general ones.)
 pub fn death_line_for(level: LevelId, n: u32) -> &'static str {
     let own: &[&str] = match level {
         // The Market, and the levels still waiting for their own jokes, use the general ones.
-        LevelId::Market | LevelId::Hill | LevelId::Locks | LevelId::Bellevue | LevelId::Rainier => {
-            &[]
-        }
+        LevelId::Market | LevelId::Locks | LevelId::Bellevue | LevelId::Rainier => &[],
+        LevelId::Hill => &HILL_DEATH_LINES,
         LevelId::Docks => &DOCKS_DEATH_LINES,
         LevelId::Square => &SQUARE_DEATH_LINES,
     };
@@ -139,9 +156,8 @@ pub fn death_line_for(level: LevelId, n: u32) -> &'static str {
 pub fn loading_line_for(level: LevelId, n: u32) -> &'static str {
     let own: &[&str] = match level {
         // The Market, and the levels still waiting for their own jokes, use the general ones.
-        LevelId::Market | LevelId::Hill | LevelId::Locks | LevelId::Bellevue | LevelId::Rainier => {
-            &[]
-        }
+        LevelId::Market | LevelId::Locks | LevelId::Bellevue | LevelId::Rainier => &[],
+        LevelId::Hill => &HILL_LOADING_LINES,
         LevelId::Docks => &DOCKS_LOADING_LINES,
         LevelId::Square => &SQUARE_LOADING_LINES,
     };
@@ -256,11 +272,13 @@ mod tests {
         assert_eq!(loading_line_for(LevelId::Market, 3), LOADING_LINES[3]);
         assert_eq!(loading_line_for(LevelId::Docks, 0), DOCKS_LOADING_LINES[0]);
         assert_eq!(loading_line_for(LevelId::Square, 4), LOADING_LINES[0]);
+        assert_eq!(death_line_for(LevelId::Hill, 1), HILL_DEATH_LINES[0]);
+        assert_eq!(loading_line_for(LevelId::Hill, 0), HILL_LOADING_LINES[0]);
         // No level repeats a joke within its own cycle.
         for level in LevelId::ALL {
             let seen: HashSet<_> = (1..=24).map(|n| death_line_for(level, n)).collect();
             let cycle = match level {
-                LevelId::Docks | LevelId::Square => 24,
+                LevelId::Docks | LevelId::Square | LevelId::Hill => 24,
                 _ => 16,
             };
             assert_eq!(seen.len(), cycle, "{level:?}");
