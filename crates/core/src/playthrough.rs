@@ -879,6 +879,15 @@ mod tests {
                 to_col(279),
                 Leg::Boss,
             ],
+            LevelId::Bellevue => vec![
+                to_col(58),
+                to_col(118),
+                to_col(178),
+                // The glass bridge, shuttle by shuttle.
+                to_col(238),
+                to_col(281),
+                Leg::Boss,
+            ],
             // Levels still on their placeholder map have no recorded run yet.
             _ => vec![],
         }
@@ -941,7 +950,9 @@ mod tests {
                 if !name.starts_with(&only) || level.source().is_empty() {
                     continue;
                 }
-                if !["market", "docks", "square", "hill", "locks"].contains(&level.slug()) {
+                if !["market", "docks", "square", "hill", "locks", "bellevue"]
+                    .contains(&level.slug())
+                {
                     continue;
                 }
                 let demo = Demo::new(solve_level(level, hero));

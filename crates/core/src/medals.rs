@@ -158,6 +158,7 @@ mod tests {
             LevelId::Square,
             LevelId::Hill,
             LevelId::Locks,
+            LevelId::Bellevue,
         ] {
             let fastest = Hero::ALL
                 .iter()
@@ -173,9 +174,9 @@ mod tests {
             assert!(beans_in_level(level) > 0, "{level:?} has beans to medal on");
         }
         // A level with no recording falls back to an estimate from its width.
-        let map = Tilemap::parse(LevelId::Bellevue.source()).unwrap();
+        let map = Tilemap::parse(LevelId::Rainier.source()).unwrap();
         assert_eq!(
-            par_frames(LevelId::Bellevue),
+            par_frames(LevelId::Rainier),
             map.width() as u64 * FALLBACK_FRAMES_PER_COLUMN
         );
     }
