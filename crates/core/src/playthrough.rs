@@ -1090,6 +1090,89 @@ mod tests {
         }
     }
 
+    // ---- Level 5: Ballard Locks
+
+    fn locks() -> Tilemap {
+        Tilemap::parse(crate::LevelId::Locks.source()).expect("level5")
+    }
+
+    /// Climbing counts as much as going right in the Locks (waiting for a salmon beats
+    /// hugging a wall), so the search ranks height too.
+    fn locks_score(w: &World) -> f32 {
+        w.player().pos.x - 2.0 * w.player().pos.y
+    }
+
+    /// One stretch of the Locks, by every hero, with no hits. `row` is the standing row of
+    /// the starting column.
+    fn locks_stretch(name: &str, from: i32, row: i32, to: i32, width: usize) {
+        let map = locks();
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, from, row, Tier::Small);
+            let cfg = Search {
+                width,
+                max_generations: 2500,
+                ..Search::default()
+            };
+            let run = find_run_scored(start, reached_col(to), locks_score, &cfg)
+                .unwrap_or_else(|| panic!("{hero:?} cannot clear the Locks {name}"));
+            println!(
+                "Locks {name}, {hero:?}: {:.1} s, {} beans",
+                secs(run.frames),
+                run.beans
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn locks_act_one_is_beatable_by_every_hero() {
+        locks_stretch("Act 1", 3, 21, 58, 300);
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn locks_act_two_is_beatable_by_every_hero() {
+        locks_stretch("Act 2", 58, 21, 119, 300);
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn locks_act_three_is_beatable_by_every_hero() {
+        locks_stretch("Act 3", 119, 21, 178, 300);
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn locks_act_four_the_fish_ladder_is_beatable_by_every_hero() {
+        locks_stretch("Act 4", 178, 21, 218, 600);
+    }
+
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn locks_act_five_is_beatable_by_every_hero() {
+        locks_stretch("Act 5", 218, 9, 279, 300);
+    }
+
+    /// Without the salmon the ladder cannot be climbed: the pools rise four tiles each.
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_fish_ladder_cannot_be_climbed_without_the_salmon() {
+        let src = crate::LevelId::Locks.source().replace('f', "%");
+        let map = Tilemap::parse(&src).expect("locks without salmon");
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = start_at(&map, hero, 178, 21, Tier::Small);
+            let cfg = Search {
+                width: 400,
+                max_generations: 1200,
+                ..Search::default()
+            };
+            assert!(
+                find_run_scored(start, reached_col(218), locks_score, &cfg).is_none(),
+                "{hero:?} should need the salmon"
+            );
+        }
+    }
+
     // ---- Level 2: The Docks
 
     fn docks() -> Tilemap {

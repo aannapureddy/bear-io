@@ -51,13 +51,11 @@ impl Theme {
     /// Docks are 12 rows tall with their floor at row 10; Pioneer Square is taller.
     pub fn ground_row(self) -> i32 {
         match self {
-            Theme::Market
-            | Theme::Docks
-            | Theme::Hill
-            | Theme::Locks
-            | Theme::Eastside
-            | Theme::Mountain => 10,
+            Theme::Market | Theme::Docks | Theme::Hill | Theme::Eastside | Theme::Mountain => 10,
             Theme::Square => 14,
+            // The Locks are a tall level: the walkway is near the bottom, the fish ladder
+            // climbs from it to the upper lock.
+            Theme::Locks => 22,
         }
     }
 
@@ -504,6 +502,53 @@ mod tests {
             !can_touch(&high, c, r),
             "nothing reaches a find five tiles up"
         );
+    }
+
+    #[test]
+    fn the_locks_introduce_each_mechanic_and_end_at_the_boss_door() {
+        let map = Tilemap::parse(LevelId::Locks.source()).unwrap();
+        let count = |k: SpawnKind| map.spawns().iter().filter(|s| s.kind == k).count();
+        let at = |k: SpawnKind| -> Vec<i32> {
+            map.spawns()
+                .iter()
+                .filter(|s| s.kind == k)
+                .map(|s| s.col)
+                .collect()
+        };
+        assert_eq!(map.width(), 300);
+        assert!(map.height() >= 24, "a tall level for the fish ladder");
+        // The lock machinery.
+        assert_eq!(
+            crate::lockworks::Tide::all(&map).len(),
+            2,
+            "two tide chambers"
+        );
+        let gates = (0..map.height() as i32)
+            .flat_map(|r| (0..map.width() as i32).map(move |c| (c, r)))
+            .filter(|&(c, r)| map.tile_at(c, r) == crate::Tile::Gate)
+            .count();
+        assert!(gates >= 16, "four gates, four tall: {gates}");
+        assert_eq!(
+            count(SpawnKind::SalmonRight),
+            3,
+            "one salmon per ladder pool"
+        );
+        // The creatures appear in the order they are taught: seals and crabs first, the
+        // pufferfish in the big lock.
+        assert!(
+            at(SpawnKind::Seal).iter().any(|&c| c < 60),
+            "a seal in act 1"
+        );
+        assert!(at(SpawnKind::Barnacle)
+            .iter()
+            .any(|&c| (60..120).contains(&c)));
+        assert!(at(SpawnKind::Puffer).iter().all(|&c| c >= 120));
+        assert!(count(SpawnKind::Puffer) >= 3);
+        // Five checkpoints, one per act, and the door is in the last act.
+        assert!(count(SpawnKind::Checkpoint) >= 5);
+        assert!(at(SpawnKind::BossDoor).iter().all(|&c| c >= 240));
+        // Boats on the big lock's channel.
+        assert!(map.tracks().len() >= 2);
     }
 
     #[test]
