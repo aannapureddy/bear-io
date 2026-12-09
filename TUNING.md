@@ -143,7 +143,7 @@ Every level has its own two or three loops (level, Binky/starred, boss); the Squ
 fourth for below ground, chosen by the player's depth (`in_the_underground`), and its cue set
 adds `scurry`, `roar_ratking`, `drip` and `clink`. The last two are ambient: `ambient_cue` is
 a pure hash of the tick, about one drip every 3 s and a lantern clink near a lamp every
-1.5 s. All WAVs together must stay under `AUDIO_BUDGET` (2.4 MB); `make audio` regenerates
+1.5 s. All WAVs together must stay under `AUDIO_BUDGET` (3.2 MB, raised for Beacon Hill; E10 trims it); `make audio` regenerates
 them and `tools/test_audio.py` checks loop lengths and the budget.
 
 ## Watch the bot: `crates/core/src/demo.rs`, `assets/demos/`

@@ -258,6 +258,12 @@ def build_sfx():
                              noise(1.4, rate=1200, vol=0.35, curve=1.1, seed=23))
     s["won"] = seq_notes(["C5", "E5", "G5", "C6", "G5", "C6", "E6", "G6"], 0.11, "square", 0.55, duty=0.4) + \
         mix(note("square", "C6", 0.5, 0.5, duty=0.4), note("square", "E6", 0.5, 0.4, duty=0.4), note("square", "G6", 0.5, 0.4, duty=0.4))
+    # --- Beacon Hill's plaza: a bell for each wave, a jingle when it falls
+    s["wave_start"] = mix(seq(note("square", "A4", 0.12, 0.6, duty=0.3), note("square", "E5", 0.12, 0.6, duty=0.3),
+                              note("square", "A5", 0.3, 0.6, duty=0.3), gap=0.0),
+                          tone("sine", 110, 60, 0.5, 0.7, curve=1.5))
+    s["wave_clear"] = seq_notes(["G5", "B5", "D6", "G6", "B6"], 0.06, "square", 0.5, duty=0.35) + \
+        mix(note("square", "G6", 0.25, 0.45, duty=0.35), note("tri", "G5", 0.25, 0.5))
     s["checkpoint"] = seq(note("square", "G5", 0.09, 0.55, duty=0.3), note("square", "D6", 0.2, 0.55, duty=0.3))
     s["door_closed"] = mix(tone("sine", 100, 36, 0.45, 1.0, curve=1.6), noise(0.3, rate=2500, vol=0.8, seed=24))
     s["ui_confirm"] = seq(note("square", "E5", 0.05, 0.5), note("square", "A5", 0.08, 0.5))
@@ -397,6 +403,28 @@ GEODUCK_LEAD = [
 ]
 
 
+HILL_CHORDS = [(43, "maj"), (40, "min"), (48, "maj"), (50, "maj"), (43, "maj"), (47, "min"), (48, "maj"), (50, "dom7")]
+HILL_LEAD = [
+    "B4 -  D5 G5 F#5 -  D5 B4",
+    "G4 -  B4 E5 D5 -  B4 G4",
+    "E5 -  G5 C6 B5 -  G5 E5",
+    "F#5 - A5 -  D5 F#5 A5 -",
+    "G5 -  B5 -  G5 D5 B4 D5",
+    "D5 F#5 B5 - A5 F#5 D5 -",
+    "E5 -  G5 E5 C5 E5 G5 -",
+    "F#5 A5 C6 A5 F#5 D5 - .",
+]
+WAVES_CHORDS = [(45, "min"), (45, "min"), (41, "maj"), (43, "maj"), (45, "min"), (40, "maj"), (41, "maj"), (40, "dom7")]
+WAVES_LEAD = [
+    "A5 A5 . A5 C6 -  B5 -",
+    "A5 .  E5 . A5 -  .  .",
+    "A5 A5 . A5 F5 -  E5 -",
+    "G5 -  . B5 G5 D5 .  .",
+    "A5 A5 . A5 E6 -  D6 -",
+    "C6 -  A5 E5 A5 - C6 -",
+    "F6 -  C6 A5 C6 - F6 -",
+    "E6 D6 C6 B5 A5 - .  .",
+]
 SQUARE_CHORDS = [(40, "min"), (36, "maj"), (38, "maj"), (35, "dom7"), (40, "min"), (45, "min"), (35, "dom7"), (40, "min")]
 SQUARE_LEAD = [
     "E5 -  G5 B5 A5 G5 E5 -",
@@ -433,6 +461,18 @@ RATKING_LEAD = [
 
 
 def build_music():
+    return {
+        # Beacon Hill: a sunny G-major stroll, its Binky mix, and the plaza's wave fight in A minor.
+        "music_hill": render_track(118, 8, HILL_CHORDS, HILL_LEAD, "walk", "level", lead_kind="square",
+                                   lead_duty=0.5, lead_vol=0.45),
+        "music_hill_fast": render_track(118 * 1.3, 8, HILL_CHORDS, HILL_LEAD, "walk", "level", transpose=2,
+                                        lead_kind="square", lead_duty=0.4, lead_vol=0.5),
+        "music_waves": render_track(144, 8, WAVES_CHORDS, WAVES_LEAD, "drive", "boss", lead_kind="saw",
+                                    lead_vol=0.4),
+    } | build_square_music()
+
+
+def build_square_music():
     return {
         # Pioneer Square: a brick-street lilt in E minor, an eerie sparse loop below it, and the
         # Rat King's frantic chromatic drive.
@@ -476,7 +516,7 @@ def main():
         write_wav(name, samples, MUSIC_SR)
     total = sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT) if f.endswith(".wav"))
     print(f"wrote {len(sfx)} sound effects and {len(music)} music loops, {total} bytes ({total / 1024:.0f} KiB)")
-    assert total < 2_400_000, "audio must stay under its budget (2.4 MB; see AUDIO_BUDGET in sound.rs)"
+    assert total < 3_200_000, "audio must stay under its budget (3.2 MB; see AUDIO_BUDGET in sound.rs)"
 
 
 if __name__ == "__main__":

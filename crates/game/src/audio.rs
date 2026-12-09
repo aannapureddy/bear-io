@@ -73,6 +73,8 @@ const WAVS: &[(&str, &[u8])] = &[
     wav!("throw_anchor"),
     wav!("spout"),
     wav!("won"),
+    wav!("wave_start"),
+    wav!("wave_clear"),
     wav!("checkpoint"),
     wav!("door_closed"),
     wav!("ui_confirm"),
@@ -88,6 +90,9 @@ const WAVS: &[(&str, &[u8])] = &[
     wav!("music_underground"),
     wav!("music_square_fast"),
     wav!("music_ratking"),
+    wav!("music_hill"),
+    wav!("music_hill_fast"),
+    wav!("music_waves"),
 ];
 
 pub struct Audio {
