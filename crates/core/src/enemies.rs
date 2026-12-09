@@ -138,6 +138,11 @@ pub mod techbro {
     pub const SKID: u16 = 18;
     /// The flipped scooter's launch velocity (x is multiplied by the shuffle direction).
     pub const SCOOTER_VEL: (f32, f32) = (80.0, -140.0);
+    /// A swarm is three tech-bros this many pixels apart...
+    pub const SWARM_GAP: f32 = 20.0;
+    /// ...and each one rolls out this many frames after the one in front (0.25 s), so they
+    /// come one at a time: a rhythm to jump, not a wall.
+    pub const SWARM_STAGGER: u16 = 15;
 }
 
 /// Shared by every pedestrian: they are bonked, never killed (GDD section 7).
@@ -412,6 +417,21 @@ impl Enemy {
     /// A tech-bro on a scooter at the floor of tile (`col`, `row`).
     pub fn techbro(col: i32, row: i32) -> Self {
         Self::standing(EnemyKind::TechBro, techbro::SIZE, col, row)
+    }
+
+    /// Three tech-bros in a staggered line starting at tile (`col`, `row`): each spots you at
+    /// the same moment but rolls out a little after the one in front.
+    pub fn tech_swarm(col: i32, row: i32) -> [Self; 3] {
+        let mut swarm = [
+            Self::techbro(col, row),
+            Self::techbro(col, row),
+            Self::techbro(col, row),
+        ];
+        for (i, b) in swarm.iter_mut().enumerate() {
+            b.pos.x += i as f32 * techbro::SWARM_GAP;
+            b.clock = i as u16 * techbro::SWARM_STAGGER;
+        }
+        swarm
     }
 
     /// The scooter that flies off when a tech-bro is bonked (the caller adds it
@@ -777,7 +797,12 @@ impl Enemy {
                 let p = Vec2::new(player.x + player.w / 2.0, player.y + player.h / 2.0);
                 if (p.x - c.x).abs() <= techbro::SIGHT_X && (p.y - c.y).abs() <= techbro::SIGHT_Y {
                     self.face_player(player);
-                    self.state = EnemyState::Charge;
+                    // A swarm's later members wait their turn.
+                    if self.clock > 0 {
+                        self.clock -= 1;
+                    } else {
+                        self.state = EnemyState::Charge;
+                    }
                 }
             }
             EnemyState::Charge => {
@@ -1986,6 +2011,43 @@ mod tests {
         let c = e.center();
         e.step(&m, player_at(Vec2::new(c.x, c.y - 97.0)));
         assert_eq!(e.state, EnemyState::Patrol, "a floor too high");
+    }
+
+    #[test]
+    fn a_swarm_is_three_tech_bros_who_roll_out_one_after_another() {
+        let m = bro_map();
+        let mut swarm = Enemy::tech_swarm(6, 1);
+        for b in &mut swarm {
+            settle(b, &m);
+        }
+        let xs: Vec<f32> = swarm.iter().map(|b| b.pos.x).collect();
+        assert!(
+            xs[1] - xs[0] >= techbro::SWARM_GAP - 0.01
+                && xs[2] - xs[1] >= techbro::SWARM_GAP - 0.01
+        );
+        let p = player_at(Vec2::new(14.0 * 16.0, swarm[0].center().y));
+        let mut started = [None; 3];
+        for t in 0..120u16 {
+            for (i, b) in swarm.iter_mut().enumerate() {
+                b.step(&m, p);
+                if started[i].is_none() && b.state == EnemyState::Charge {
+                    started[i] = Some(t);
+                }
+            }
+        }
+        let s: Vec<u16> = started
+            .iter()
+            .map(|x| x.expect("everyone charges"))
+            .collect();
+        assert_eq!(s[1] - s[0], techbro::SWARM_STAGGER);
+        assert_eq!(s[2] - s[1], techbro::SWARM_STAGGER);
+        // A lone tech-bro is as before: he charges the moment he sees you.
+        let (m2, mut lone) = bro_at(10);
+        lone.step(
+            &m2,
+            player_at(Vec2::new(lone.center().x + 100.0, lone.center().y)),
+        );
+        assert_eq!(lone.state, EnemyState::Charge);
     }
 
     #[test]

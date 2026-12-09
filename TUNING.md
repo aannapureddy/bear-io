@@ -236,3 +236,7 @@ A giant burping sea lion in a harbour-master's cap; 56 x 46 px upright, 28 px sl
 | 3 | + two ink-black bilge globs lobbed into the gaps beside you (38 px either side), so the safe place keeps moving |
 
 Stomp it while it is slumped (the `recover` pose, head on the deck, stars circling). Bot proof: `the_lockmaster_can_be_beaten_by_every_hero_without_a_scratch` (about 13 s from the door, no hits).
+
+## Tech-bro swarms (Bellevue)
+
+`t` places a swarm: three scooter tech-bros 20 px apart. They are the ordinary tech-bro (sight 176 x 96 px, charge 140 px/s, 18-frame skid at walls and ledges, bonked not killed) with one change: each waits `SWARM_STAGGER` = 15 frames (0.25 s) longer than the one in front after spotting you, so they roll out one at a time. Jump the first, land, jump the second: a rhythm, not a wall. A lone `T` still charges the moment it sees you.
