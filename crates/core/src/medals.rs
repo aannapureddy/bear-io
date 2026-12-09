@@ -152,7 +152,12 @@ mod tests {
 
     #[test]
     fn shipped_levels_measure_their_par_from_the_bots_recordings() {
-        for level in [LevelId::Market, LevelId::Docks, LevelId::Square] {
+        for level in [
+            LevelId::Market,
+            LevelId::Docks,
+            LevelId::Square,
+            LevelId::Hill,
+        ] {
             let fastest = Hero::ALL
                 .iter()
                 .filter_map(|&h| demo_for(level, h))
