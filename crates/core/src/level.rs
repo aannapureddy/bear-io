@@ -44,6 +44,7 @@
 //! | `c`  | a crow: a seagull that dives sooner and faster |
 //! | `i`  | a delivery drone: hovers like a gull, whines, then zips down at you |
 //! | `n`  | a slide-deck consultant: a barista-style thrower that lobs slides |
+//! | `l` `1` `2` | a marmot (a shy charger), a mountain goat (a butting charger), a steam vent (jets of steam straight up) |
 //! | `A`  | the two ends of an avalanche run: cross the first and a wall of snow starts chasing you; cross the second and you are clear |
 //! | `o`  | a loose boulder overhead: it shakes, then falls on a cycle (a rockfall) |
 //! | `I`  | ice: the floor under this tile is slippery (poor grip, a long slide) |
@@ -100,6 +101,10 @@ pub enum SpawnKind {
     /// A delivery drone, a slide-deck consultant and a standing-desk spring.
     Drone,
     Consultant,
+    /// Mountain creatures: a shy marmot, a butting goat, a steam vent.
+    Marmot,
+    Goat,
+    Vent,
     Spring,
     /// A conveyor belt carrying you right or left (the floor under the tile).
     BeltRight,
@@ -343,6 +348,9 @@ impl Tilemap {
                             'k' => SpawnKind::Caffeinated,
                             'p' => SpawnKind::Pajama,
                             'c' => SpawnKind::Crow,
+                            'l' => SpawnKind::Marmot,
+                            '1' => SpawnKind::Goat,
+                            '2' => SpawnKind::Vent,
                             'i' => SpawnKind::Drone,
                             'n' => SpawnKind::Consultant,
                             'm' => SpawnKind::Spring,

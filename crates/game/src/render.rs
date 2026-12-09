@@ -137,6 +137,9 @@ fn variant_dye(v: bear_core::Variant) -> (f32, f32, f32) {
         Variant::Pajama => (0.7, 0.8, 1.0),
         Variant::Crow => (0.35, 0.35, 0.5),
         Variant::Drone => (0.7, 0.9, 1.0),
+        Variant::Marmot => (1.0, 0.72, 0.5),
+        Variant::Goat => (0.95, 0.95, 1.0),
+        Variant::Vent => (0.7, 0.85, 1.0),
         Variant::Consultant => (0.62, 0.7, 0.85),
     }
 }

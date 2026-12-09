@@ -173,6 +173,12 @@ pub enum Variant {
     Drone,
     /// A slide-deck consultant: a barista who lobs slides.
     Consultant,
+    /// A marmot: a rat-machine charger that is shy (a long whistle, a short dash, a long rest).
+    Marmot,
+    /// A mountain goat: a rat-machine charger that butts hard.
+    Goat,
+    /// A steam vent: a rooted crab-machine burpin that jets steam straight up.
+    Vent,
 }
 
 /// The timings of one Sleepy: patrol speed (px/s) and frames, nod, wake and lunge, and the
@@ -233,6 +239,21 @@ impl Variant {
             _ => (seagull::TELL, seagull::DIVE_SPEED),
         }
     }
+}
+
+/// Mountain creatures on the rat and crab machines.
+pub mod mountain {
+    /// A marmot: shy. Patrol (px/s), sight x/y, whistle (tell) frames, dash speed and frames,
+    /// rest frames.
+    pub const MARMOT: (f32, f32, f32, u16, f32, u16, u16) = (14.0, 88.0, 24.0, 42, 120.0, 16, 100);
+    /// A goat: the same numbers for a butt: a short tell, a hard fast dash.
+    pub const GOAT: (f32, f32, f32, u16, f32, u16, u16) = (26.0, 128.0, 28.0, 32, 200.0, 24, 50);
+    /// A steam vent: opens (frames), jets, and rests; the jet's velocity straight up (px/s).
+    pub const VENT_WINDUP: u16 = 50;
+    pub const VENT_COOLDOWN: u16 = 110;
+    pub const VENT_JET: (f32, f32) = (0.0, -85.0);
+    /// A vent notices you from this close, px (sideways, up).
+    pub const VENT_SIGHT: (f32, f32) = (40.0, 88.0);
 }
 
 /// Delivery drone tuning: a gull-machine flyer with a longer whine (so the dive is fairer)
@@ -487,6 +508,27 @@ impl Enemy {
     pub fn consultant(col: i32, row: i32) -> Self {
         let mut e = Self::barista(col, row);
         e.variant = Variant::Consultant;
+        e
+    }
+
+    /// A marmot at tile (`col`, `row`): a shy charger.
+    pub fn marmot(col: i32, row: i32) -> Self {
+        let mut e = Self::rat(col, row);
+        e.variant = Variant::Marmot;
+        e
+    }
+
+    /// A mountain goat: a charger that butts hard.
+    pub fn goat(col: i32, row: i32) -> Self {
+        let mut e = Self::rat(col, row);
+        e.variant = Variant::Goat;
+        e
+    }
+
+    /// A steam vent at tile (`col`, `row`): rooted, jets steam straight up.
+    pub fn vent(col: i32, row: i32) -> Self {
+        let mut e = Self::crab(col, row);
+        e.variant = Variant::Vent;
         e
     }
 
@@ -860,6 +902,11 @@ impl Enemy {
     /// The charger machine's numbers: (patrol speed, sight x, sight y, tell, charge speed,
     /// charge frames, breather). The rat and the seal share it.
     fn charger(&self) -> (f32, f32, f32, u16, f32, u16, u16) {
+        match self.variant {
+            Variant::Marmot => return mountain::MARMOT,
+            Variant::Goat => return mountain::GOAT,
+            _ => {}
+        }
         if self.kind == EnemyKind::Seal {
             (
                 seal::PATROL_SPEED,
@@ -1200,14 +1247,16 @@ impl Enemy {
             }
             EnemyState::Patrol => {
                 // A barnacle crab is rooted to its spot.
-                if self.kind == EnemyKind::Crab {
+                if self.kind == EnemyKind::Crab && self.variant != Variant::Vent {
                     self.walk(map, crab::SPEED);
                 } else {
                     self.fall(map);
                 }
                 if self.sees(player) {
                     self.face_player(player);
-                    self.state = EnemyState::Windup(if self.kind == EnemyKind::Crab {
+                    self.state = EnemyState::Windup(if self.variant == Variant::Vent {
+                        mountain::VENT_WINDUP
+                    } else if self.kind == EnemyKind::Crab {
                         crab::WINDUP
                     } else {
                         barnacle::WINDUP
@@ -1221,7 +1270,9 @@ impl Enemy {
                     self.state = EnemyState::Windup(left - 1);
                     return None;
                 }
-                let (cooldown, (vx, vy)) = if self.kind == EnemyKind::Crab {
+                let (cooldown, (vx, vy)) = if self.variant == Variant::Vent {
+                    (mountain::VENT_COOLDOWN, mountain::VENT_JET)
+                } else if self.kind == EnemyKind::Crab {
                     (crab::COOLDOWN, crab::BUBBLE_VEL)
                 } else {
                     (barnacle::COOLDOWN, barnacle::BUBBLE_VEL)
@@ -1255,7 +1306,9 @@ impl Enemy {
     fn sees(&self, player: Aabb) -> bool {
         let c = self.center();
         let p = Vec2::new(player.x + player.w / 2.0, player.y + player.h / 2.0);
-        let (sx, sy) = if self.kind == EnemyKind::Barnacle {
+        let (sx, sy) = if self.variant == Variant::Vent {
+            mountain::VENT_SIGHT
+        } else if self.kind == EnemyKind::Barnacle {
             (barnacle::SIGHT_X, barnacle::SIGHT_Y)
         } else {
             (crab::SIGHT_X, crab::SIGHT_Y)
@@ -2080,6 +2133,71 @@ mod tests {
             player_at(Vec2::new(lone.center().x + 100.0, lone.center().y)),
         );
         assert_eq!(lone.state, EnemyState::Charge);
+    }
+
+    /// How many frames after spotting you a charger takes to start its dash, and how fast it
+    /// goes: measured by running it.
+    fn dash_of(mut e: Enemy) -> (u32, f32) {
+        let m = bro_map();
+        settle(&mut e, &m);
+        let c = e.center();
+        let p = player_at(Vec2::new(c.x + 60.0, c.y));
+        for tell in 0..200u32 {
+            let before = e.pos.x;
+            e.step(&m, p);
+            if (e.pos.x - before).abs() > 1.5 {
+                return (tell, (e.pos.x - before).abs() * 60.0);
+            }
+        }
+        panic!("never dashed");
+    }
+
+    #[test]
+    fn a_marmot_whistles_long_and_dashes_short_and_a_goat_butts_fast() {
+        let (marmot_tell, marmot_speed) = dash_of(Enemy::marmot(8, 1));
+        let (goat_tell, goat_speed) = dash_of(Enemy::goat(8, 1));
+        let (rat_tell, rat_speed) = dash_of(Enemy::rat(8, 1));
+        assert!(
+            marmot_tell > rat_tell,
+            "a shy marmot gives a long warning: {marmot_tell} vs {rat_tell}"
+        );
+        assert!(marmot_speed < rat_speed, "and a gentle dash");
+        assert!(
+            goat_speed > rat_speed,
+            "a goat is faster than a rat: {goat_speed}"
+        );
+        assert!(goat_tell > 24, "but still with a fair tell: {goat_tell}");
+        assert_eq!(Enemy::marmot(1, 1).kind, EnemyKind::Rat);
+        assert_eq!(Enemy::goat(1, 1).variant, Variant::Goat);
+    }
+
+    #[test]
+    fn a_steam_vent_is_rooted_and_jets_steam_straight_up() {
+        let m = bro_map();
+        let mut v = Enemy::vent(8, 1);
+        settle(&mut v, &m);
+        let home = v.pos.x;
+        let c = v.center();
+        let near = player_at(Vec2::new(c.x + 20.0, c.y - 30.0));
+        let far = player_at(Vec2::new(c.x + 120.0, c.y));
+        // Far away: nothing happens.
+        for _ in 0..30 {
+            assert!(v.step(&m, far).is_none());
+        }
+        assert_eq!(v.state, EnemyState::Patrol);
+        // Near: it opens, then jets straight up (no sideways velocity), and never moves.
+        let mut jet = None;
+        for _ in 0..120 {
+            if let Some(p) = v.step(&m, near) {
+                jet = Some(p);
+                break;
+            }
+        }
+        let jet = jet.expect("a jet of steam");
+        assert_eq!(jet.kind, ProjKind::Bubble);
+        assert_eq!(jet.velocity().x, 0.0);
+        assert!(jet.velocity().y < -50.0);
+        assert_eq!(v.pos.x, home, "rooted");
     }
 
     #[test]
