@@ -35,6 +35,8 @@ pub enum ProjKind {
     Anchor,
     /// One of the Rat King's scurriers: a rat that races along the floor. Jump it.
     Scurrier,
+    /// A consultant's slide: lobbed flat and quick; it hurts, then is gone where it lands.
+    Slide,
     /// The Rat King's stink cloud: a fat green puff drifting at head height. Do not jump it.
     Stink,
 }
@@ -72,6 +74,7 @@ impl ProjKind {
             ProjKind::Spout => Vec2::new(12.0, 36.0),
             ProjKind::Scurrier => Vec2::new(10.0, 6.0),
             ProjKind::Stink => Vec2::new(18.0, 14.0),
+            ProjKind::Slide => Vec2::new(10.0, 8.0),
         }
     }
 
@@ -84,6 +87,7 @@ impl ProjKind {
             | ProjKind::Anchor
             | ProjKind::Spout
             | ProjKind::Scurrier
+            | ProjKind::Slide
             | ProjKind::Stink => Effect::Hurt,
             ProjKind::Scooter | ProjKind::Fish | ProjKind::FishFlop => Effect::None,
         }
@@ -98,6 +102,7 @@ impl ProjKind {
             | ProjKind::Latte
             | ProjKind::Fish
             | ProjKind::Anchor
+            | ProjKind::Slide
             | ProjKind::WebGlob => 400.0,
             ProjKind::Puddle | ProjKind::FishFlop | ProjKind::WebPuddle | ProjKind::Spout => 0.0,
         }
@@ -110,7 +115,11 @@ impl ProjKind {
             ProjKind::Ink => 300,
             ProjKind::Web => 45,
             ProjKind::Scooter => 90,
-            ProjKind::Latte | ProjKind::Fish | ProjKind::WebGlob | ProjKind::Anchor => 300,
+            ProjKind::Latte
+            | ProjKind::Fish
+            | ProjKind::WebGlob
+            | ProjKind::Anchor
+            | ProjKind::Slide => 300,
             ProjKind::WebPuddle => 300, // 5 s
             ProjKind::Puddle => 180,    // 3 s
             ProjKind::Spout => 50,      // a little under a second
@@ -197,7 +206,11 @@ impl Projectile {
             // Stationary: they only wait out their life.
             ProjKind::Puddle | ProjKind::FishFlop | ProjKind::WebPuddle | ProjKind::Spout => None,
             // Lobbed things that turn into something where they land.
-            ProjKind::Latte | ProjKind::Fish | ProjKind::WebGlob | ProjKind::Anchor => {
+            ProjKind::Latte
+            | ProjKind::Fish
+            | ProjKind::WebGlob
+            | ProjKind::Anchor
+            | ProjKind::Slide => {
                 self.vel.y += self.kind.gravity() * DT;
                 self.pos.x += self.vel.x * DT;
                 self.pos.y += self.vel.y * DT;
@@ -210,7 +223,7 @@ impl Projectile {
                 }
                 self.ttl = 0;
                 // An anchor just buries itself in the planks.
-                if self.kind == ProjKind::Anchor {
+                if matches!(self.kind, ProjKind::Anchor | ProjKind::Slide) {
                     return None;
                 }
                 // Settle on top of whatever it hit, then leave the follow-up there.
@@ -262,6 +275,27 @@ impl Projectile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_slide_hurts_and_vanishes_where_it_lands() {
+        let map = Tilemap::parse("S.........\n##########").unwrap();
+        assert_eq!(ProjKind::Slide.effect(), Effect::Hurt);
+        let mut p = Projectile::lob(
+            ProjKind::Slide,
+            Vec2::new(20.0, 4.0),
+            Vec2::new(100.0, 12.0),
+            40,
+        );
+        let mut follow = None;
+        for _ in 0..200 {
+            follow = follow.or(p.step(&map));
+            if p.is_expired() {
+                break;
+            }
+        }
+        assert!(follow.is_none(), "no puddle left behind");
+        assert!(p.is_expired());
+    }
 
     /// An empty `rows` x `cols` map with the single player spawn top-left.
     fn open_sky(rows: usize, cols: usize) -> String {

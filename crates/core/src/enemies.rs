@@ -169,6 +169,10 @@ pub enum Variant {
     Pajama,
     /// A crow: a seagull that spots you sooner and dives faster.
     Crow,
+    /// A delivery drone: a seagull that whines for longer, then zips down.
+    Drone,
+    /// A slide-deck consultant: a barista who lobs slides.
+    Consultant,
 }
 
 /// The timings of one Sleepy: patrol speed (px/s) and frames, nod, wake and lunge, and the
@@ -225,9 +229,18 @@ impl Variant {
     pub fn dive(self) -> (u16, f32) {
         match self {
             Variant::Crow => (16, 180.0),
+            Variant::Drone => (drone::TELL, drone::DIVE_SPEED),
             _ => (seagull::TELL, seagull::DIVE_SPEED),
         }
     }
+}
+
+/// Delivery drone tuning: a gull-machine flyer with a longer whine (so the dive is fairer)
+/// and a faster, straighter dive.
+pub mod drone {
+    /// Whine before the dive, frames (a third of a second).
+    pub const TELL: u16 = 20;
+    pub const DIVE_SPEED: f32 = 170.0;
 }
 
 /// Junkie shambler (internal id; display name decided in M4). Non-lethal, stylized.
@@ -402,6 +415,7 @@ impl Enemy {
     /// What a thrower lobs; `None` for everyone else.
     pub fn thrown(&self) -> Option<ProjKind> {
         match self.kind {
+            EnemyKind::Barista if self.variant == Variant::Consultant => Some(ProjKind::Slide),
             EnemyKind::Barista => Some(ProjKind::Latte),
             EnemyKind::Fishmonger => Some(ProjKind::Fish),
             EnemyKind::Sailor => Some(ProjKind::Anchor),
@@ -459,6 +473,20 @@ impl Enemy {
     pub fn sleepy(col: i32, row: i32, variant: Variant) -> Self {
         let mut e = Self::junkie(col, row);
         e.variant = variant;
+        e
+    }
+
+    /// A delivery drone hovering at tile (`col`, `row`).
+    pub fn drone(col: i32, row: i32) -> Self {
+        let mut e = Self::seagull(col, row);
+        e.variant = Variant::Drone;
+        e
+    }
+
+    /// A slide-deck consultant at his stand at tile (`col`, `row`).
+    pub fn consultant(col: i32, row: i32) -> Self {
+        let mut e = Self::barista(col, row);
+        e.variant = Variant::Consultant;
         e
     }
 
@@ -769,6 +797,10 @@ impl Enemy {
                 let c = self.center();
                 let hand = Vec2::new(c.x + f32::from(self.facing) * 6.0, self.pos.y + 2.0);
                 let mut steps = crate::projectiles::lob_steps(self.aim.x - hand.x);
+                if kind == ProjKind::Slide {
+                    // A slide sails: a flatter, quicker arc than a latte's.
+                    steps = (steps * 3 / 4).max(24);
+                }
                 if kind == ProjKind::Anchor {
                     // Heavy and thrown hard: a flatter, faster arc than a latte's.
                     steps = (steps * 2 / 3).max(24);
@@ -2048,6 +2080,27 @@ mod tests {
             player_at(Vec2::new(lone.center().x + 100.0, lone.center().y)),
         );
         assert_eq!(lone.state, EnemyState::Charge);
+    }
+
+    #[test]
+    fn a_drone_whines_longer_than_a_crow_then_dives_fast() {
+        let (tell, speed) = Variant::Drone.dive();
+        assert_eq!((tell, speed), (drone::TELL, drone::DIVE_SPEED));
+        assert!(
+            tell > Variant::Crow.dive().0,
+            "a fairer tell than the crow's"
+        );
+        let d = Enemy::drone(5, 0);
+        assert_eq!(d.variant, Variant::Drone);
+        assert_eq!(d.kind, EnemyKind::Seagull, "a flyer on the gull machine");
+    }
+
+    #[test]
+    fn a_consultant_lobs_slides_and_everyone_else_unchanged() {
+        let c = Enemy::consultant(5, 0);
+        assert_eq!(c.kind, EnemyKind::Barista);
+        assert_eq!(c.thrown(), Some(ProjKind::Slide));
+        assert_eq!(Enemy::barista(5, 0).thrown(), Some(ProjKind::Latte));
     }
 
     #[test]

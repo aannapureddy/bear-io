@@ -67,6 +67,9 @@ pub struct RunStats {
 }
 
 /// Beans a Golden Bean is worth, on top of being a find.
+/// A standing desk's launch speed, px/s: about 120 px of height (a full jump clears 56).
+pub const SPRING_VELOCITY: f32 = 465.0;
+
 pub const GOLDEN_BEANS: u32 = 5;
 
 /// Most golden finds a level can hide (one bit each in the save).
@@ -183,6 +186,8 @@ impl World {
                 }
                 SpawnKind::Pajama => enemies.push(Enemy::sleepy(s.col, s.row, Variant::Pajama)),
                 SpawnKind::Crow => enemies.push(Enemy::crow(s.col, s.row)),
+                SpawnKind::Drone => enemies.push(Enemy::drone(s.col, s.row)),
+                SpawnKind::Consultant => enemies.push(Enemy::consultant(s.col, s.row)),
                 SpawnKind::TechBro => enemies.push(Enemy::techbro(s.col, s.row)),
                 SpawnKind::Barista => enemies.push(Enemy::barista(s.col, s.row)),
                 SpawnKind::Fishmonger => enemies.push(Enemy::fishmonger(s.col, s.row)),
@@ -215,6 +220,7 @@ impl World {
                 | SpawnKind::HintDuck
                 | SpawnKind::HintPound
                 | SpawnKind::HintGlide
+                | SpawnKind::Spring
                 | SpawnKind::Track
                 | SpawnKind::TideLeft
                 | SpawnKind::TideRight
@@ -1159,6 +1165,26 @@ impl World {
     ///
     /// Deterministic: the same starting `World` and `Input` always produce the
     /// same result and the same events.
+    /// A standing desk (`m`) springs whoever stands on it: a launch well past a full jump.
+    fn step_springs(&mut self, events: &mut Events) {
+        if !self.player.on_ground || self.player.vel.y < 0.0 {
+            return;
+        }
+        let b = self.player.aabb();
+        let t = crate::TILE as f32;
+        let launch = self.map.spawns().iter().any(|s| {
+            s.kind == SpawnKind::Spring
+                && b.right() > s.col as f32 * t
+                && b.x < (s.col + 1) as f32 * t
+                && (b.bottom() - (s.row + 1) as f32 * t).abs() < 0.5
+        });
+        if launch {
+            self.player.vel.y = -SPRING_VELOCITY;
+            self.player.on_ground = false;
+            events.push(Event::Spring);
+        }
+    }
+
     pub fn step(&mut self, input: &Input) -> Events {
         let mut events = Events::new();
         if let Some(left) = self.dead_timer {
@@ -1204,6 +1230,7 @@ impl World {
             if player.pound_landed {
                 self.pound_shockwave(&mut events);
             }
+            self.step_springs(&mut events);
             if player.binky_ended {
                 events.push(Event::BinkyEnded);
             }
@@ -1279,6 +1306,49 @@ mod tests {
             ea.iter().flatten().any(|e| *e == Event::Jump),
             "script should have jumped at least once"
         );
+    }
+
+    #[test]
+    fn a_standing_desk_springs_you_well_past_a_jump_and_only_when_you_stand_on_it() {
+        let level =
+            "..........\n..........\n..........\n..........\n..........\nS..m......\n##########\n";
+        let mut w = World::new(Tilemap::parse(level).unwrap(), Hero::Bear);
+        // Settle, then walk onto the desk.
+        for _ in 0..30 {
+            w.step(&Input::default());
+        }
+        let floor = w.player().pos.y;
+        let right = Input {
+            right: true,
+            ..Input::default()
+        };
+        let mut sprang = false;
+        let mut peak = floor;
+        for _ in 0..200 {
+            let ev = w.step(&right);
+            sprang |= ev.contains(&Event::Spring);
+            peak = peak.min(w.player().pos.y);
+            if w.player().pos.x > 8.0 * 16.0 {
+                break;
+            }
+        }
+        assert!(sprang, "stepping onto the desk springs you");
+        assert!(floor - peak > 100.0, "well past a jump: {}", floor - peak);
+        // Jumping over it never springs.
+        let mut w = World::new(Tilemap::parse(level).unwrap(), Hero::Bear);
+        for _ in 0..30 {
+            w.step(&Input::default());
+        }
+        let hop = Input {
+            right: true,
+            jump: true,
+            ..Input::default()
+        };
+        let mut any = false;
+        for _ in 0..24 {
+            any |= w.step(&hop).contains(&Event::Spring);
+        }
+        assert!(!any, "a jump is not standing on it");
     }
 
     #[test]

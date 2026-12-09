@@ -41,6 +41,9 @@
 //! | `J` `T` `B` `M` | junkie, tech-bro, barista, fishmonger (monger) |
 //! | `j` `k` `p` | Sleepy variants: a jogger, a caffeinated one, one in pajamas (long nap) |
 //! | `c`  | a crow: a seagull that dives sooner and faster |
+//! | `i`  | a delivery drone: hovers like a gull, whines, then zips down at you |
+//! | `n`  | a slide-deck consultant: a barista-style thrower that lobs slides |
+//! | `m`  | a standing desk: stand on it and it springs you high (no collision; sits on the floor) |
 //!
 //! Outside the grid: left/right are solid walls, above is open sky, below is open
 //! (falling out of the bottom is handled by the simulation).
@@ -88,6 +91,10 @@ pub enum SpawnKind {
     Rat,
     /// A staggered line of three rats.
     RatPack,
+    /// A delivery drone, a slide-deck consultant and a standing-desk spring.
+    Drone,
+    Consultant,
+    Spring,
     /// A swarm of three scooter tech-bros in a staggered line.
     TechSwarm,
     Junkie,
@@ -319,6 +326,9 @@ impl Tilemap {
                             'k' => SpawnKind::Caffeinated,
                             'p' => SpawnKind::Pajama,
                             'c' => SpawnKind::Crow,
+                            'i' => SpawnKind::Drone,
+                            'n' => SpawnKind::Consultant,
+                            'm' => SpawnKind::Spring,
                             'T' => SpawnKind::TechBro,
                             't' => SpawnKind::TechSwarm,
                             'B' => SpawnKind::Barista,
