@@ -540,6 +540,26 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
         }
     }
 
+    // Conveyor belts: a dark band over the floor with chevrons sliding along it.
+    for s in map
+        .spawns()
+        .iter()
+        .filter(|s| matches!(s.kind, SpawnKind::BeltRight | SpawnKind::BeltLeft))
+    {
+        let (x, y) = (s.col as f32 * t, (s.row + 1) as f32 * t);
+        let dir = if s.kind == SpawnKind::BeltRight {
+            1.0
+        } else {
+            -1.0
+        };
+        draw_rectangle(x, y - 3.0, t, 3.0, Color::new(0.16, 0.18, 0.22, 1.0));
+        let slide = ((world.tick() / 4) % 8) as f32;
+        for k in 0..2 {
+            let cx = x + ((k as f32 * 8.0 + dir * slide).rem_euclid(t));
+            draw_rectangle(cx, y - 2.0, 2.0, 1.0, Color::new(0.95, 0.80, 0.30, 1.0));
+        }
+    }
+
     // Standing desks: a bright top on a spring, a little taller than a floor tile's lip.
     for s in map.spawns().iter().filter(|s| s.kind == SpawnKind::Spring) {
         let (x, y) = (s.col as f32 * t, (s.row + 1) as f32 * t);

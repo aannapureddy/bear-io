@@ -67,6 +67,9 @@ pub struct RunStats {
 }
 
 /// Beans a Golden Bean is worth, on top of being a find.
+/// A conveyor belt's speed, px/s: a stroll's worth, so walking against it is a slog.
+pub const BELT_SPEED: f32 = 45.0;
+
 /// A standing desk's launch speed, px/s: about 120 px of height (a full jump clears 56).
 pub const SPRING_VELOCITY: f32 = 465.0;
 
@@ -221,6 +224,8 @@ impl World {
                 | SpawnKind::HintPound
                 | SpawnKind::HintGlide
                 | SpawnKind::Spring
+                | SpawnKind::BeltRight
+                | SpawnKind::BeltLeft
                 | SpawnKind::Track
                 | SpawnKind::TideLeft
                 | SpawnKind::TideRight
@@ -1121,11 +1126,35 @@ impl World {
                 let b = m.aabb(self.tick);
                 body.x < b.right() && body.right() > b.x && (body.bottom() - b.y).abs() <= 1.5
             });
-        let Some(m) = rider else { return };
+        let Some(m) = rider else {
+            self.carry_on_belt(body);
+            return;
+        };
         let (from, to) = (m.pos(self.tick), m.pos(self.tick + 1));
         let delta = Vec2::new(to.x - from.x, to.y - from.y);
         if delta.x != 0.0 || delta.y != 0.0 {
             let moved = move_and_collide(&self.map, body, delta);
+            self.player.pos = Vec2::new(moved.aabb.x, moved.aabb.y);
+        }
+    }
+
+    /// A conveyor belt (`}` right, `{` left, on the tile above the floor it moves) carries
+    /// whoever stands on it. Walking against it is slow, with it fast.
+    fn carry_on_belt(&mut self, body: Aabb) {
+        let t = TILE as f32;
+        let dir = self.map.spawns().iter().find_map(|s| {
+            let on = body.right() > s.col as f32 * t
+                && body.x < (s.col + 1) as f32 * t
+                && (body.bottom() - (s.row + 1) as f32 * t).abs() < 0.5;
+            match s.kind {
+                SpawnKind::BeltRight if on => Some(1.0),
+                SpawnKind::BeltLeft if on => Some(-1.0),
+                _ => None,
+            }
+        });
+        if let Some(d) = dir {
+            let moved =
+                move_and_collide(&self.map, body, Vec2::new(d * BELT_SPEED * crate::DT, 0.0));
             self.player.pos = Vec2::new(moved.aabb.x, moved.aabb.y);
         }
     }
@@ -1306,6 +1335,56 @@ mod tests {
             ea.iter().flatten().any(|e| *e == Event::Jump),
             "script should have jumped at least once"
         );
+    }
+
+    #[test]
+    fn a_conveyor_belt_carries_whoever_stands_on_it_and_only_them() {
+        let level = "..........\n..........\nS..}}}....\n##########\n";
+        let mut w = World::new(Tilemap::parse(level).unwrap(), Hero::Bear);
+        for _ in 0..30 {
+            w.step(&Input::default());
+        }
+        // Standing still on the floor before the belt: no drift.
+        let x0 = w.player().pos.x;
+        for _ in 0..30 {
+            w.step(&Input::default());
+        }
+        assert_eq!(w.player().pos.x, x0, "plain floor does not carry you");
+        // Walk onto the belt, stop, and it carries you on.
+        let right = Input {
+            right: true,
+            ..Input::default()
+        };
+        while w.player().pos.x < 3.0 * 16.0 + 2.0 {
+            w.step(&right);
+        }
+        for _ in 0..4 {
+            w.step(&Input::default());
+        }
+        let on = w.player().pos.x;
+        for _ in 0..60 {
+            w.step(&Input::default());
+        }
+        let drift = w.player().pos.x - on;
+        assert!(drift > 25.0, "carried a second's worth: {drift}");
+        // The same belt reversed carries you the other way.
+        let flipped = level.replace('}', "{");
+        let mut w = World::new(Tilemap::parse(&flipped).unwrap(), Hero::Bear);
+        for _ in 0..30 {
+            w.step(&Input::default());
+        }
+        let right_walk = Input {
+            right: true,
+            ..Input::default()
+        };
+        while w.player().pos.x < 4.0 * 16.0 {
+            w.step(&right_walk);
+        }
+        let on = w.player().pos.x;
+        for _ in 0..30 {
+            w.step(&Input::default());
+        }
+        assert!(w.player().pos.x < on, "a left belt carries you left");
     }
 
     #[test]
