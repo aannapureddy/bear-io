@@ -139,43 +139,23 @@ impl WorldArt {
     }
 }
 
-pub struct Sprites {
-    /// World art per theme, indexed by position in `Theme::ALL`.
-    art: [WorldArt; Theme::ALL.len()],
-    manifest: Manifest,
-    /// One per manifest sheet; `None` if the PNG is not embedded or fails to decode.
-    textures: Vec<Option<Texture2D>>,
-    /// `hero_clips[hero][tier][pose]`, resolved once.
+/// Every clip index the renderer looks up, resolved once from the manifest. Sized by the
+/// game's own lists, so a new enemy, boss or projectile kind can never index past an array
+/// (a fixed size once panicked the game at start-up).
+struct ClipTables {
     hero_clips: [[[Option<usize>; HeroPose::ALL.len()]; 3]; 3],
-    enemy_clips: [[Option<usize>; 14]; 10],
-    /// Per boss kind (octopus, geoduck, Rat King), per pose; a kind with no art of its
-    /// own uses the octopus's.
+    enemy_clips: [[Option<usize>; EnemyPose::ALL.len()]; ENEMY_KINDS.len()],
     boss_clips: [[Option<usize>; 7]; BossKind::ALL.len()],
     boss_own_art: [bool; BossKind::ALL.len()],
     item_clips: [Option<usize>; ITEM_KINDS.len()],
-    fx_clips: [Option<usize>; 14],
-    pub pig: Option<usize>,
-    pub gull: Option<usize>,
-    pub gull_fish: Option<usize>,
+    fx_clips: [Option<usize>; PROJ_KINDS.len()],
+    pig: Option<usize>,
+    gull: Option<usize>,
+    gull_fish: Option<usize>,
 }
 
-impl Sprites {
-    /// Never fails: a broken manifest or sheet just means greybox fallbacks.
-    pub fn load() -> Self {
-        let manifest = Manifest::parse(MANIFEST).unwrap_or_else(|e| {
-            eprintln!("sprites: {e}; using greybox art");
-            Manifest::default()
-        });
-        let textures = manifest
-            .sheets
-            .iter()
-            .map(|s| {
-                let bytes = SHEETS.iter().find(|(f, _)| *f == s.file)?.1;
-                let t = Texture2D::from_file_with_format(bytes, Some(ImageFormat::Png));
-                t.set_filter(FilterMode::Nearest);
-                Some(t)
-            })
-            .collect();
+impl ClipTables {
+    fn build(manifest: &Manifest) -> Self {
         let mut hero_clips = [[[None; HeroPose::ALL.len()]; 3]; 3];
         for (hi, hero) in Hero::ALL.iter().enumerate() {
             for (ti, tier) in TIERS.iter().enumerate() {
@@ -190,7 +170,7 @@ impl Sprites {
                 }
             }
         }
-        let mut enemy_clips = [[None; 14]; 10];
+        let mut enemy_clips = [[None; EnemyPose::ALL.len()]; ENEMY_KINDS.len()];
         for (ki, kind) in ENEMY_KINDS.iter().enumerate() {
             for (pi, pose) in EnemyPose::ALL.iter().enumerate() {
                 let name = format!("enemy.{}.{}", enemy_key(*kind), pose.key());
@@ -213,16 +193,78 @@ impl Sprites {
         for (i, k) in ITEM_KINDS.iter().enumerate() {
             item_clips[i] = manifest.anim_index(&format!("item.{}", item_key(*k)));
         }
-        let mut fx_clips = [None; 14];
+        let mut fx_clips = [None; PROJ_KINDS.len()];
         for (i, k) in PROJ_KINDS.iter().enumerate() {
             fx_clips[i] = manifest.anim_index(&format!("fx.{}", proj_key(*k)));
         }
-        let art = Theme::ALL.map(|t| WorldArt::resolve(&manifest, t));
         let (pig, gull, gull_fish) = (
             manifest.anim_index("decor.pig"),
             manifest.anim_index("decor.gull"),
             manifest.anim_index("decor.gull_fish"),
         );
+        Self {
+            hero_clips,
+            enemy_clips,
+            boss_clips,
+            boss_own_art,
+            item_clips,
+            fx_clips,
+            pig,
+            gull,
+            gull_fish,
+        }
+    }
+}
+
+pub struct Sprites {
+    /// World art per theme, indexed by position in `Theme::ALL`.
+    art: [WorldArt; Theme::ALL.len()],
+    manifest: Manifest,
+    /// One per manifest sheet; `None` if the PNG is not embedded or fails to decode.
+    textures: Vec<Option<Texture2D>>,
+    /// `hero_clips[hero][tier][pose]`, resolved once.
+    hero_clips: [[[Option<usize>; HeroPose::ALL.len()]; 3]; 3],
+    enemy_clips: [[Option<usize>; EnemyPose::ALL.len()]; ENEMY_KINDS.len()],
+    /// Per boss kind (octopus, geoduck, Rat King), per pose; a kind with no art of its
+    /// own uses the octopus's.
+    boss_clips: [[Option<usize>; 7]; BossKind::ALL.len()],
+    boss_own_art: [bool; BossKind::ALL.len()],
+    item_clips: [Option<usize>; ITEM_KINDS.len()],
+    fx_clips: [Option<usize>; PROJ_KINDS.len()],
+    pub pig: Option<usize>,
+    pub gull: Option<usize>,
+    pub gull_fish: Option<usize>,
+}
+
+impl Sprites {
+    /// Never fails: a broken manifest or sheet just means greybox fallbacks.
+    pub fn load() -> Self {
+        let manifest = Manifest::parse(MANIFEST).unwrap_or_else(|e| {
+            eprintln!("sprites: {e}; using greybox art");
+            Manifest::default()
+        });
+        let textures = manifest
+            .sheets
+            .iter()
+            .map(|s| {
+                let bytes = SHEETS.iter().find(|(f, _)| *f == s.file)?.1;
+                let t = Texture2D::from_file_with_format(bytes, Some(ImageFormat::Png));
+                t.set_filter(FilterMode::Nearest);
+                Some(t)
+            })
+            .collect();
+        let ClipTables {
+            hero_clips,
+            enemy_clips,
+            boss_clips,
+            boss_own_art,
+            item_clips,
+            fx_clips,
+            pig,
+            gull,
+            gull_fish,
+        } = ClipTables::build(&manifest);
+        let art = Theme::ALL.map(|t| WorldArt::resolve(&manifest, t));
         Self {
             art,
             manifest,
@@ -523,5 +565,29 @@ mod tests {
         let art = WorldArt::resolve(&m, Theme::Market);
         assert!(art.solid_top.is_some() && art.awning.is_some() && art.flag_on.is_some());
         assert!(art.bg_far.is_some() && art.bg_mid.is_some());
+    }
+
+    /// Building the clip tables from the real manifest must not panic for any enemy, boss or
+    /// projectile kind (it once did, at start-up, when kinds outgrew fixed array sizes), and
+    /// every kind should find its art.
+    #[test]
+    fn the_clip_tables_cover_every_kind_in_the_real_manifest() {
+        let m = Manifest::parse(include_str!("../../../assets/sprites/manifest.txt")).unwrap();
+        let t = ClipTables::build(&m);
+        for (ki, row) in t.enemy_clips.iter().enumerate() {
+            assert!(
+                row.iter().any(Option::is_some),
+                "enemy kind {ki} has no art"
+            );
+        }
+        assert!(
+            t.fx_clips.iter().all(Option::is_some),
+            "a projectile has no art"
+        );
+        assert!(
+            t.boss_own_art.iter().skip(1).all(|b| *b),
+            "a boss has no art of its own"
+        );
+        assert!(t.item_clips.iter().all(Option::is_some));
     }
 }
