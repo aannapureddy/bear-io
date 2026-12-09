@@ -141,9 +141,59 @@ fn variant_dye(v: bear_core::Variant) -> (f32, f32, f32) {
     }
 }
 
+/// The avalanche: a rolling wall of white snow from the left edge of the view to its front,
+/// with a ragged churning lip and spindrift ahead of it.
+fn draw_avalanche(world: &World) {
+    let Some(front) = world.avalanche().and_then(|a| a.front()) else {
+        return;
+    };
+    let cam = world.camera();
+    let tick = world.tick() as f32;
+    let left = cam.x - 4.0;
+    if front <= left {
+        return;
+    }
+    let (top, h) = (cam.y - 4.0, VIEW_H as f32 + 8.0);
+    draw_rectangle(
+        left,
+        top,
+        front - left,
+        h,
+        Color::new(0.92, 0.96, 1.0, 0.92),
+    );
+    // The lip: ragged billows that churn, in two shades.
+    let mut y = top;
+    let mut k = 0;
+    while y < top + h {
+        let bulge = 6.0 + 7.0 * ((tick * 0.12 + k as f32 * 1.7).sin() * 0.5 + 0.5);
+        draw_rectangle(
+            front - 1.0,
+            y,
+            bulge,
+            10.0,
+            Color::new(0.88, 0.94, 1.0, 0.92),
+        );
+        draw_rectangle(
+            front + bulge - 3.0,
+            y + 2.0,
+            3.0,
+            6.0,
+            Color::new(0.78, 0.88, 0.98, 0.7),
+        );
+        y += 10.0;
+        k += 1;
+    }
+    for i in 0..14 {
+        let sx = front + 6.0 + ((tick * 1.6 + i as f32 * 23.0) % 40.0);
+        let sy = top + ((i as f32 * 37.0 + tick * 0.7) % h);
+        draw_rectangle(sx, sy, 2.0, 1.0, Color::new(1.0, 1.0, 1.0, 0.6));
+    }
+}
+
 pub fn draw_world(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme) {
     draw_world_lit(world, sprites, look, theme);
     draw_water(world);
+    draw_avalanche(world);
     if let Some(u) = theme.underground_row() {
         draw_darkness(world, u);
     }
@@ -537,6 +587,36 @@ fn draw_world_lit(world: &World, sprites: &Sprites, look: HeroLook, theme: Theme
                     px(10.0 - k, 2.0 + k, 1.0, 1.0, BLACK);
                 }
             }
+        }
+    }
+
+    // Loose boulders: a rock perched on a cliff lip that shakes before it lets go.
+    for s in map
+        .spawns()
+        .iter()
+        .filter(|s| s.kind == SpawnKind::Rockfall)
+    {
+        let (x, y) = (s.col as f32 * t, s.row as f32 * t);
+        let shake = match world.rock_tell(s.col, s.row) {
+            Some(p) => ((world.tick() % 4) as f32 - 1.5) * (0.5 + p),
+            None => 0.0,
+        };
+        draw_rectangle(x + 1.0, y, 14.0, 3.0, Color::new(0.42, 0.40, 0.48, 1.0));
+        if world.rock_tell(s.col, s.row).is_some() {
+            draw_rectangle(
+                x + 4.0 + shake,
+                y + 3.0,
+                8.0,
+                8.0,
+                Color::new(0.50, 0.48, 0.56, 1.0),
+            );
+            draw_rectangle(
+                x + 5.0 + shake,
+                y + 4.0,
+                3.0,
+                2.0,
+                Color::new(0.68, 0.66, 0.74, 1.0),
+            );
         }
     }
 

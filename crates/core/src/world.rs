@@ -71,6 +71,54 @@ pub struct RunStats {
 /// not enough to stop you walking into it.
 pub const GUST_SPEED: f32 = 40.0;
 
+/// The avalanche's speed, px/s: well under a walk (100), so a clean run stays ahead and a
+/// stumble does not instantly end it.
+pub const AVALANCHE_SPEED: f32 = 68.0;
+/// How far behind the player the wall starts when it is triggered, px.
+pub const AVALANCHE_LEAD: f32 = 208.0;
+/// A rockfall's whole cycle, steps (2.5 s), and how long its boulder shakes first.
+pub const ROCK_CYCLE: u64 = 150;
+pub const ROCK_TELL: u64 = 45;
+
+/// A scrolling wall of snow chasing the player along a stretch of the level: touch it (be
+/// behind its front) and you are buried.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Avalanche {
+    /// Where the run starts and ends, px (the two marker columns' left edges).
+    from: f32,
+    to: f32,
+    /// The front's x while the wall is moving; `None` before it starts and after the run.
+    front: Option<f32>,
+    /// The run is over (the player got clear): it never starts again.
+    cleared: bool,
+}
+
+impl Avalanche {
+    fn from_map(map: &Tilemap) -> Option<Self> {
+        let mut cols: Vec<i32> = map
+            .spawns()
+            .iter()
+            .filter(|s| s.kind == SpawnKind::Avalanche)
+            .map(|s| s.col)
+            .collect();
+        cols.sort_unstable();
+        match cols[..] {
+            [a, b] => Some(Self {
+                from: a as f32 * TILE as f32,
+                to: b as f32 * TILE as f32,
+                front: None,
+                cleared: false,
+            }),
+            _ => None,
+        }
+    }
+
+    /// The front of the wall while it is moving, px.
+    pub fn front(&self) -> Option<f32> {
+        self.front
+    }
+}
+
 /// A conveyor belt's speed, px/s: a stroll's worth, so walking against it is a slog.
 pub const BELT_SPEED: f32 = 45.0;
 
@@ -129,6 +177,8 @@ pub struct World {
     enemies: Vec<Enemy>,
     /// Lock chambers whose water rises and falls, and the gates that open in turns.
     tides: Vec<crate::lockworks::Tide>,
+    /// The avalanche run, if the level has one (two `A` markers).
+    avalanche: Option<Avalanche>,
     gates: Vec<(i32, i32)>,
     /// Every enemy as the level placed it: dying brings them all back.
     initial_enemies: Vec<Enemy>,
@@ -233,6 +283,8 @@ impl World {
                 | SpawnKind::Ice
                 | SpawnKind::GustLeft
                 | SpawnKind::GustRight
+                | SpawnKind::Avalanche
+                | SpawnKind::Rockfall
                 | SpawnKind::Track
                 | SpawnKind::TideLeft
                 | SpawnKind::TideRight
@@ -242,12 +294,14 @@ impl World {
             }
         }
         let tides = crate::lockworks::Tide::all(&map);
+        let avalanche = Avalanche::from_map(&map);
         let gates = (0..map.height() as i32)
             .flat_map(|r| (0..map.width() as i32).map(move |c| (c, r)))
             .filter(|&(c, r)| map.tile_at(c, r) == Tile::Gate)
             .collect();
         let mut world = Self {
             tides,
+            avalanche,
             gates,
             hero,
             tick: 0,
@@ -1147,6 +1201,68 @@ impl World {
     }
 
     /// Ice underfoot and wind gusts around the player (the Mountain's weather).
+    /// Advance the avalanche and bury whoever is behind its front.
+    fn step_avalanche(&mut self, events: &mut Events) {
+        let Some(av) = &mut self.avalanche else {
+            return;
+        };
+        if av.cleared {
+            return;
+        }
+        let body = self.player.aabb();
+        match av.front {
+            None if body.x >= av.from && body.x < av.to => {
+                av.front = Some(body.x - AVALANCHE_LEAD);
+            }
+            Some(front) => {
+                if body.x >= av.to {
+                    av.front = None;
+                    av.cleared = true;
+                    return;
+                }
+                let front = front + AVALANCHE_SPEED * crate::DT;
+                av.front = Some(front);
+                if body.x < front && !self.is_dead() {
+                    let frames = self.tuning.pit_respawn_frames;
+                    self.die(events, frames);
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// Release a boulder from every rockfall marker whose cycle comes round.
+    fn step_rockfalls(&mut self) {
+        let t = TILE as f32;
+        for s in self.map.spawns() {
+            if s.kind != SpawnKind::Rockfall {
+                continue;
+            }
+            let offset = (s.col as u64 * 31 + s.row as u64 * 17) % ROCK_CYCLE;
+            if (self.tick + offset) % ROCK_CYCLE == 0 {
+                self.projectiles.push(Projectile::new(
+                    crate::ProjKind::Rock,
+                    Vec2::new((s.col as f32 + 0.5) * t, (s.row as f32 + 1.0) * t - 6.0),
+                    Vec2::default(),
+                ));
+            }
+        }
+    }
+
+    /// How far through its shake the rockfall at (`col`, `row`) is (0 to 1), or `None` when it
+    /// is at rest: for the renderer.
+    pub fn rock_tell(&self, col: i32, row: i32) -> Option<f32> {
+        let offset = (col as u64 * 31 + row as u64 * 17) % ROCK_CYCLE;
+        let phase = (self.tick + offset) % ROCK_CYCLE;
+        (phase >= ROCK_CYCLE - ROCK_TELL)
+            .then(|| (phase - (ROCK_CYCLE - ROCK_TELL)) as f32 / ROCK_TELL as f32)
+    }
+
+    /// The avalanche, if this level has one.
+    pub fn avalanche(&self) -> Option<&Avalanche> {
+        self.avalanche.as_ref()
+    }
+
     fn apply_weather(&mut self) {
         let t = TILE as f32;
         let body = self.player.aabb();
@@ -1222,6 +1338,15 @@ impl World {
             self.camera
                 .lock_left_now(door.col as f32 * TILE as f32, self.map.pixel_size());
         }
+        if let Some(av) = &mut self.avalanche {
+            // A respawn inside the run starts the wall afresh behind the player.
+            av.front = None;
+            let x = self.player.pos.x;
+            av.cleared = x >= av.to;
+            if !av.cleared && x >= av.from && x < av.to {
+                av.front = Some(x - AVALANCHE_LEAD);
+            }
+        }
         self.dead_timer = None;
         events.push(Event::Respawn);
     }
@@ -1296,6 +1421,8 @@ impl World {
                 self.pound_shockwave(&mut events);
             }
             self.step_springs(&mut events);
+            self.step_rockfalls();
+            self.step_avalanche(&mut events);
             if player.binky_ended {
                 events.push(Event::BinkyEnded);
             }
@@ -1371,6 +1498,90 @@ mod tests {
             ea.iter().flatten().any(|e| *e == Event::Jump),
             "script should have jumped at least once"
         );
+    }
+
+    #[test]
+    fn an_avalanche_starts_when_you_cross_its_marker_and_buries_a_player_who_stands_still() {
+        // The run is columns 8 to 40; the player starts left of it, the floor is long.
+        let level = format!(
+            "{}\nS{}\n{}\n",
+            ".".repeat(60),
+            ".".repeat(59),
+            "#".repeat(60)
+        );
+        let mut row: Vec<char> = level.lines().nth(1).unwrap().chars().collect();
+        row[8] = 'A';
+        row[40] = 'A';
+        let level = level.replace(
+            level.lines().nth(1).unwrap(),
+            &row.iter().collect::<String>(),
+        );
+        let right = Input {
+            right: true,
+            ..Input::default()
+        };
+        let mut w = World::new(Tilemap::parse(&level).unwrap(), Hero::Bear);
+        assert!(w.avalanche().is_some());
+        for _ in 0..20 {
+            w.step(&Input::default());
+        }
+        assert!(w.avalanche().unwrap().front().is_none(), "not started yet");
+        // Run in and stop: the wall comes up from behind and buries us.
+        while w.avalanche().unwrap().front().is_none() {
+            w.step(&right);
+        }
+        let mut died = false;
+        for _ in 0..400 {
+            if w.step(&Input::default()).contains(&Event::Died) {
+                died = true;
+                break;
+            }
+        }
+        assert!(died, "standing still in an avalanche run is fatal");
+        // A runner outpaces it and is clear at the far marker.
+        let mut w = World::new(Tilemap::parse(&level).unwrap(), Hero::Bear);
+        for _ in 0..600 {
+            let ev = w.step(&right);
+            assert!(
+                !ev.contains(&Event::Died),
+                "running keeps ahead of the wall"
+            );
+            if w.player().pos.x > 41.0 * 16.0 {
+                break;
+            }
+        }
+        assert!(w.player().pos.x > 41.0 * 16.0);
+        assert!(w.avalanche().unwrap().front().is_none(), "the run is over");
+    }
+
+    #[test]
+    fn a_rockfall_shakes_then_drops_a_boulder_every_cycle_that_hurts_and_falls() {
+        let level = "..o.......\n..........\n..........\nS.........\n##########\n";
+        let mut w = World::new(Tilemap::parse(level).unwrap(), Hero::Bear);
+        let mut dropped = Vec::new();
+        for _ in 0..(ROCK_CYCLE * 3) {
+            w.step(&Input::default());
+            if w.projectiles()
+                .iter()
+                .any(|p| p.kind == crate::ProjKind::Rock)
+                && dropped.last() != Some(&w.tick())
+            {
+                dropped.push(w.tick());
+            }
+        }
+        assert!(!dropped.is_empty(), "boulders fall");
+        assert_eq!(crate::ProjKind::Rock.effect(), crate::Effect::Hurt);
+        // It shakes for the last ROCK_TELL steps of every cycle, and only then.
+        let tells = (0..ROCK_CYCLE)
+            .filter(|&t| {
+                let mut w = World::new(Tilemap::parse(level).unwrap(), Hero::Bear);
+                for _ in 0..t {
+                    w.step(&Input::default());
+                }
+                w.rock_tell(2, 0).is_some()
+            })
+            .count() as u64;
+        assert_eq!(tells, ROCK_TELL);
     }
 
     #[test]

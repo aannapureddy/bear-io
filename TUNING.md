@@ -268,3 +268,8 @@ Bot proof: `the_tech_ceo_can_be_beaten_by_every_hero_without_a_scratch` (about 1
 
 - **Ice** (`I`): placed on the empty tile above the floor it makes slippery. While you stand on it, acceleration is 35% of normal and friction 12%: slow to get going, a long slide to stop (about 3x the distance of plain floor). Jumping is unaffected (you only have poor grip while grounded on it).
 - **Wind gusts** (`)` right, `(` left): a block of gust tiles pushes whoever is inside them 40 px/s sideways, in the air or on the ground. Enough to drift you off a jump or hurry you along a ledge, never enough to stop you walking into it. Drawn as pale streaks racing the way it blows.
+
+## Avalanche chase and rockfalls (Mt. Rainier)
+
+- **Avalanche** (`A`, exactly two in a level): cross the first and a wall of snow starts 208 px behind you, rolling right at 68 px/s (a walk is 100). Be behind its front and you are buried (a quick respawn, like a pit). Cross the second marker and you are clear. Dying inside the run restarts the wall behind the new spot; a checkpoint before the run restarts the whole run.
+- **Rockfall** (`o`): a boulder on a cliff lip. Every 150 steps (2.5 s; each marker offset so neighbours are not in step) it shakes for 45 steps, then lets go and falls straight down at 600 px/s^2, hurting on touch and breaking on the first thing it hits. Place one in an empty tile above a ledge: it falls to the floor below it.

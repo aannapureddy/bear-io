@@ -1116,6 +1116,47 @@ mod tests {
         }
     }
 
+    /// A run of 100 tiles with an avalanche chasing from column 10 to 90, two pits to jump and
+    /// a rockfall to time: the bot must stay ahead of the wall and dodge the boulders.
+    #[test]
+    #[ignore = "slow in debug; run with `make playthrough`"]
+    fn the_bot_outruns_an_avalanche_and_dodges_rockfalls() {
+        let mut top = vec!['.'; 100];
+        let mut mid = vec!['.'; 100];
+        let mut floor = vec!['#'; 100];
+        let mut under = vec!['#'; 100];
+        top[40] = 'o';
+        top[70] = 'o';
+        mid[3] = 'S';
+        mid[10] = 'A';
+        mid[90] = 'A';
+        for c in [30, 31, 60, 61, 62] {
+            floor[c] = '.';
+            under[c] = '~';
+        }
+        let rows: Vec<String> = (0..8)
+            .map(|_| ".".repeat(100))
+            .chain([
+                top.iter().collect::<String>(),
+                mid.iter().collect::<String>(),
+                floor.iter().collect::<String>(),
+                under.iter().collect::<String>(),
+            ])
+            .collect();
+        let map = Tilemap::parse(&rows.join("\n")).expect("avalanche level");
+        for hero in [Hero::Murpin, Hero::Spawn, Hero::Bear] {
+            let start = World::new(map.clone(), hero);
+            let cfg = Search {
+                width: 400,
+                max_generations: 1500,
+                ..Search::default()
+            };
+            let run = find_run(start, reached_col(96), &cfg)
+                .unwrap_or_else(|| panic!("{hero:?} cannot outrun the avalanche"));
+            println!("Avalanche, {hero:?}: {:.1} s", secs(run.frames));
+        }
+    }
+
     // ---- Level 6: Bellevue
 
     fn bellevue() -> Tilemap {
