@@ -1081,7 +1081,13 @@ mod tests {
     /// Solve a whole level, start to boss, by chaining the legs: each starts where the last
     /// ended. A leg that fails is retried with a wider search before giving up.
     fn solve_level(level: crate::LevelId, hero: Hero) -> Vec<Move> {
-        let mut world = World::new(Tilemap::parse(level.source()).unwrap(), hero);
+        let world = World::new(Tilemap::parse(level.source()).unwrap(), hero);
+        solve_level_from(world, level, hero)
+    }
+
+    /// [`solve_level`] from a world of the caller's making (one with the power-ups taken out,
+    /// say).
+    fn solve_level_from(mut world: World, level: crate::LevelId, hero: Hero) -> Vec<Move> {
         let mut plan = Vec::new();
         for (i, leg) in legs(level).into_iter().enumerate() {
             let widths: &[usize] = if matches!(leg, Leg::Boss | Leg::Waves) {
@@ -1126,6 +1132,198 @@ mod tests {
             world = run.world;
         }
         plan
+    }
+
+    // ---- Every bean, as the plain small hero
+
+    /// The beans a level lays out: (kind, tile column, row) in map order.
+    fn bean_spots(map: &Tilemap) -> Vec<(crate::ItemKind, i32, i32)> {
+        map.spawns()
+            .iter()
+            .filter_map(|s| match s.kind {
+                crate::SpawnKind::Bean => Some((crate::ItemKind::Bean, s.col, s.row)),
+                crate::SpawnKind::GoldenBean => Some((crate::ItemKind::GoldenBean, s.col, s.row)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Is the bean laid out at tile (`col`, `row`) still there to be picked up?
+    fn bean_is_there(w: &World, col: i32, row: i32) -> bool {
+        let t = TILE as f32;
+        let probe = crate::items::Item::placed(crate::ItemKind::Bean, col, row).pos;
+        w.items().iter().any(|i| {
+            matches!(i.kind, crate::ItemKind::Bean | crate::ItemKind::GoldenBean)
+                && (i.pos.x - probe.x).abs() < t / 4.0
+                && (i.pos.y - probe.y).abs() < t / 4.0
+        })
+    }
+
+    /// Does the bot get every bean and golden bean of `level` as `hero`, with no power-ups at
+    /// all? First it beats the whole level the way the demo does (picking up whatever lies on
+    /// its way), then every bean it did not happen to pass is hunted from the route: a search
+    /// from the last few points of the route before it, ranked by how far right the bot is and
+    /// then by how close to the bean. Returns the beans nobody could reach.
+    fn unreachable_beans(
+        level: crate::LevelId,
+        hero: Hero,
+        keep_umbrella: bool,
+    ) -> Vec<(i32, i32)> {
+        let map = Tilemap::parse(level.source()).unwrap();
+        let fresh = || {
+            let mut w = World::new(map.clone(), hero);
+            w.strip_powerups_for_test(keep_umbrella);
+            w
+        };
+        let plan = solve_level_from(fresh(), level, hero);
+
+        // Replay the route, keeping a snapshot every few blocks.
+        let mut w = fresh();
+        let mut snaps: Vec<World> = vec![w.clone()];
+        for (i, mv) in plan.iter().enumerate() {
+            for f in 0..BLOCK {
+                w.step(&mv.input(f));
+            }
+            if i % 3 == 2 {
+                snaps.push(w.clone());
+            }
+        }
+        snaps.push(w.clone());
+
+        let spots = bean_spots(&map);
+        let t = TILE as f32;
+        let mut missed = Vec::new();
+        let (mut on_route, mut hunted) = (0, 0);
+        for &(kind, col, row) in &spots {
+            if !bean_is_there(&w, col, row) {
+                on_route += 1;
+                continue;
+            }
+            let (bx, by) = ((col as f32 + 0.5) * t, (row as f32 + 0.5) * t);
+            // Where to start the hunt: first the last few points of the route that are not
+            // past the bean (a little slack for beans hung high above the path), nearest
+            // first; then, for a bean the route only reaches round the back (a hall that is
+            // entered from below), the points of the route nearest to it, wherever they are.
+            let mut before: Vec<&World> = snaps
+                .iter()
+                .filter(|s| s.player().pos.x <= bx + 2.0 * t && bean_is_there(s, col, row))
+                .collect();
+            before.reverse();
+            let dist = |w: &World| {
+                let p = w.player().pos;
+                (p.x - bx).powi(2) + (p.y - by).powi(2)
+            };
+            let mut nearest: Vec<&World> = snaps
+                .iter()
+                .filter(|s| bean_is_there(s, col, row))
+                .collect();
+            nearest.sort_by(|a, b| dist(a).total_cmp(&dist(b)));
+            // And a spread of the route's points within a couple of screens of it, for a bean
+            // behind a loop (a hall entered from below).
+            let around: Vec<&World> = snaps
+                .iter()
+                .filter(|s| (s.player().pos.x - bx).abs() <= 24.0 * t && bean_is_there(s, col, row))
+                .collect();
+            let step = (around.len() / 8).max(1);
+            let starts: Vec<&World> = before
+                .into_iter()
+                .take(4)
+                .chain(nearest.into_iter().take(6))
+                .chain(around.into_iter().step_by(step))
+                .collect();
+            let near_score = move |w: &World| {
+                let p = w.player().pos;
+                -((p.x - bx).powi(2) + (p.y - by).powi(2))
+            };
+            let mut got = false;
+            'tries: for start in starts {
+                for width in [100usize, 250] {
+                    let cfg = Search {
+                        width,
+                        max_generations: 300,
+                        moves: ALL_MOVES,
+                        ..Search::default()
+                    };
+                    let goal = |w: &World| !bean_is_there(w, col, row);
+                    if find_run(start.clone(), goal, &cfg).is_some()
+                        || find_run_scored(start.clone(), goal, near_score, &cfg).is_some()
+                    {
+                        got = true;
+                        break 'tries;
+                    }
+                }
+            }
+            if got {
+                hunted += 1;
+            } else {
+                missed.push((col, row));
+                let _ = kind;
+            }
+        }
+        println!(
+            "  {level:?} / {hero:?}: {} beans: {on_route} on the route, {hunted} hunted down, \
+             {} out of reach {missed:?}",
+            spots.len(),
+            missed.len()
+        );
+        missed
+    }
+
+    fn every_bean_without_powers(level: crate::LevelId, keep_umbrella: bool) {
+        // The three heroes are independent: one thread each.
+        let results: Vec<(Hero, Vec<(i32, i32)>)> = std::thread::scope(|scope| {
+            let handles: Vec<_> = Hero::ALL
+                .iter()
+                .map(|&hero| {
+                    scope.spawn(move || (hero, unreachable_beans(level, hero, keep_umbrella)))
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        let all: Vec<_> = results.into_iter().filter(|(_, m)| !m.is_empty()).collect();
+        assert!(all.is_empty(), "{level:?}: beans out of reach: {all:?}");
+    }
+
+    #[test]
+    #[ignore = "slow; run with `make playthrough`"]
+    fn every_bean_in_market_is_reachable_without_powers() {
+        every_bean_without_powers(crate::LevelId::Market, true);
+    }
+
+    #[test]
+    #[ignore = "slow; run with `make playthrough`"]
+    fn every_bean_in_docks_is_reachable_without_powers() {
+        every_bean_without_powers(crate::LevelId::Docks, true);
+    }
+
+    #[test]
+    #[ignore = "slow; run with `make playthrough`"]
+    fn every_bean_in_square_is_reachable_without_powers() {
+        every_bean_without_powers(crate::LevelId::Square, true);
+    }
+
+    #[test]
+    #[ignore = "slow; run with `make playthrough`"]
+    fn every_bean_in_hill_is_reachable_without_powers() {
+        every_bean_without_powers(crate::LevelId::Hill, false);
+    }
+
+    #[test]
+    #[ignore = "slow; run with `make playthrough`"]
+    fn every_bean_in_locks_is_reachable_without_powers() {
+        every_bean_without_powers(crate::LevelId::Locks, false);
+    }
+
+    #[test]
+    #[ignore = "slow; run with `make playthrough`"]
+    fn every_bean_in_bellevue_is_reachable_without_powers() {
+        every_bean_without_powers(crate::LevelId::Bellevue, false);
+    }
+
+    #[test]
+    #[ignore = "slow; run with `make playthrough`"]
+    fn every_bean_in_rainier_is_reachable_without_powers() {
+        every_bean_without_powers(crate::LevelId::Rainier, false);
     }
 
     /// Record the demos into `assets/demos/` (`make demos`). `DEMO_ONLY=docks` or

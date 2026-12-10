@@ -478,6 +478,24 @@ impl World {
         &mut self.player
     }
 
+    /// Tests: take every power-up out of the level (the ones lying about, what the crates hold
+    /// and the boss's Durpin), so a bot has to manage as the plain small hero. The Umbrella can
+    /// be kept, since a few acts are built around it.
+    #[cfg(test)]
+    pub(crate) fn strip_powerups_for_test(&mut self, keep_umbrella: bool) {
+        let keep = |k: ItemKind| {
+            matches!(k, ItemKind::Bean | ItemKind::GoldenBean)
+                || (keep_umbrella && k == ItemKind::Umbrella)
+        };
+        self.items.retain(|i| keep(i.kind));
+        for c in &mut self.crates {
+            if !keep(c.content) {
+                c.content = ItemKind::Bean;
+            }
+        }
+        self.durpin_drop = None;
+    }
+
     /// True between dying and respawning.
     pub fn is_dead(&self) -> bool {
         self.dead_timer.is_some()

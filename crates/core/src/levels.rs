@@ -341,9 +341,9 @@ mod tests {
     }
 
     /// Is the find at (`col`, `row`) reachable? In the open level that means a hero can jump to
-    /// it. A find in a small sealed nook (up to 60 cells) needs a secret wall that a hero can
-    /// get to from outside: standing beside it to dash through, or on top of it to
-    /// ground-pound down.
+    /// it. A find in a small sealed nook (up to 60 cells) needs a secret wall that EVERY hero
+    /// can open: only Bear dashes, so the wall must have open air above it, where any hero can
+    /// land on it and ground-pound down.
     fn find_is_reachable(map: &Tilemap, col: i32, row: i32) -> bool {
         let open = |c: i32, r: i32| {
             !matches!(
@@ -373,10 +373,11 @@ mod tests {
         }
         seen.iter().any(|&(c, r)| {
             [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dc, dr)| {
-                map.tile_at(c + dc, r + dr) == Tile::Secret
-                    && open(c + 2 * dc, r + 2 * dr)
-                    && !seen.contains(&(c + 2 * dc, r + 2 * dr))
-                    && can_touch(map, c + 2 * dc, r + 2 * dr)
+                let (wc, wr) = (c + dc, r + dr);
+                map.tile_at(wc, wr) == Tile::Secret
+                    && open(wc, wr - 1)
+                    && !seen.contains(&(wc, wr - 1))
+                    && can_touch(map, wc, wr - 1)
             })
         })
     }
@@ -462,12 +463,20 @@ mod tests {
         let plain = Tilemap::parse("S....#g#\n########\n########").unwrap();
         let (c, r) = g(&plain);
         assert!(!find_is_reachable(&plain, c, r), "no way in");
-        // A secret wall beside it, reachable from the corridor, lets a dash in.
-        let side = Tilemap::parse("S.....sg#\n#########\n#########").unwrap();
-        let (c, r) = g(&side);
+        // A hut whose roof covers its secret wall can only be opened by a dash: that is Bear's
+        // alone, so it does not count.
+        let closed = Tilemap::parse("S........\n.....###.\n.....#gs.\n#########").unwrap();
+        let (c, r) = g(&closed);
         assert!(
-            find_is_reachable(&side, c, r),
-            "dash through the secret wall"
+            !find_is_reachable(&closed, c, r),
+            "only a dash opens a wall with a roof over it"
+        );
+        // With open air above the wall, any hero can land on it and ground-pound through.
+        let open = Tilemap::parse("S........\n.....##..\n.....#gs.\n#########").unwrap();
+        let (c, r) = g(&open);
+        assert!(
+            find_is_reachable(&open, c, r),
+            "pound through the secret wall"
         );
         // A secret floor under a standable cell lets a pound in from above.
         let below = Tilemap::parse("S....\n.....\n.....\n#sss#\n#g.g#\n#####").unwrap();
