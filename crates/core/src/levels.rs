@@ -493,6 +493,48 @@ mod tests {
         );
     }
 
+    /// Each new move is shown on a keycap just before the level first needs it, once per
+    /// control per level: duck where a tunnel is one tile high, ground-pound over a hatch, glide
+    /// after an Umbrella that a pit is built around.
+    #[test]
+    fn the_new_moves_are_taught_where_the_levels_first_need_them() {
+        let count = |id: LevelId, kind: SpawnKind| {
+            Tilemap::parse(id.source())
+                .unwrap()
+                .spawns()
+                .iter()
+                .filter(|s| s.kind == kind)
+                .count()
+        };
+        for (id, duck, pound, glide) in [
+            (LevelId::Market, 1, 0, 1),
+            (LevelId::Docks, 0, 1, 1),
+            (LevelId::Square, 1, 0, 1),
+        ] {
+            assert_eq!(count(id, SpawnKind::HintDuck), duck, "{id:?}: duck keycaps");
+            assert_eq!(
+                count(id, SpawnKind::HintPound),
+                pound,
+                "{id:?}: pound keycaps"
+            );
+            assert_eq!(
+                count(id, SpawnKind::HintGlide),
+                glide,
+                "{id:?}: glide keycaps"
+            );
+        }
+        // Never more than one sign per control in a level.
+        for id in LevelId::ALL {
+            for kind in [
+                SpawnKind::HintDuck,
+                SpawnKind::HintPound,
+                SpawnKind::HintGlide,
+            ] {
+                assert!(count(id, kind) <= 1, "{id:?}: two signs for one control");
+            }
+        }
+    }
+
     #[test]
     fn the_reachability_check_rejects_a_find_too_high_to_jump_to() {
         // A bean three tiles up is within a jump; one five tiles up is not.
