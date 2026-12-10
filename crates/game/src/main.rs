@@ -5,6 +5,8 @@ mod map;
 mod options;
 mod render;
 mod screens;
+#[cfg(not(target_arch = "wasm32"))]
+mod smoke;
 mod sprites;
 mod storage;
 mod view;
@@ -27,6 +29,18 @@ fn level_source(level: LevelId) -> &'static str {
         return GREYBOX;
     }
     level.source()
+}
+
+/// Is this a native smoke run (`make smoke`)? It plays the bot at speed.
+fn smoke_on() -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        smoke::active()
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        false
+    }
 }
 
 fn window_conf() -> Conf {
@@ -169,7 +183,9 @@ impl Game {
         self.latch = self.latch.merge(now);
         // Fixed 60 Hz simulation, independent of the display refresh rate.
         // Watching the bot: hold F to fast-forward.
-        let speed = if self.demo.is_some() && (is_key_down(KeyCode::F) || devices::fast_forward()) {
+        let speed = if self.demo.is_some()
+            && (is_key_down(KeyCode::F) || devices::fast_forward() || smoke_on())
+        {
             4.0
         } else {
             1.0
@@ -224,7 +240,7 @@ async fn main() {
     let mut audio = audio::Audio::new();
     // Debug: open every level on the map (F5 with the overlay on, or BEARIO_UNLOCK=1 natively).
     #[cfg(not(target_arch = "wasm32"))]
-    let mut unlock_all = std::env::var("BEARIO_UNLOCK").is_ok();
+    let mut unlock_all = std::env::var("BEARIO_UNLOCK").is_ok() || smoke::active();
     #[cfg(target_arch = "wasm32")]
     let mut unlock_all = false;
     // When the player last pressed N on the title (a second press within a few seconds starts
@@ -238,6 +254,23 @@ async fn main() {
     let mut visits: u32 = 0;
     // A short on-screen message (the effects switch) and the frames left to show it.
     let mut notice: (String, u16) = (String::new(), 0);
+    // A smoke run goes straight into the bot's run of one level (or through the menus).
+    #[cfg(not(target_arch = "wasm32"))]
+    let mut smoke = smoke::Smoke::from_env();
+    #[cfg(not(target_arch = "wasm32"))]
+    let mut smoke_frame = 0u64;
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(smoke::Smoke {
+        plan: smoke::Plan::Level(level, hero),
+        ..
+    }) = &smoke
+    {
+        flow.hero = *hero;
+        flow.level = *level;
+        flow.screen = Screen::Playing;
+        flow.demo = true;
+        game = Some(Game::new_demo(*hero, *level));
+    }
 
     loop {
         if is_key_pressed(KeyCode::F1) || is_key_pressed(KeyCode::GraveAccent) {
@@ -517,6 +550,56 @@ async fn main() {
             screens::draw_toast(&notice.0);
         } else if let Some(text) = audio.toast() {
             screens::draw_toast(&text);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(s) = smoke.as_mut() {
+            smoke_frame += 1;
+            if get_time() > 600.0 {
+                eprintln!("SMOKE FAILED: still running after ten minutes");
+                std::process::exit(2);
+            }
+            match s.plan {
+                smoke::Plan::Level(level, hero) => match game.as_ref() {
+                    Some(g) => {
+                        let total = g.demo.as_ref().map_or(0, |d| d.ticks());
+                        if flow.screen == Screen::Playing && s.due(g.world.tick(), total) {
+                            s.shoot(
+                                &format!("{}_{}", level.slug(), format!("{hero:?}").to_lowercase()),
+                                total,
+                            );
+                        }
+                    }
+                    None => {
+                        println!(
+                            "SMOKE ok: {} / {hero:?}, {} pictures in {}",
+                            level.slug(),
+                            s.taken(),
+                            s.dir()
+                        );
+                        std::process::exit(0);
+                    }
+                },
+                smoke::Plan::Screens => match smoke_frame {
+                    40 => {
+                        s.snap("title");
+                        flow.screen = Screen::CharSelect;
+                    }
+                    80 => {
+                        s.snap("hero");
+                        flow.screen = Screen::Map;
+                    }
+                    200 => {
+                        s.snap("map");
+                        flow.show_ending();
+                    }
+                    600 => {
+                        s.snap("ending");
+                        println!("SMOKE ok: menus, {} pictures in {}", s.taken(), s.dir());
+                        std::process::exit(0);
+                    }
+                    _ => {}
+                },
+            }
         }
         next_frame().await;
     }

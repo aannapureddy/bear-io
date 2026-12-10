@@ -148,6 +148,11 @@ impl Demo {
         self.moves.len() as u64 * BLOCK
     }
 
+    /// How many simulation steps the recording lasts.
+    pub fn ticks(&self) -> u64 {
+        self.moves.len() as u64 * BLOCK
+    }
+
     /// Has the recording run out at `tick`?
     pub fn is_over(&self, tick: u64) -> bool {
         tick >= self.frames()
