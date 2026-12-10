@@ -233,7 +233,7 @@ A tile that looks like plain wall (with hairline cracks) and breaks to any dash 
 
 ## Teaching keycaps: level legend
 
-A level can carry keycap prompts that bob over the spot where a control is first needed: `x` (press X), `y` (hold S to duck), `z` (S + Space in the air to ground-pound) and `w` (hold Space while falling to glide). Each marker is a single sign in one place, so a control is taught once per level. They are scenery only. The pause screen lists the new moves too.
+A level can carry keycap prompts that bob over the spot where a control is first needed: `x` (press X), `y` (hold S to duck), `z` (S + Space in the air to ground-pound) and `w` (hold Space while falling to glide). Each marker is a single sign in one place, so a control is taught once per level. They are scenery only. The pause screen lists the new moves too. Placed in the shipped levels: duck (`y`) before the Gum Wall alley and the Square's cellar tunnel, ground-pound (`z`) over the Docks' container-yard hatch, glide (`w`) just past the Umbrella in Market, Docks and Square. A test keeps them there.
 
 ## The Lockmaster (Ballard Locks boss)
 
