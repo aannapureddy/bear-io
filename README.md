@@ -5,7 +5,7 @@ Pick **Murpin** (pink axolotl alien with a probe), **Spawn** (Sasquatch baby wit
 
 ![Act 2: the fish stalls, a fishmonger mid-throw, and a gull making off with lunch](docs/screenshots/act2-fish-stalls.png)
 
-**Status:** the full game is built (seven levels, an ending, a map and saved progress, medals, new moves, gamepad and touch) and awaiting the owner's playtest before a v1.0 tag; the last tagged release is v0.2.0. See [docs/RELEASE_NOTES_v1.0.0.md](docs/RELEASE_NOTES_v1.0.0.md) (a draft), [ROADMAP.md](ROADMAP.md) and [TUNING.md](TUNING.md).
+**Status:** v1.0.0, the full game: seven levels from the Market to the summit, a map of Seattle with saved progress, an ending, medals and hidden Golden Beans, new moves, gamepad and touch. See [docs/RELEASE_NOTES_v1.0.0.md](docs/RELEASE_NOTES_v1.0.0.md), [ROADMAP.md](ROADMAP.md) and [TUNING.md](TUNING.md).
 
 ## Play
 
@@ -79,7 +79,7 @@ make smoke # plays every level's bot run in the real game (windows open), saves 
 - [GDD.md](GDD.md): game design and technical architecture
 - [ROADMAP.md](ROADMAP.md): milestones and issues
 - [TUNING.md](TUNING.md): every number worth changing, and how to re-prove the levels
-- [docs/RELEASE_NOTES_v1.0.0.md](docs/RELEASE_NOTES_v1.0.0.md): what is new in the full game (a draft until the tag)
+- [docs/RELEASE_NOTES_v1.0.0.md](docs/RELEASE_NOTES_v1.0.0.md): what is new in the full game
 - [docs/RELEASE_NOTES_v0.2.0.md](docs/RELEASE_NOTES_v0.2.0.md): what was new in v0.2.0
 - `python3 tools/level_stats.py`: the whole-game balance table
 

@@ -1,6 +1,6 @@
 [package]
 name = "bear-core"
-version = "0.2.0"
+version = "1.0.0"
 description = "Engine-agnostic simulation for bear-io (no rendering or audio deps)"
 edition.workspace = true
 license.workspace = true
