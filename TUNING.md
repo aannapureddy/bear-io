@@ -223,7 +223,13 @@ Recalibration after the extensions (bot recordings, which set every par and so e
 
 ## Secret walls: `s` in a level
 
-A tile that looks like plain wall (with hairline cracks) and breaks to any dash (even Bear's plain one) or to a ground-pound landing on top of it. Use it to seal a nook holding a Golden Bean. The reachability test treats a find in a sealed nook (up to 60 open cells) as reachable only when a secret wall borders the nook and a hero can stand next to it, or on top of it, from outside; a find buried with no such door fails the test.
+A tile that looks like plain wall (with hairline cracks) and breaks to any dash or to a ground-pound landing on top of it. Use it to seal a nook holding a Golden Bean.
+
+**Only Bear dashes** (Murpin and Spawn have a beam and a binky instead), so a find must never depend on a dash: the wall needs open air above it, where any hero can land on it, jump and ground-pound down. Every hut is built that way: `##` roof over the bean and the wall's neighbour, `#gs` below, and nothing over the `s`. The reachability test requires that open air (a find sealed behind a roofed secret wall fails), and `every_bean_in_<level>_is_reachable_without_powers` has the bot prove it.
+
+### Every bean without power-ups
+
+`make playthrough` includes one slow proof per level, for each hero: the bot beats the whole level with every Durpin, Milk and Binky taken out of the world (placed ones, crate contents and the boss's Durpin) as the plain small hero, then goes after every bean and Golden Bean it did not pass, from the points of its route nearest to it. It must get all of them. The Umbrella stays in Market, Docks and Square, because their rooftop run, ferry deck and cellar pit are built around it (their negative proofs say so).
 
 ## Teaching keycaps: level legend
 
