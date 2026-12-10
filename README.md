@@ -52,6 +52,11 @@ Browser build (auto-deployed from `main`): https://aannapureddy.github.io/bear-i
 | ![The Docks](docs/screenshots/docks-act2.png) | ![The Geoduck's arena](docs/screenshots/docks-boss.png) |
 | ![Pioneer Square, street](docs/screenshots/square-street.png) | ![Pioneer Square, underground](docs/screenshots/square-underground.png) |
 | ![The Rat King sends its scurriers](docs/screenshots/rat-king-scurriers.png) | ![The Rat King winds up](docs/screenshots/rat-king-windup.png) |
+| ![Beacon Hill, riding the light rail](docs/screenshots/beacon-hill-light-rail.png) | ![Ballard Locks, up the fish ladder on a salmon](docs/screenshots/locks-fish-ladder.png) |
+| ![Bellevue, the parking garage](docs/screenshots/bellevue-garage.png) | ![Mt. Rainier, the trail](docs/screenshots/rainier-trail.png) |
+| ![The Mountain, burping](docs/screenshots/rainier-mountain.png) | ![The ending](docs/screenshots/ending.png) |
+
+(The newest pictures come straight from the game: `make smoke` plays every level's bot run in a real window and saves them.)
 
 ## Build locally (macOS)
 
@@ -66,6 +71,7 @@ make sprites # regenerate assets/sprites from tools/spritelib (stdlib Python)
 make audio   # regenerate assets/audio from tools/gen_audio.py (stdlib Python)
 make demos # re-record the bot's runs that "Watch the bot" plays (needed after a level or physics change)
 make playthrough # slow proofs: bots beat every act of every level, every boss and the wave finale, and the required tricks (fish gap, barges, lift, hatch, cistern, duck, ground-pound, umbrella, tower) are needed
+make smoke # plays every level's bot run in the real game (windows open), saves pictures to target/smoke and fails on any crash
 ```
 
 ## Docs

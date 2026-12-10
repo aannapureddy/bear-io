@@ -2,7 +2,7 @@
 WASM_TARGET := wasm32-unknown-unknown
 PORT ?= 8080
 
-.PHONY: run run-greybox playthrough demos sprites audio dist web test fmt lint check clean
+.PHONY: smoke run run-greybox playthrough demos sprites audio dist web test fmt lint check clean
 
 run: ## Native window (fastest dev loop)
 	cargo run -p bear-io
@@ -50,3 +50,7 @@ clean:
 
 demos: ## Record the bot's runs that "Watch the bot" plays (slow: minutes; DEMO_ONLY=docks for one level)
 	cargo test --release -p bear-core record_demos -- --ignored --nocapture
+
+# Play every level's bot run in the real game, with pictures (opens windows; a few minutes).
+smoke:
+	tools/smoke.sh
